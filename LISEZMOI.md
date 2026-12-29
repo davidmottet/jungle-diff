@@ -144,6 +144,18 @@ Pour chaque rôle, les deux joueurs côte à côte. Pour chaque joueur, la liste
 - **sans allié à proximité** : aucun coéquipier vivant repéré à moins de 2 500 unités, soit environ trois portées de tourelle ;
 - **en premier** : première mort d'un combat qui en compte au moins deux.
 
+### Le duo bot
+
+Un bouton « Duo bot », à côté des cinq rôles, prend le support et l'ADC ensemble. La conclusion y mène quand le bot a le plus pesé.
+
+- **Un verdict**, quand une même situation revient : support seul devant, ADC seul devant, duo pris ensemble, infériorité (gank), ou assemblage des champions. Il vient avec ses preuves, leurs heures, et le compte de l'autre duo. Si le bot est gagné, la même règle s'applique au duo d'en face.
+- **« Rien ne permet de trancher »**, dans tous les autres cas, avec la raison. C'est la réponse la plus fréquente.
+- **La jungle** : tes passages près du duo d'en face, et combien de fois tu étais là, ou à portée, sur les combats perdus.
+- **Les combats au bot**, de 1:30 à 10:00 : qui était là, les niveaux, la distance entre l'ADC et le support, qui s'avance, qui tombe et dans quel ordre, ce qui est pris ensuite.
+- **La draft**, comme un contexte : d'abord les chiffres de la partie, puis quelques phrases tirées d'un petit fichier de profils écrits à la main. Elles commencent par « Selon nos profils ». Un champion absent du fichier ne produit rien.
+
+Une position déduite (icône cachée) ne sert jamais à dire que quelqu'un était seul, loin ou devant. Sans la chronologie du client, il manque l'or et les niveaux minute par minute, et parfois les heures exactes des morts : l'appli dit ce qui manque et demande plus de répétitions avant de conclure.
+
 ### Le fil de la partie
 
 Un résumé en quelques lignes : victoire ou défaite, combien de moments clés ton équipe gagne et perd, le passage où l'écart se creuse, ce que tu faisais dans les moments perdus (tu tombes en premier, tu attendais de réapparaître, tu étais trop loin, à portée sans y être, sur place) et dans les moments gagnés. À côté, une petite carte montre où ces moments se sont joués (▲ gagné, ▼ perdu, ◆ partagé ; plus le signe est gros, plus le moment a pesé). En dessous : les trois moments les plus coûteux, les trois plus rentables, et un tableau phase par phase.
@@ -261,7 +273,7 @@ Les positions viennent de la minimap, à raison d'une position par seconde de je
 - **Conclusion** : elle s'appuie sur des seuils réglés sur des parties fabriquées. Elle classe les postes ; elle ne connaît ni les consignes de l'équipe ni les sorts utilisés.
 - **Or non dépensé** : signalé quand tu gardes plus de 1 300 po pendant au moins deux relevés d'affilée, ou plus de 1 000 po au moment de mourir. Il faut la chronologie du client.
 - **Tourelles lues sur la minimap** : l'appli repère la disparition de l'icône, à quelques secondes près, et écarte les détections incohérentes (une tourelle qui tomberait avant celle qui la protège, plusieurs bâtiments au même instant).
-- Tous ces seuils ont été réglés sur des parties simulées. Ils sont regroupés en tête des fichiers `jungledebrief/lineup.py`, `jungle.py`, `story.py`, `economy.py` et `buildings.py`, et devront sans doute être ajustés sur de vraies parties.
+- Tous ces seuils ont été réglés sur des parties simulées. Ils sont regroupés en tête des fichiers `jungledebrief/lineup.py`, `duo.py`, `jungle.py`, `story.py`, `economy.py` et `buildings.py`, et devront sans doute être ajustés sur de vraies parties.
 
 L'appli ne te dit pas quoi faire en jeu : elle travaille après la partie, sur le replay, et ne lit pas la mémoire du jeu.
 
@@ -274,6 +286,7 @@ Vérifié :
 - la chaîne complète (pilotage du replay, capture, suivi des 10 champions, analyse, interface) sur une **partie simulée** de 7 minutes dont le scénario est connu ;
 - les moments clés, l'or et les objets sur des **parties fabriquées** de 30 minutes (plusieurs dizaines de variantes), dans les trois situations : minimap seule, données du jeu simulées, chronologie d'un client simulé ;
 - la conclusion sur des parties fabriquées où l'on connaît la réponse : un support qui meurt six fois seul sous la tourelle adverse, une avance perdue, une partie sans poste qui ressort, des rôles inconnus ;
+- le duo bot sur des parties fabriquées. Quand la cause est connue (support seul devant, ADC seul devant, gank, trois fois sur quatre combats), elle est retrouvée avec la chronologie du client ; sans elle, l'appli la retrouve ou se tait, et n'en a jamais donné une autre. Sur 2 000 lanes tirées au hasard, sans aucune cause voulue, aucune n'a accusé une personne seule : un verdict sort quand même dans 5 % des 720 lanes perdues ou gagnées avec la chronologie du client (31 ganks, 5 fois le duo), 8 % des 283 avec les données du jeu (14 et 9), 1 % des 283 avec la minimap seule (3 ganks) ;
 - le bilan de fin et la page des règles : les totaux correspondent aux parties fabriquées, et les nombres de la page suivent ceux du calcul ;
 - la relance de l'analyse d'une capture existante, avec ou sans ses images, et depuis des débriefs faits par les versions 0.1 à 0.3 ;
 - le style de jeu sur 24 parties fabriquées, dont on connaît les habitudes ;
@@ -295,6 +308,8 @@ Pas encore vérifié, parce que ça demande un Mac avec le jeu :
 - que le jeu fournit ses données (objets, niveaux, éliminations, objectifs) pendant un replay ;
 - la lecture des chiffres de fin de partie dans un vrai fichier `.rofl` (tout le bilan de fin en dépend : si un chiffre n'est pas trouvé, il s'affiche « – ») ;
 - la chronologie du client : l'emplacement de son fichier de connexion sur macOS et la forme exacte de ses réponses. Cette partie est écrite d'après la documentation de la communauté et testée face à un client simulé ;
+- le duo bot sur une vraie partie : les seuils, la distance réelle entre un ADC et son support, et la part des positions lisibles quand les icônes se recouvrent. Les 5 % ci-dessus viennent de parties inventées, pas de vraies soirées ;
+- les profils de champions : écrits de mémoire, sans comparaison avec la liste officielle ;
 - la détection des tourelles sur une vraie minimap ;
 - le suivi des champions sur une vraie partie entière, avec les vrais portraits ;
 - le style de jeu et l'envoi au site avec de vraies parties, depuis un vrai Mac ;

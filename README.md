@@ -18,6 +18,8 @@ Elle travaille **après** la partie, sur le replay. Elle ne donne aucune consign
 - **Les moments clés** : quand et où ça a basculé, où tu étais, et si tu pouvais y faire quelque chose.
 - **Le bilan de fin** : tes chiffres face à l'autre jungler, dans l'ordre qui compte pour ce rôle.
 - **Les duels par rôle**, l'or, les objets, les passages à la boutique.
+- **Le duo bot** : quand la lane est perdue, ce qui revient dans ses combats (support seul devant, ADC seul devant, infériorité,
+  draft), avec les heures. Souvent, la réponse est que rien ne permet de trancher.
 - **Ta jungle** : premier clear, camps, passages en lane, trajets sur la carte.
 - **Le résumé entre deux parties** : 120 mots au plus, à lire pendant la file et la draft. Pourquoi c'est gagné ou perdu, un point
   réussi, un point raté comparés à tes habitudes, et un objectif pour la suivante. Avec « J'enchaîne », tu télécharges le replay, tu
@@ -70,7 +72,7 @@ flowchart LR
 | Capture | Pilote la lecture du replay et filme la minimap | `jungledebrief/recorder.py`, `screen.py`, `gameapi.py` |
 | Reconnaissance | Retrouve les dix champions et leurs trajets | `detect.py`, `track.py`, `locate.py` |
 | Lecture du replay | Statistiques de fin, joueurs | `rofl.py` |
-| Analyse | Jungle, moments clés, or, duels, bilan, style de jeu | `jungle.py`, `story.py`, `economy.py`, `lineup.py`, `scoreboard.py`, `style.py` |
+| Analyse | Jungle, moments clés, or, duels, duo bot, bilan, style de jeu | `jungle.py`, `story.py`, `economy.py`, `lineup.py`, `duo.py`, `scoreboard.py`, `style.py` |
 | Résumé court | Le texte, les habitudes, l'objectif ; l'enchaînement des parties | `brief.py`, `session.py` |
 | Règles | Le texte du barème, tiré des seuils du code | `rules.py`, [docs/REGLES.md](docs/REGLES.md) |
 | Interface | La même pour l'appli et le site, sans bibliothèque externe | `jungledebrief/web/` |
@@ -97,6 +99,7 @@ invente pas.
 |---|---|
 | Un poste | 1 point par 1 000 po d'écart (5 au plus), l'or à 14:00 pesant 1,6 fois plus que l'or de fin, plus 60 % du duel |
 | Un duel | Morts, participation, dégâts, contrôle, soins, vision ; un support est jugé sur d'autres chiffres qu'un ADC |
+| Une lane bot perdue | La même situation au moins 2 fois, dans 60 % des combats perdus, et 2 fois de plus qu'en face. Sinon, pas de verdict |
 | Un moment clé | Ce que chaque équipe y prend : élimination 1, dragon 1,3, baron 3, tourelle de 1,2 à 1,8… gagné à partir de 0,9 d'écart |
 | « Tu pouvais y faire quelque chose ? » | Selon ta distance, ton temps de trajet et le nombre de joueurs autour de toi |
 | Une habitude | Elle revient dans au moins 65 % des parties, et au moins 4 fois |

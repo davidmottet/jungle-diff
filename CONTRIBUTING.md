@@ -22,6 +22,8 @@ Les règles appliquées aujourd'hui sont dans [docs/REGLES.md](docs/REGLES.md). 
 |---|---|
 | Points des duels, poste désigné, conclusion | `jungledebrief/lineup.py` |
 | Ce qui fait un moment clé, son poids, « tu pouvais y faire quelque chose ? » | `jungledebrief/story.py` |
+| Duo bot : combats de lane, cause d'une lane perdue, signes de draft | `jungledebrief/duo.py` |
+| Profils de champions, écrits à la main | `jungledebrief/data/profils.json` |
 | Camps, passages en lane, morts lues sur la minimap | `jungledebrief/jungle.py` |
 | Or gardé, passages à la boutique | `jungledebrief/economy.py` |
 | Chiffres du bilan de fin et leur ordre | `jungledebrief/scoreboard.py` |
@@ -35,6 +37,30 @@ Dans la PR, explique :
 
 Une règle doit pouvoir s'expliquer en une phrase à la personne qui joue. Après un changement, mets à jour `rules.py` si le
 texte ne suit plus, puis lance `python outils/regles_en_markdown.py`.
+
+## Proposer un autre profil de champion
+
+La partie « Duo bot » donne un contexte de draft. Il s'appuie d'abord sur les chiffres de la partie, et un peu sur
+`jungledebrief/data/profils.json` : un champion par ligne, avec quelques traits.
+
+```json
+"Jinx": ["portee_moyenne", "a_proteger"],
+```
+
+Les traits possibles et leur sens sont en tête du fichier. Ce sont des choix, pas des chiffres du jeu.
+
+- Un champion absent ne produit aucune phrase : mieux vaut pas de ligne qu'une ligne au hasard.
+- Le nom est l'identifiant du champion dans les données du jeu, celui de son portrait (`LeeSin`, `MonkeyKing`).
+- Une seule portée par champion. Les autres traits se cumulent.
+- Dans la PR, dis pourquoi le profil actuel trompe, et sur quelle partie.
+
+`python -m pytest tests/test_duo.py` vérifie la forme du fichier.
+
+## Changer ce qui désigne quelqu'un au bot
+
+C'est l'endroit où une erreur blesse le plus. Avant de toucher à un seuil de `duo.py`, mesure deux choses avec
+`tests/duogame.py` : la cause connue est toujours retrouvée, et une lane tirée au hasard n'accuse presque jamais personne.
+Donne les deux chiffres dans la PR.
 
 ## Idées ouvertes
 
