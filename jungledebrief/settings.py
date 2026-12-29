@@ -18,6 +18,8 @@ DEFAULTS = {
     "me": None,            # ton nom en jeu, retenu après ton premier choix
     "api_url": "https://127.0.0.1:2999",
     "client_data": False,  # lire aussi la chronologie de la partie dans le client LoL (à activer soi-même)
+    "frames_days": 7,      # les images filmées sont effacées après ce nombre de jours (1 à 60)
+    "site_ca": None,       # certificat d'autorité à accepter en plus (.pem), pour un site qui a le sien
     "minimap_toggle_ok": False,   # constaté sur ce Mac : le jeu masque bien sa minimap quand l'appli le demande
 }
 

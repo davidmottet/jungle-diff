@@ -1,0 +1,115 @@
+/* La page « Ton style de jeu ». Reprend les couleurs et les formes de style.css : sapin quand tu es devant, terre cuite
+   quand tu es derrière, toujours avec un côté, un signe ou un mot en plus. Le surligneur ne sert qu'à la priorité. */
+.st-page { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); max-width: 1120px; margin: 0 auto; }
+.st-back { font-size: 14px; color: var(--text-2); justify-self: start; }
+.st-head { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; justify-content: space-between; }
+.st-head h1 { font-size: 20px; margin: 0; }
+.st-champ { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.st-champ select { max-width: 230px; min-width: 0; }
+.st-body { gap: 20px; }
+.st-note { margin-top: 12px; }
+.st-intro { max-width: 72ch; }
+
+/* Le portrait */
+.st-portrait { padding: 10px 0 8px; }
+.st-portrait .say { margin: 0 0 10px; }
+.st-way { font-size: 17px; margin-bottom: 14px; }
+.st-portrait .figs { margin: 16px 0 10px; }
+.st-page .fig dd { white-space: normal; }
+.st-under { gap: 4px 16px; }
+
+/* La priorité */
+.st-priority { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px 40px; }
+.st-main > :last-child { margin-bottom: 0; }
+.st-title { font: 650 24px/1.3 var(--display); margin: 0 0 8px; text-wrap: balance; }
+.st-title mark { background: linear-gradient(transparent 12%, var(--marker) 12%, var(--marker) 90%, transparent 90%); color: inherit; padding: 0 0.15em;
+  margin-left: -0.15em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.st-lead { font-size: 17px; }
+.st-look { max-width: 60ch; }
+.st-count { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-weight: 600; font-size: 14px; }
+.st-proofs h3 { margin-top: 3px; }
+.st-proofs ul { list-style: none; margin: 0; padding: 0; }
+.st-proofs li { border-top: 1px solid var(--grid); }
+.st-proofs li:first-child { border-top: 0; }
+.st-proof { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 8px; margin: 0 -8px;
+  text-decoration: none; border-radius: 8px; }
+.st-proof:hover { background: var(--wash); }
+.st-proof-text { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.st-go { color: var(--text-2); }
+
+/* Face à l'autre : à gauche derrière, à droite devant */
+.st-axes { list-style: none; margin: 6px 0 0; padding: 0; }
+.st-axes > li { display: grid; grid-template-columns: 250px minmax(0, 1fr) 190px; gap: 20px; align-items: center; padding: 9px 10px; margin: 0 -10px;
+  border-top: 1px solid var(--grid); border-radius: 6px; }
+.st-axes > li.on { background: var(--wash); }
+.st-axes > .st-axes-head { border: 0; padding-block: 0 4px; font-size: 13px; color: var(--text-2); }
+.st-axes > .st-axes-head + li { border-top: 0; }
+.st-name { display: grid; gap: 2px; justify-items: start; min-width: 0; }
+.st-name .gap-link { text-align: left; }
+.st-name .gap-link[aria-pressed="true"] { text-decoration-color: currentColor; }
+.st-name .verdict { font-weight: 500; font-size: 13px; }
+.st-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.st-axes-head .st-bars { gap: 20px; }
+.st-axes-head .st-bars span:first-child { text-align: right; }
+.st-half { display: flex; align-items: center; gap: 7px; height: 16px; }
+.st-half.behind { flex-direction: row-reverse; border-right: 1px solid var(--axis); }
+.st-half.ahead { margin-left: -3px; border-left: 1px solid transparent; }
+.st-half i { height: 14px; flex: none; background: var(--accent); border-radius: 0 4px 4px 0; }
+.st-half.behind i { background: var(--critical); border-radius: 4px 0 0 4px; }
+.st-half b { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.st-gap { display: grid; font-size: 14px; font-variant-numeric: tabular-nums; }
+.st-by-game { margin-top: 22px; }
+.st-by-game > p { margin: 0 0 8px; }
+.st-hit { fill: transparent; cursor: pointer; }
+.st-hit:hover { fill: var(--wash); }
+.chart .st-vd { font-size: 11px; }
+
+/* Tableaux et listes */
+.st-page details.twin .table-scroll { max-height: 340px; }
+.st-table { font-size: 14px; }
+.st-table .num { text-align: right; padding: 7px 0 7px 14px; vertical-align: middle; }
+.st-table tbody th { color: var(--text); font-weight: 500; font-size: 14px; border-top: 1px solid var(--grid); white-space: normal; min-width: 130px; vertical-align: middle; }
+.st-table .verdict { font-weight: 500; font-size: 13px; }
+.st-face { display: inline-flex; align-items: center; gap: 9px; }
+.st-game { text-underline-offset: 3px; text-decoration-color: var(--axis); }
+.st-game:hover { text-decoration-color: currentColor; }
+.st-list { list-style: none; margin: 0; padding: 0; }
+.st-list > li { border-top: 1px solid var(--grid); padding: 8px 0; }
+.st-list > li:first-child { border-top: 0; }
+.st-plain .verdict { margin-left: 4px; }
+.st-varies { font-size: 14px; color: var(--text-2); }
+
+/* Habitudes et moments perdus */
+.st-habits { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px 44px; align-items: start; }
+.st-group + .st-group { margin-top: 20px; }
+.st-page .st-group h3, .st-lost h3 { margin: 4px 0 2px; }
+.st-group > .st-list > li:has(> .st-habit) { padding: 0; }
+.st-habit > summary { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) 14px; gap: 10px; padding: 8px 0; color: var(--text); font-size: 15px; }
+.st-habit > summary::-webkit-details-marker { display: none; }
+.st-habit > summary::after { content: "+"; color: var(--text-2); font-size: 17px; line-height: 1.3; }
+.st-habit[open] > summary::after { content: "−"; }
+.st-habit > summary:hover::after { color: var(--text); }
+.st-links { display: grid; gap: 4px; padding: 2px 0 12px 14px; font-size: 14px; }
+.st-lost ul { list-style: none; margin: 10px 0 12px; padding: 0; display: grid; gap: 9px; }
+.st-lost li { display: grid; gap: 2px; }
+.st-lost-name { font-size: 14px; }
+.st-lost-bar { display: flex; align-items: center; gap: 8px; }
+.st-lost-bar i { height: 12px; min-width: 2px; flex: none; background: var(--neutral); border-radius: 0 4px 4px 0; }
+.st-lost-bar b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-lost-bar .muted { font-weight: 400; }
+.st-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+
+@media (max-width: 900px) {
+  .st-axes > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 4px 18px; }
+  .st-axes > .st-axes-head > :last-child { display: none; }
+  .st-gap { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 10px; }
+  .st-priority, .st-habits, .st-two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  .st-axes > li { grid-template-columns: minmax(0, 1fr); gap: 6px; padding-block: 12px; }
+  .st-axes > .st-axes-head { padding-bottom: 0; }
+  .st-axes > .st-axes-head > :not(.st-bars) { display: none; }
+  .st-gap { grid-column: 1; }
+  .st-filters { width: 100%; gap: 10px; }
+  .st-page .segmented button { padding-inline: 9px; font-size: 14px; }
+}

@@ -93,7 +93,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible {
   outline: 2px solid var(--focus); outline-offset: 2px;
 }
-select, input[type="text"] {
+select, input[type="text"], input[type="number"] {
   font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--axis);
   border-radius: 8px; padding: 6px 10px;
 }
@@ -556,6 +556,19 @@ button.who-pick { display: flex; align-items: center; gap: 12px; text-align: lef
 .who-pick .face, .versus .face { box-shadow: 0 0 0 2px var(--team); }
 .name-form { margin-top: 8px; }
 .name-form input { min-width: 0; width: 150px; flex: 1; }
+.name-form input[type="number"] { width: 76px; flex: none; }
+
+/* Ton site */
+.site-card > div > :last-child { margin-bottom: 0; }
+.site-card .checks { margin-bottom: 8px; }
+.code-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 12px 0; }
+.code-form label { flex: 1 1 200px; min-width: 0; display: grid; gap: 3px; font-size: 13px; color: var(--text-2); }
+.code-form input { width: 100%; min-width: 0; }
+.auto-send { margin: 0 0 12px; align-items: baseline; gap: 8px; flex-wrap: nowrap; }
+.site-card > [role="status"] { margin-top: 12px; }
+.wrong { color: var(--critical); }
+.send-line { overflow-wrap: anywhere; }
+.send-line a { color: inherit; text-underline-offset: 3px; }
 
 /* Bilan de fin de partie */
 .between > h2 { margin: 0; }
@@ -588,9 +601,12 @@ table.board { width: 100%; font-size: 14px; }
 .p-in .chips { margin-bottom: 12px; }
 
 /* Règles et FAQ */
-.top-link { font-size: 14px; color: var(--text-2); text-underline-offset: 3px; margin-left: auto; }
-.top-link:hover { color: var(--text); }
-.top-link + .demo-flag { margin-left: 0; }
+.top-nav { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-left: auto; }
+.top-link { font-size: 14px; color: var(--text-2); text-underline-offset: 3px; }
+.top-link:hover, .top-link[aria-current] { color: var(--text); }
+.top-link[aria-current] { text-decoration-thickness: 2px; }
+.top-nav + .demo-flag { margin-left: 0; }
+@media (max-width: 620px) { .top-nav { margin-left: 0; } }
 .rules-head { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; align-items: end; margin: 14px 0 20px; }
 .rules-head h1 { font-size: 28px; }
 .rules-head p { margin: 0; max-width: 66ch; }

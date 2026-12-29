@@ -1,0 +1,29 @@
+#!/bin/sh
+# Remet la base dans l'état d'une copie : scripts/restore.sh backups/jungle-diff-AAAAMMJJ-HHMMSS.dump [--oui]
+# Tout ce qui est arrivé sur le site depuis cette copie est perdu. Même COMPOSE_FILE que pour backup.sh.
+set -eu
+FILE=${1:-}
+[ -n "$FILE" ] && [ -f "$FILE" ] || { echo "Usage : scripts/restore.sh FICHIER.dump [--oui]" >&2; exit 2; }
+FILE=$(cd "$(dirname "$FILE")" && pwd)/$(basename "$FILE")
+cd "$(dirname "$0")/.."
+
+docker compose up -d --wait db
+# Le fichier est relu en entier avant de toucher à quoi que ce soit : une copie tronquée est refusée ici.
+docker compose exec -T db pg_restore --list < "$FILE" | grep -q "TABLE DATA public parties_game" \
+  && docker compose exec -T db pg_restore --file=/dev/null < "$FILE" \
+  || { echo "Ce fichier n'est pas une copie complète du site : rien n'a été touché." >&2; exit 1; }
+if [ "${2:-}" != "--oui" ]; then
+  printf "Remplacer tout le contenu du site par cette copie ? Écris « oui » : "
+  read -r answer
+  [ "$answer" = "oui" ] || { echo "Rien n'a été touché."; exit 1; }
+fi
+docker compose stop web
+# Au redémarrage, le service « migrate » redonne ses droits au site et met la copie au niveau de cette version.
+trap 'docker compose up -d --wait web' EXIT
+# Une seule transaction, validée seulement si la copie a été lue jusqu'au bout. Sinon, la base reste comme avant.
+{ echo "BEGIN; DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+  docker compose exec -T db pg_restore --no-owner --no-privileges --file=- < "$FILE" \
+    && echo "COMMIT; SELECT 'remise-faite';"
+} | docker compose exec -T db psql -U jungle_owner -d jungle --quiet -v ON_ERROR_STOP=1 | grep -q "remise-faite" \
+  || { echo "La remise en place a échoué : la base est restée comme avant." >&2; exit 1; }
+echo "Copie remise en place."

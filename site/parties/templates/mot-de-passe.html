@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Choisis ton mot de passe · Jungle Diff{% endblock %}
+{% block page_class %} narrow{% endblock %}
+{% block content %}<section class="card">
+  <h1>Choisis ton mot de passe</h1>
+  <p>Celui que tu viens d'utiliser est provisoire. Remplace-le pour ouvrir le site et relier ton Mac.</p>
+  <form method="post" action="/compte/mot-de-passe/" class="form">{% csrf_token %}
+    <input class="sr" type="text" name="username" value="{{ user.get_username }}" autocomplete="username"
+      tabindex="-1" aria-hidden="true" readonly>
+    {% for field in password_form %}{% include "champ.html" %}{% endfor %}
+    <button class="primary">Enregistrer</button>
+  </form>
+</section>{% endblock %}

@@ -11,10 +11,10 @@ import ssl
 import time
 import urllib.request
 
-from . import settings
+from . import __version__, settings
 
 BASE = "https://ddragon.leagueoflegends.com"
-USER_AGENT = "JungleDiff/0.4"
+USER_AGENT = "JungleDiff/" + __version__
 ALIASES = {
     "wukong": "MonkeyKing", "nunuwillump": "Nunu", "nunuetwillump": "Nunu", "renataglasc": "Renata",
     "drmundo": "DrMundo", "fiddlesticks": "Fiddlesticks",

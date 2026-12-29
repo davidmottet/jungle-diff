@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import io
 import json
 import os
@@ -13,17 +14,21 @@ import traceback
 import time
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
-from . import __version__, ddragon, gameapi, lcu, lol, recorder, rofl, rules, screen, settings
+from . import (__version__, ddragon, gameapi, lcu, lol, recorder, retention, rofl, rules, screen, settings,
+               sync)
 
 WEB_DIR = os.path.join(os.path.dirname(__file__), "web")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9]{1,40}$")
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml"}
-KEEP_FRAMES = 2      # avant une nouvelle capture, on ne garde les images que des 2 derniers débriefs
-
+#: la page n'utilise que ses propres fichiers : ni ressource externe, ni script ou style écrit dans le HTML
+CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; object-src 'none'; "
+       "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+IMAGES_GONE = ("Les images de cette capture ont été effacées : pour refaire la reconnaissance, relance le replay et "
+               "capture-le à nouveau.")
 
 #: champs qui portent un pseudo dans les fichiers d'une capture (comparés en minuscules)
 NAME_KEYS = {"name", "me", "riotid", "riotidgamename", "summonername", "gamename", "killername", "victimname",
@@ -117,6 +122,21 @@ class App:
         self._sim = None
         self._jobs: dict[str, dict] = {}
         self._client: tuple[float, bool] = (0.0, False)
+        self._busy: dict[str, int] = {}             # débriefs dont les fichiers sont en train d'être refaits
+        self._guard = threading.Lock()              # entre l'effacement des images et le début d'une analyse
+        self.outbox = sync.Outbox(self, demo=demo)
+
+    def start_background(self) -> None:
+        """Ménage des images au démarrage puis une fois par heure, et reprise des envois interrompus."""
+        def run():
+            while True:
+                try:
+                    self.clean_images()
+                except Exception as e:
+                    print("  Ménage des images : %s" % type(e).__name__, file=sys.stderr, flush=True)
+                time.sleep(retention.EVERY_S)
+        threading.Thread(target=run, name="retention", daemon=True).start()
+        self.outbox.resume()
 
     # ------------------------------------------------------------- état
     def config(self) -> dict:
@@ -174,16 +194,19 @@ class App:
             "replays": self.replays(),
             "screen_permission": screen.permission_state(),
             "api": self.probe() if not self.demo else {"replay": True, "live": False, "running": True},
-            "config": {"me": cfg.get("me"), "speed": cfg.get("speed"), "client_data": bool(cfg.get("client_data"))},
+            "config": {"me": cfg.get("me"), "speed": cfg.get("speed"), "client_data": bool(cfg.get("client_data")),
+                       "frames_days": retention.days(cfg)},
+            "images": {"keep": retention.KEEP_LAST, "min": retention.DAYS_MIN, "max": retention.DAYS_MAX},
             "client": {"enabled": bool(cfg.get("client_data")),
                        "open": (self.client_open() if cfg.get("client_data") and not self.demo else None)},
             "recorder": rec,
             "sessions": self.sessions(),
+            "site": self.outbox.state(),
         }
 
     def sessions(self) -> list[dict]:
         root = settings.sessions_dir()
-        out = []
+        out, metas = [], {}
         for name in sorted(os.listdir(root), reverse=True):
             if not ID_RE.match(name):
                 continue
@@ -192,13 +215,17 @@ class App:
             meta = settings.read_json(os.path.join(d, "meta.json"))
             if not isinstance(meta, dict):
                 continue
+            metas[name] = meta
             out.append({
                 "id": name, "created": meta.get("created"), "status": meta.get("status"),
                 "simulated": bool(meta.get("simulated")), "summary": meta.get("summary") or {},
                 "replay": (meta.get("replay") or {}).get("file"), "error": meta.get("error"),
-                "length": meta.get("length"), "has_frames": os.path.isdir(os.path.join(d, "frames")),
+                "length": meta.get("length"), "has_frames": retention.has_frames(d),
                 "job": job,
             })
+        sent = self.outbox.view(metas)
+        for entry in out:
+            entry["site"] = sent.get(entry["id"])
         return out
 
     def session_dir(self, sid: str) -> str | None:
@@ -207,13 +234,32 @@ class App:
         d = os.path.join(settings.sessions_dir(), sid)
         return d if os.path.isdir(d) else None
 
+    def recording(self, sid: str) -> bool:
+        return bool(self.recorder and self.recorder.alive() and self.recorder.session_id == sid)
+
+    def busy(self, sid: str) -> bool:
+        """Capture ou analyse en cours pour ce débrief : on ne touche pas à ses fichiers."""
+        return self.recording(sid) or bool(self._busy.get(sid)) or bool(self._jobs.get(sid, {}).get("running"))
+
+    @contextlib.contextmanager
+    def working(self, sid: str):
+        with self._guard:
+            self._busy[sid] = self._busy.get(sid, 0) + 1
+        try:
+            yield
+        finally:
+            with self._guard:
+                self._busy[sid] -= 1
+                if not self._busy[sid]:
+                    del self._busy[sid]
+
     # ---------------------------------------------------------- actions
     def start_recording(self, body: dict) -> dict:
         with self.lock:
             if self.recorder and self.recorder.alive():
                 return {"ok": False, "error": "Une capture est déjà en cours."}
             cfg = self.config()
-            self.prune_frames()
+            self.clean_images()
             if body.get("speed"):
                 cfg["speed"] = max(1.0, min(16.0, float(body["speed"])))
             kwargs = dict(mode=body.get("mode") or "auto", replay_path=body.get("replay") or None,
@@ -238,7 +284,7 @@ class App:
                               client_fetch=_sim_client_fetch if body.get("demo_client") else None)
                 if kwargs["mode"] == "manual":
                     server.clock.update({"speed": cfg["speed"], "paused": False})
-            self.recorder = recorder.Recorder(cfg, **kwargs)
+            self.recorder = recorder.Recorder(cfg, on_done=self.outbox.after_analysis, **kwargs)
             self.recorder.start()
             return {"ok": True, "session": self.recorder.session_id}
 
@@ -303,16 +349,16 @@ class App:
             return {"ok": False, "error": "Débrief introuvable."}
         if self._jobs.get(sid, {}).get("running"):
             return {"ok": True}
-        if not os.path.isdir(os.path.join(d, "frames")):
+        if not retention.has_frames(d):
             if os.path.exists(os.path.join(d, "tracks.json")) and os.path.exists(os.path.join(d, "analysis.json")):
                 return self._start_job(sid, d, light=True)      # les trajets suffisent pour refaire l'analyse
-            return {"ok": False, "error": "Les images de cette capture ont été supprimées : "
-                                          "l'analyse ne peut plus être relancée."}
+            return {"ok": False, "error": IMAGES_GONE}
         return self._start_job(sid, d, light=False)
 
     def _start_job(self, sid: str, d: str, light: bool) -> dict:
         job = {"running": True, "progress": 0.0, "label": "Analyse", "error": None}
-        self._jobs[sid] = job
+        with self._guard:
+            self._jobs[sid] = job
 
         log = settings.session_log(d)
 
@@ -327,9 +373,29 @@ class App:
                 job["error"] = str(e)
                 log("ERREUR : " + "".join(traceback.format_exception(type(e), e, e.__traceback__))[-1800:])
             job["running"] = False
+            if not job["error"]:
+                self.outbox.after_analysis(sid)
 
         threading.Thread(target=run, daemon=True).start()
         return {"ok": True}
+
+    def refresh(self, sid: str) -> str | None:
+        """Avant un envoi : refait l'analyse depuis les trajets avec cette version. Renvoie l'erreur, ou None.
+
+        En cas d'échec, le débrief d'avant reste en place."""
+        d = self.session_dir(sid)
+        if not d:
+            return "débrief introuvable"
+        from . import pipeline
+        log = settings.session_log(d)
+        log("Analyse refaite avant l'envoi au site, version %s." % __version__)
+        with self.working(sid):
+            try:
+                pipeline.reanalyse(d, log=log, keep_better=True)
+            except Exception as e:
+                log("ERREUR : " + "".join(traceback.format_exception(type(e), e, e.__traceback__))[-1800:])
+                return "%s : %s" % (type(e).__name__, e)
+        return None
 
     def fetch_client_data(self, sid: str) -> dict:
         """Lit la chronologie de cette partie dans le client League of Legends, puis refait l'analyse."""
@@ -349,21 +415,24 @@ class App:
             fetch = lambda game_id, length: lcu.fetch(cfg, game_id, length)     # noqa: E731
         game_id = replay.get("game_id") or rofl.game_id_from_name(replay.get("file") or "")
         length = replay.get("game_length") or meta.get("replay_length") or meta.get("length")
-        ok, error = recorder.save_client_data(d, fetch, game_id, length)
-        meta["client_data"] = {"ok": ok, "error": error}
-        settings.write_json(os.path.join(d, "meta.json"), meta)
+        with self.working(sid):
+            ok, error = recorder.save_client_data(d, fetch, game_id, length)
+            meta = settings.read_json(os.path.join(d, "meta.json"), {}) or meta
+            meta["client_data"] = {"ok": ok, "error": error}
+            settings.write_json(os.path.join(d, "meta.json"), meta)
         if not ok:
             return {"ok": False, "error": "Chronologie non récupérée : %s." % error}
         light = os.path.exists(os.path.join(d, "tracks.json")) and os.path.exists(os.path.join(d, "analysis.json"))
-        if not light and not os.path.isdir(os.path.join(d, "frames")):
-            return {"ok": False, "error": "Chronologie récupérée, mais cette capture ne peut plus être analysée."}
+        if not light and not retention.has_frames(d):
+            return {"ok": False, "error": "Chronologie récupérée, mais cette capture n'a jamais été analysée. "
+                                          + IMAGES_GONE}
         return self._start_job(sid, d, light=light)
 
     def delete_session(self, sid: str) -> dict:
         d = self.session_dir(sid)
         if not d:
             return {"ok": False, "error": "Débrief introuvable."}
-        if self.recorder and self.recorder.alive() and self.recorder.session_id == sid:
+        if self.recording(sid):
             return {"ok": False, "error": "Cette capture est en cours."}
         shutil.rmtree(d, ignore_errors=True)
         return {"ok": True}
@@ -377,6 +446,13 @@ class App:
                 changes["speed"] = max(1.0, min(16.0, float(body["speed"])))
             except (TypeError, ValueError):
                 return {"ok": False, "error": "Vitesse invalide."}
+        if "frames_days" in body:
+            value = body["frames_days"]
+            if not isinstance(value, int) or isinstance(value, bool) \
+                    or not retention.DAYS_MIN <= value <= retention.DAYS_MAX:
+                return {"ok": False, "error": "Choisis un nombre de jours entre %d et %d."
+                        % (retention.DAYS_MIN, retention.DAYS_MAX)}
+            changes["frames_days"] = value
         if "client_data" in body:
             changes["client_data"] = body["client_data"] is True
             self._client = (0.0, False)
@@ -398,6 +474,15 @@ class App:
         d = self.session_dir(sid)
         if not d or not NAME_RE.match(champion or ""):
             return {"ok": False, "error": "Débrief introuvable."}
+        if self.busy(sid):
+            return {"ok": False, "error": "Une analyse est en cours pour ce débrief : réessaie dans un instant."}
+        with self.working(sid):
+            out = self._set_me(d, champion)
+        if out["ok"]:
+            self.outbox.after_analysis(sid)
+        return out
+
+    def _set_me(self, d: str, champion: str) -> dict:
         from . import pipeline
         analysis = settings.read_json(os.path.join(d, "analysis.json"))
         meta = settings.read_json(os.path.join(d, "meta.json"), {}) or {}
@@ -423,14 +508,40 @@ class App:
                 log("Changement de joueur : l'analyse n'a pas pu être refaite (%s : %s)." % (type(e).__name__, e))
         return {"ok": True}
 
-    def prune_frames(self) -> None:
-        """Avant une nouvelle capture : on ne garde les images que des derniers débriefs, et celles des
-        dernières captures qui n'ont pas abouti (elles servent au fichier de diagnostic)."""
-        with_frames = [s for s in self.sessions() if s["has_frames"]]
-        done = [s for s in with_frames if s["status"] == "done"]
-        other = [s for s in with_frames if s["status"] != "done"]
-        for s in done[KEEP_FRAMES:] + other[KEEP_FRAMES:]:
-            shutil.rmtree(os.path.join(settings.sessions_dir(), s["id"], "frames"), ignore_errors=True)
+    # ---------------------------------------------------------- images filmées
+    def clean_images(self, now: float | None = None) -> list[str]:
+        """Efface les images trop vieilles, ou au-delà des derniers débriefs. Renvoie les captures nettoyées."""
+        root = settings.sessions_dir()
+        out = []
+        for sid in retention.expired(root, retention.days(self.config()), now):
+            if ID_RE.match(sid) and self._delete_images(sid, now) is None:
+                out.append(sid)
+        return out
+
+    def _delete_images(self, sid: str, now: float | None = None) -> str | None:
+        d = self.session_dir(sid)
+        if not d:
+            return "Débrief introuvable."
+        with self._guard:                   # une analyse ne peut pas commencer pendant l'effacement
+            if self.recording(sid):
+                return "Cette capture est en cours."
+            if self.busy(sid):
+                return "Une analyse est en cours pour ce débrief : réessaie quand elle est finie."
+            if not retention.delete_images(d, now):
+                return "Les images n'ont pas pu être toutes effacées. Vérifie les droits du dossier de l'appli."
+        settings.session_log(d)("Images filmées et capture d'écran effacées.")
+        return None
+
+    def delete_images(self, sid: str) -> dict:
+        error = self._delete_images(sid)
+        return {"ok": False, "error": error} if error else {"ok": True}
+
+    def style(self, champion: str | None, role: str) -> dict:
+        """Le style de jeu, calculé sur les débriefs présents sur ce Mac."""
+        from . import style
+        root = settings.sessions_dir()
+        dirs = [os.path.join(root, name) for name in sorted(os.listdir(root)) if ID_RE.match(name)]
+        return style.from_dirs(dirs, champion, role, self.demo)
 
     def job_state(self, sid: str) -> dict | None:
         """Copie de l'état du travail en cours (ou du dernier) pour ce débrief."""
@@ -445,11 +556,14 @@ class App:
         # ensuite est bien la nouvelle. Dans l'autre ordre, une analyse qui se termine entre les deux
         # lectures donnerait « terminé » avec l'ancien débrief.
         job = self.job_state(sid)
-        return {"id": sid, "meta": settings.read_json(os.path.join(d, "meta.json"), {}),
+        meta = settings.read_json(os.path.join(d, "meta.json"), {})
+        return {"id": sid, "meta": meta,
                 "analysis": settings.read_json(os.path.join(d, "analysis.json")),
                 "tracks": settings.read_json(os.path.join(d, "tracks.json")),
                 "camps": __import__("jungledebrief.geo", fromlist=["geo"]).load_camps(),
-                "has_frames": os.path.isdir(os.path.join(d, "frames")),
+                "has_frames": retention.has_frames(d),
+                "images": dict(retention.info(d, meta if isinstance(meta, dict) else {}, retention.days(self.config())),
+                               busy=self.busy(sid)),
                 "client": {"enabled": bool(self.config().get("client_data")),
                            "have": os.path.exists(os.path.join(d, "client_timeline.json"))},
                 "version": __version__,
@@ -577,7 +691,8 @@ def make_handler(app: App):
         def do_GET(self):
             if not self._host_ok():
                 return self._json({"error": "hôte refusé"}, 403)
-            path = unquote(urlparse(self.path).path)
+            url = urlparse(self.path)
+            path = unquote(url.path)
             try:
                 if path in ("/", "/index.html"):
                     return self._static("index.html")
@@ -589,6 +704,12 @@ def make_handler(app: App):
                     return self._json(app.state())
                 if path == "/api/rules":
                     return self._json(rules.build())
+                if path == "/api/style":
+                    query = parse_qs(url.query)
+                    champion, role = (query.get("champion") or [""])[0], (query.get("role") or [""])[0]
+                    if (champion and not NAME_RE.match(champion)) or role not in ("", "jungle", "all"):
+                        return self._json({"error": "filtre inconnu"}, 400)
+                    return self._json(app.style(champion or None, role or "jungle"))
                 if path == "/api/record/status":
                     return self._json(app.recorder.status() if app.recorder else {"state": "idle", "running": False})
                 if path == "/api/record/preview.jpg":
@@ -610,7 +731,9 @@ def make_handler(app: App):
                 return self._json({"error": "introuvable"}, 404)
             with open(path, "rb") as f:
                 data = f.read()
-            self._send(200, data, MIME.get(os.path.splitext(path)[1], "application/octet-stream"))
+            ctype = MIME.get(os.path.splitext(path)[1], "application/octet-stream")
+            self._send(200, data, ctype, {"Content-Security-Policy": CSP, "Referrer-Policy": "no-referrer"}
+                       if ctype.startswith("text/html") else None)
 
         def _session_get(self, sid: str, rest: str) -> None:
             if rest == "":
@@ -653,8 +776,20 @@ def make_handler(app: App):
                     return self._json(app.stop_recording(str(body.get("action") or "cancel")))
                 if path == "/api/config":
                     return self._json(app.update_config(body))
-                m = re.match(r"^/api/session/([^/]+)/(delete|reprocess|me|client-data)$", path)
+                if path == "/api/site/connect":
+                    return self._json(app.outbox.connect(str(body.get("code") or "")))
+                if path == "/api/site/disconnect":
+                    return self._json(app.outbox.disconnect())
+                if path == "/api/site/auto":
+                    return self._json(app.outbox.set_auto(body.get("auto") is True))
+                if path == "/api/site/send-all":
+                    return self._json(app.outbox.send_all())
+                m = re.match(r"^/api/session/([^/]+)/(delete|reprocess|me|client-data|delete-images|send)$", path)
                 if m:
+                    if m.group(2) == "delete-images":
+                        return self._json(app.delete_images(m.group(1)))
+                    if m.group(2) == "send":
+                        return self._json(app.outbox.send(m.group(1)))
                     if m.group(2) == "delete":
                         return self._json(app.delete_session(m.group(1)))
                     if m.group(2) == "me":
@@ -690,6 +825,7 @@ def serve(port: int = 8765, demo: bool = False, open_browser: bool = True) -> No
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
     print(f"\n  Jungle Diff {__version__} est lancé : {url}")
     print("  Laisse cette fenêtre ouverte pendant que tu utilises l'appli. Ctrl+C pour quitter.\n", flush=True)
+    app.start_background()
     if open_browser:
         try:
             import webbrowser

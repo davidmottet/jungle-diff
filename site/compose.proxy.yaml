@@ -1,0 +1,119 @@
+# Le site derrière un reverse proxy qui fait le HTTPS (Caddy, Traefik, nginx…). Aucun port n'est publié :
+# le proxy rejoint le site par un réseau Docker commun, sur http://jungle-diff:8000.
+#
+#   cp .env.example .env                                     puis remplis .env
+#   docker compose -f compose.proxy.yaml up -d --build
+name: ${JD_PROJECT:-jungle-diff}
+
+services:
+  web:
+    build: &build
+      context: ..
+      dockerfile: site/Dockerfile
+      target: site
+    image: ${JD_IMAGE:-jungle-diff-site}
+    environment:
+      JD_ENV: &env ${JD_ENV:-production}
+      JD_HOSTS: &hosts "${JD_HOSTS:?mets le nom du site dans JD_HOSTS (.env)}"
+      JD_TRUSTED_PROXY: &proxy "${JD_TRUSTED_PROXY:?mets l'adresse ou le réseau du reverse proxy dans JD_TRUSTED_PROXY (.env)}"
+      JD_SECRET_KEY: &key "${JD_SECRET_KEY:?mets une clé dans JD_SECRET_KEY (.env)}"
+      JD_DB_HOST: jungle-diff-db
+      JD_DB_USER: jungle_app
+      JD_DB_PASSWORD: ${JD_DB_PASSWORD:?mets un mot de passe dans JD_DB_PASSWORD (.env)}
+      JD_ADMIN: ${JD_ADMIN:-0}
+      JD_MAX_GAMES: ${JD_MAX_GAMES:-}
+      JD_MAX_MB: ${JD_MAX_MB:-}
+      JD_MAX_DEVICES: ${JD_MAX_DEVICES:-}
+      JD_UPLOADS_PER_HOUR: ${JD_UPLOADS_PER_HOUR:-}
+      JD_WORKERS: ${JD_WORKERS:-2}
+    depends_on:
+      db: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+    networks:
+      base:
+      proxy:
+        aliases: ["${JD_PROXY_ALIAS:-jungle-diff}"]
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${JD_WEB_MEMORY:-768m}
+    cpus: 2
+    pids_limit: 128
+    restart: unless-stopped
+    logging: &logs {driver: json-file, options: {max-size: 5m, max-file: "3"}}
+
+  # Met le schéma de la base à jour, puis s'arrête. Seul ce conteneur (et la base) connaît le mot de passe du propriétaire.
+  migrate:
+    build: *build
+    image: ${JD_IMAGE:-jungle-diff-site}
+    command: [sh, scripts/migrate.sh]
+    environment:
+      JD_ENV: *env
+      JD_HOSTS: *hosts
+      JD_TRUSTED_PROXY: *proxy
+      JD_SECRET_KEY: *key
+      JD_DB_HOST: jungle-diff-db
+      JD_DB_USER: jungle_owner
+      JD_DB_PASSWORD: ${JD_DB_OWNER_PASSWORD:?mets un mot de passe dans JD_DB_OWNER_PASSWORD (.env)}
+    depends_on:
+      db: {condition: service_healthy}
+    networks: [base]
+    healthcheck: {disable: true}
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 64
+    restart: "no"
+    logging: *logs
+
+  db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    # Qui se connecte et comment : scripts/postgres/pg_hba.conf. Les journaux ne recopient ni les requêtes ni les valeurs.
+    command: [postgres, -c, hba_file=/etc/jungle/pg_hba.conf, -c, ident_file=/etc/jungle/pg_ident.conf,
+              -c, log_statement=none, -c, log_min_error_statement=panic, -c, log_error_verbosity=terse]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: sans-usage          # l'image en veut un ; init-db.sh l'efface, et pg_hba.conf le refuserait
+      JD_DB_PASSWORD: ${JD_DB_PASSWORD:?mets un mot de passe dans JD_DB_PASSWORD (.env)}
+      JD_DB_OWNER_PASSWORD: ${JD_DB_OWNER_PASSWORD:?mets un mot de passe dans JD_DB_OWNER_PASSWORD (.env)}
+    volumes:
+      - ${JD_DB_DATA:-db}:/var/lib/postgresql/data
+      - ./scripts/postgres/pg_hba.conf:/etc/jungle/pg_hba.conf:ro
+      - ./scripts/postgres/pg_ident.conf:/etc/jungle/pg_ident.conf:ro
+      - ./scripts/postgres/init-db.sh:/docker-entrypoint-initdb.d/10-init-db.sh:ro
+    networks:
+      base:
+        aliases: [jungle-diff-db]          # un nom à lui : « db » pourrait exister aussi sur un réseau partagé
+    user: postgres
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777", "/run/postgresql:size=1m,mode=1777"]
+    shm_size: 128m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 2
+    pids_limit: 128
+    healthcheck:                             # prête quand elle écoute sur le réseau et que les rôles du site existent
+      test: [CMD-SHELL, "pg_isready -qh 127.0.0.1 -U jungle_app -d jungle && psql -U jungle_app -d jungle -qc 'select 1' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+    stop_grace_period: 1m
+    logging: *logs
+
+networks:
+  base: {internal: true}
+  proxy:
+    name: ${JD_PROXY_NETWORK:-proxy}
+    external: true
+
+volumes:
+  db:

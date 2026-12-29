@@ -1,0 +1,361 @@
+# Les règles et le système de notation
+
+> Ce fichier est écrit par `outils/regles_en_markdown.py` à partir du code : ne le modifie pas à la main.
+> Pour proposer un autre barème, voir [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+C'est le contenu de la page « Règles et FAQ » de l'appli : ce qu'elle regarde, les seuils qu'elle applique et ce qu'elle
+ne sait pas.
+
+- [Qui es-tu dans la partie ?](#toi)
+- [D'où viennent les chiffres ?](#sources)
+- [La conclusion : où ça a le plus foiré](#conclusion)
+- [Les duels par rôle](#duels)
+- [Les morts](#morts)
+- [Le bilan de fin de partie](#bilan)
+- [Les moments clés](#moments)
+- [Ta jungle : camps, ganks, trajets](#jungle)
+- [Or et objets](#or)
+- [Ton style de jeu](#style)
+- [Tes images et ton site](#donnees)
+- [Ce que l'appli ne sait pas](#limites)
+
+<a id="toi"></a>
+
+## Qui es-tu dans la partie ?
+
+### Comment l'appli sait quel joueur est toi ?
+
+Le fichier du replay contient les dix joueurs avec leur pseudo, mais il ne dit pas lequel a enregistré la partie. L'appli compare donc ces pseudos au tien.
+
+Ton pseudo est retenu la première fois que tu te désignes dans un débrief. Tu peux aussi l'écrire toi-même sur la page d'accueil, dans « Préparation ».
+
+### Et si elle se trompe, ou si je regarde la partie de quelqu'un d'autre ?
+
+En haut du débrief, clique sur « Changer » à côté de « Tu jouais », puis choisis le bon joueur parmi les dix. Tout le débrief est refait de son point de vue : conclusion, bilan, moments clés.
+
+Ton dernier choix devient le pseudo retenu pour les prochaines captures.
+
+### Et si je n'ai pas joué jungle ?
+
+La conclusion, le bilan et les moments clés te suivent, toi. L'onglet « Ta jungle » suit le jungler de ton équipe.
+
+<a id="sources"></a>
+
+## D'où viennent les chiffres ?
+
+### Quelles données l'appli lit-elle ?
+
+| Source | Ce qu'elle donne | Fiabilité |
+| --- | --- | --- |
+| Le fichier du replay | Les chiffres de fin de partie des dix joueurs : ceux du tableau de fin de game | Exacts : ce sont ceux du jeu |
+| La minimap filmée | La position des dix champions, seconde par seconde | Approximative : une icône peut en cacher une autre |
+| Les données du jeu pendant le replay | Éliminations, dragons, tourelles, niveaux, objets | Exactes, si le jeu les fournit pendant un replay |
+| La chronologie du client (option) | L'or de chaque joueur minute par minute, les achats, l'endroit des morts | Exacte |
+
+Les distances sont en unités du jeu : la carte fait environ 14 900 unités de côté.
+
+Ce qui manque est affiché « – » ou « non connu ». L'appli ne remplace jamais un chiffre absent par une estimation sans le dire.
+
+### Est-ce qu'elle me compare à une moyenne de mon rang ?
+
+Non. L'appli n'a aucune moyenne par rang, donc elle n'en invente pas. Elle te compare à la personne qui tient le même rôle en face, dans la même partie.
+
+<a id="conclusion"></a>
+
+## La conclusion : où ça a le plus foiré
+
+### Comment le poste désigné est-il choisi ?
+
+- L'appli compare quatre postes : top, jungle, mid et duo bot.
+- Chaque poste reçoit des points : positifs si l'écart est en défaveur de ton équipe, négatifs sinon.
+- En cas de défaite, elle désigne le poste avec le plus de points contre ton équipe. En cas de victoire, celui qui a le plus rapporté.
+- Les mêmes règles s'appliquent aux dix joueurs, toi compris.
+
+### Comment les points d'un poste sont-ils calculés ?
+
+- L'or d'abord : 1 point par 1 000 po d'écart, 5 points au plus.
+- Quand l'or minute par minute est connu, c'est une moyenne entre l'écart à 14:00 et l'écart à la fin, et celui de 14:00 compte 1,6 fois plus fort : un retard pris tôt entraîne le reste.
+- Puis le duel entre les joueurs (barème plus bas) : 60 % de ses points sont ajoutés, ou 45 % de chacun des deux duels pour le bot.
+- Si les rôles ne sont pas connus, seul l'écart de morts remplace le duel.
+
+### Que veulent dire « nette », « partagée » et « rien ne ressort » ?
+
+- Nette : le premier poste a au moins 1,4 fois les points du deuxième, et l'or de chaque joueur est connu.
+- Partagée : un poste ressort, mais un autre n'est pas loin, ou l'or n'est pas connu.
+- Rien ne ressort : aucun poste n'atteint 1,5 point. L'appli ne désigne alors personne.
+
+### Quand est-ce qu'elle désigne un seul joueur du duo bot ?
+
+Quand son duel lui coûte au moins 1 point, 1,5 fois plus que celui de l'autre, avec au moins 1 point entre les deux. Sinon, elle parle du duo.
+
+### Et si on menait avant de perdre ?
+
+Si ton équipe a eu au moins 2 500 po d'avance et perd quand même, la conclusion commence par le moment où cette avance s'en va, avant de parler d'un poste, et elle n'est jamais dite « nette ». Il faut l'or minute par minute pour le voir.
+
+### Que veut dire « à ton avantage » ou « à leur avantage » ?
+
+L'écart atteint 1 point dans un sens ou dans l'autre. En dessous, c'est « équilibré ». Un poste n'est jamais dit à l'avantage d'une équipe qui y finit avec plus de 300 po de retard.
+
+<a id="duels"></a>
+
+## Les duels par rôle
+
+### Quels chiffres comptent, et combien ?
+
+| Morts | Points |
+| --- | --- |
+| Nombre de morts | 0,5 point par mort d'écart, 3 au plus |
+| dont sous une tourelle adverse | 0,6 point par mort d'écart, 2,4 au plus |
+| dont sans allié à proximité | 0,4 point par mort d'écart, 2 au plus |
+| dont en premier dans un combat | 0,4 point par mort d'écart, 1,6 au plus |
+
+Un écart d'une seule mort est ignoré. Une même mort peut cocher plusieurs lignes : l'ensemble est plafonné à 4 points.
+
+| Autres chiffres | Quand ça compte | Points | Pour un support |
+| --- | --- | --- | --- |
+| Participation aux éliminations | Écart d'au moins 12 %, si chaque équipe a 5 éliminations ou plus | 0,5 par tranche de 12 %, 1,5 au plus | pareil |
+| Dégâts aux champions | Moins de 70 % du chiffre d'en face, si le plus haut atteint 4 000 | 0,6 à 1,2 point | ne compte pas |
+| Temps de contrôle infligé | Moins de 60 % du chiffre d'en face, si le plus haut atteint 10 s | 0,3 à 0,6 point | 0,8 à 1,6 point |
+| Soins et boucliers aux alliés | Moins de 50 % du chiffre d'en face, si le plus haut atteint 2 000 | ne compte pas | 0,6 à 1,2 point |
+| Score de vision | Moins de 70 % du chiffre d'en face, si le plus haut atteint 10 | 0,3 à 0,6 point | 0,7 à 1,4 point |
+| Temps à côté de l'ADC en lane | Écart d'au moins 15 % | – | 0,6 point |
+| Morts de l'ADC avec le support loin | Au moins 2 d'écart | – | 0,5 par mort, 2 au plus |
+
+Les sbires et les dégâts aux objectifs sont affichés mais ne donnent pas de points.
+
+### Et l'or, dans un duel ?
+
+Il est compté au niveau du poste (voir la conclusion). Au top, dans la jungle et au mid, le verdict du duel est donc celui du poste, or compris. Pour l'ADC, son écart d'or s'ajoute au verdict affiché. Pour le support, non : en gagner peu fait partie du rôle.
+
+### Pourquoi ces valeurs-là ?
+
+Ce sont des choix, pas une vérité officielle. Ils ont été réglés sur des parties fabriquées où la réponse est connue : un support qui meurt six fois seul sous la tourelle adverse, une avance perdue, une partie équilibrée.
+
+Si une conclusion te paraît fausse sur une vraie partie, c'est utile à signaler : c'est ce qui permettra de mieux les régler.
+
+### Que veut dire l'étoile « dépend du champion » ?
+
+Un champion fait pour bloquer ou encaisser aura toujours plus de contrôle ou de dégâts subis qu'un autre. L'écart vient alors autant du choix du champion que de la façon de jouer.
+
+<a id="morts"></a>
+
+## Les morts
+
+### Comment une mort est-elle repérée ?
+
+Si le jeu ou le client donne les éliminations, elles sont reprises telles quelles.
+
+Sinon, l'appli lit la minimap : une icône qui disparaît au moins 6 s puis réapparaît à la fontaine. L'heure et le lieu sont alors approximatifs, et le nom de qui a tué n'est pas connu.
+
+### « Sous une tourelle adverse » ?
+
+À moins de 950 unités d'une tourelle ennemie encore debout à ce moment-là. Si l'heure de chute des tourelles n'est pas connue, seules les morts d'avant 14:00 comptent. Les tourelles du nexus ne comptent pas à part.
+
+Ce n'est pas forcément une erreur (siège, fin de combat) : c'est l'écart avec le vis-à-vis qui parle.
+
+### « Sans allié à proximité » ?
+
+Aucun coéquipier vivant repéré à moins de 2 500 unités dans les secondes qui précèdent.
+
+### « En premier dans un combat » ?
+
+La première mort d'un combat qui en compte au moins deux.
+
+### « Support loin » ?
+
+L'ADC meurt alors que le support est en vie, à plus de 3 000 unités. Le temps « à côté de l'ADC » est mesuré de 1:30 à 14:00, à moins de 1 800 unités, quand les deux sont visibles hors de la base.
+
+<a id="bilan"></a>
+
+## Le bilan de fin de partie
+
+### Quels chiffres comptent le plus pour un jungler, et pourquoi ?
+
+| Repère | Pourquoi |
+| --- | --- |
+| Monstres de jungle tués | Ton revenu de base. Un jungler qui prend plus de camps que son vis-à-vis monte plus vite en niveau et en objets, même sans gank. |
+| Or par minute | Ce que tout le reste rapporte : camps, ganks, objectifs, tourelles. |
+| Participation aux éliminations | La part des éliminations de ton équipe où tu es dans le coup. C'est ce qui dit si tes déplacements tombent au bon endroit. |
+| Dégâts aux objectifs | Dragons, héraut, baron, tourelles : ce qui transforme un combat gagné en avance durable. C'est la partie du travail qui revient surtout au jungler. |
+| Vision par minute | Voir l'autre jungler, c'est choisir le bon côté de la carte. Rapporté à la durée pour comparer des parties courtes et longues. |
+| Temps passé mort | Pendant ce temps, tes camps attendent et un objectif peut partir sans toi. Une mort tardive coûte bien plus qu'une mort précoce. |
+
+C'est ma sélection, pas un classement officiel. Les autres chiffres sont dans le tableau complet, juste en dessous. Si tu n'as pas joué jungle, le farm total remplace le farm de jungle.
+
+### Quand dit-on que tu es devant ?
+
+Quand ton chiffre est meilleur de plus de 5 % que celui d'en face. En dessous, c'est à égalité. Pour les morts et le temps passé mort, le plus bas est le meilleur.
+
+### Pourquoi certaines lignes n'ont pas de vainqueur ?
+
+Parce que plus n'y veut pas dire mieux. Les dégâts subis, par exemple : c'est le travail d'un tank, mais un problème pour un assassin. Les dégâts totaux comptent aussi les camps et les sbires.
+
+### Le bilan influence-t-il la conclusion ?
+
+Les six repères non : ils servent à lire ta partie. La conclusion utilise le barème des duels.
+
+<a id="moments"></a>
+
+## Les moments clés
+
+### Qu'est-ce qu'un moment clé ?
+
+- Un combat : des morts à moins de 22 s d'intervalle et à moins de 5 200 unités les unes des autres.
+- Ce que le vainqueur prend dans les 75 s qui suivent (tourelle, dragon…) est compté avec.
+- Un objectif ou une tourelle pris sans combat forme un moment à lui seul.
+
+### Comment savoir s'il est gagné ou perdu ?
+
+Chaque équipe additionne ce qu'elle a pris. À partir de 0,9 point d'écart, le moment est gagné ou perdu ; en dessous, il est partagé.
+
+| Ce qui est pris | Points |
+| --- | --- |
+| Une élimination | 1 |
+| Un dragon | 1,3 |
+| Le dragon ancestral | 3,5 |
+| Le baron | 3 |
+| Le héraut | 1 |
+| Une larve du Néant | 0,4 |
+| Atakhan | 2 |
+| Une tourelle extérieure | 1,2 |
+| Une tourelle intérieure | 1,5 |
+| Une tourelle d'inhibiteur | 1,8 |
+| Une tourelle du nexus | 1,5 |
+| Un inhibiteur | 2,2 |
+
+Quand l'or minute par minute est connu, son évolution autour du moment est affichée à côté.
+
+### « Est-ce que tu pouvais y faire quelque chose ? » : comment est-ce décidé ?
+
+- Oui : tu meurs avec au moins deux adversaires de plus que d'alliés autour de toi, ou tu arrives une fois le combat lancé et tu y meurs.
+- En partie : tu étais sur place, ou tu étais à moins de 18 s de trajet pendant que ça se jouait.
+- Très peu : tu étais plus loin que ça quand c'est parti.
+- Avant : tu attendais de réapparaître, la réponse est dans ta mort précédente.
+
+Le trajet est estimé à 400 unités par seconde, avec 25 % de détour pour contourner les murs. « Sur place » veut dire à moins de 2 800 unités.
+
+<a id="jungle"></a>
+
+## Ta jungle : camps, ganks, trajets
+
+### Quand un camp est-il compté comme fait ?
+
+Quand le champion reste dessus au moins 5 s. La minimap ne montre pas la mort des monstres : c'est une estimation. Un arrêt sur un camp qui vient d'être fait est écarté.
+
+Le nombre de monstres tués du bilan, lui, vient du jeu : il est exact.
+
+### Qu'est-ce qui compte comme un gank ?
+
+- Un passage en lane avec un adversaire à moins de 1 800 unités.
+- Et l'un de ces cas : une élimination, ta mort, au moins 10 s sur place, ou au moins 7 s avec un adversaire à moins de 1 100 unités.
+
+### Que couvre la « phase de lane » ?
+
+Du début à 14:00. C'est un repère fixe, le même pour toutes les parties.
+
+<a id="or"></a>
+
+## Or et objets
+
+### D'où vient l'écart d'or ?
+
+L'écart entre les deux équipes est exactement la somme des écarts des quatre postes. C'est ce qui permet de dire « 52 % de l'écart vient du bot ».
+
+Le détail minute par minute demande la chronologie du client. Sans elle, seul l'écart de fin est connu.
+
+### Quand l'or non dépensé est-il signalé ?
+
+Quand tu gardes au moins 1 300 po sur deux relevés de suite (un par minute), ou au moins 1 000 po au moment d'une mort.
+
+### Qu'est-ce qu'un passage à la boutique ?
+
+Tous les achats faits à moins de 25 s d'intervalle.
+
+<a id="style"></a>
+
+## Ton style de jeu
+
+### Quelles parties comptent ?
+
+- Celles où tu as dit quel joueur tu es, et qui durent au moins 10 minutes.
+- Une partie capturée deux fois ne compte qu'une fois, avec sa dernière capture.
+- Une partie analysée avec une ancienne version ne compte pas tant que tu n'as pas relancé son analyse.
+- Par défaut, seules les parties jouées jungle comptent. Avec « Tous les rôles », les constats propres à la jungle (clear, passages en lane, camps) ne regardent toujours que celles-là.
+
+Attention : si tu te désignes comme quelqu'un d'autre dans un débrief, cette partie compte comme la tienne.
+
+Sous 5 parties, l'appli montre tes chiffres mais ne parle pas de style : c'est trop peu.
+
+### Quand est-ce que je suis « devant » ou « derrière » ?
+
+Chaque chiffre est comparé à celui de la personne qui tient ton rôle en face, dans la même partie, avec la même marge que le bilan : moins de 5 % d'écart, c'est à égalité. Pour l'or à 14:00, l'égalité va jusqu'à 200 po.
+
+Tu es « le plus souvent devant » si ça arrive dans au moins 65 % des parties où l'appli peut le voir, et dans au moins 4 parties. Sinon, l'appli dit que c'est partagé.
+
+L'écart affiché est la médiane : la moitié des parties sont au-dessus, l'autre moitié en dessous. Une seule partie hors norme ne la déplace presque pas.
+
+### Quand est-ce qu'une habitude est annoncée ?
+
+- Une chose qui arrive ou pas dans une partie : si elle revient dans au moins 65 % des parties où l'appli peut le voir, et dans au moins 4 parties.
+- Une part de tes morts, de tes passages en lane ou des moments perdus : si elle atteint 50 %, sur au moins 8 au total et dans au moins 4 parties.
+- Une lane où tu ne passes presque jamais : 10 % de tes passages au plus, sur au moins 20.
+- Un côté de la carte avant 14:00 : s'il prend plus de 55 % de ton temps.
+
+Ce qui n'atteint pas ces seuils est rangé dans « Ce qui change d'une partie à l'autre ».
+
+### Comment la priorité est-elle choisie ?
+
+- L'appli suit neuf points au plus : morts sans allié, morts sous tourelle, morts qui coûtent un objectif, moments perdus où tu es trop loin, nombre de morts, participation, farm, dégâts aux objectifs, vision.
+- Elle compte les parties où chaque point est à ton désavantage. Pour les morts sans allié, sous tourelle ou qui coûtent un objectif, il en faut au moins 2 dans la partie, et plus que la personne d'en face.
+- Pour « trop loin », il faut au moins 3 moments perdus de chaque côté, que tu sois trop loin dans au moins 50 % des tiens, et plus souvent que la personne d'en face dans les siens.
+- Un point doit revenir dans au moins 65 % des parties où l'appli peut le voir, et dans au moins 4 parties.
+- Celui qui revient dans la plus grande part des parties est choisi. À égalité, le premier de la liste.
+
+Si aucun ne passe ces seuils, l'appli le dit et ne désigne rien. L'or n'est pas dans la liste : c'est le résultat de tout le reste, pas une chose à travailler.
+
+### Et la comparaison entre victoires et défaites ?
+
+Il faut au moins 5 victoires et 5 défaites. Chaque défaite est comparée à chaque victoire : une différence n'est écrite que si le chiffre penche du même côté dans au moins 75 % de ces comparaisons, et plus que ce que le hasard donne d'habitude avec aussi peu de parties (test de Mann-Whitney, seuil 2).
+
+Ça dit ce qui va avec tes défaites, pas ce qui les provoque : on meurt aussi plus souvent parce qu'on est en train de perdre.
+
+### Et la tendance ?
+
+Tes dernières parties (un tiers du total, entre 5 et 10) sont comparées à toutes les précédentes, avec la même règle. Il faut au moins 10 parties.
+
+<a id="donnees"></a>
+
+## Tes images et ton site
+
+### Combien de temps les images filmées sont-elles gardées ?
+
+7 jours si tu ne changes rien (de 1 à 60, au choix sur l'accueil de l'appli), et jamais pour plus de 2 débriefs à la fois. Elles ne quittent pas ton Mac.
+
+Le débrief, lui, reste jusqu'à ce que tu le supprimes. Sans les images, l'analyse se relance encore depuis les trajets. Pour refaire la reconnaissance des champions, il faut relancer le replay et le capturer à nouveau.
+
+### Que reçoit mon site, si j'en ai un ?
+
+- Il reçoit : le débrief, les trajets, le fond de carte, les portraits des champions et le numéro de la partie.
+- Il ne reçoit jamais : les images filmées, la capture de ton écran, les pseudos (ni le tien, ni les autres).
+
+Rien ne part tant que tu n'as pas collé un code de connexion dans l'appli.
+
+### Et si je supprime une partie ?
+
+Chaque copie se supprime là où elle est : sur le Mac, le site garde la sienne, et l'inverse. Une partie supprimée du site repart si tu cliques sur « Tout envoyer ».
+
+<a id="limites"></a>
+
+## Ce que l'appli ne sait pas
+
+### Peut-elle voir les combos ratés ?
+
+Non. Ni la minimap ni les données qu'elle lit ne disent si un sort a touché. Le temps de contrôle infligé donne une idée, mais il dépend du champion.
+
+### Quoi d'autre lui échappe ?
+
+- La vision que tu avais en jouant : le replay montre toute la carte, pas ce que tu voyais.
+- Ce que l'équipe s'était dit, et pourquoi quelqu'un a pris un risque.
+- La vie, le mana et les sorts disponibles au moment d'un combat.
+
+C'est pour ça que chaque conclusion donne des heures : le dernier mot revient à ce que tu vois dans le replay.

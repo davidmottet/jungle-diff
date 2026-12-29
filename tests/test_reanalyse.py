@@ -168,6 +168,18 @@ def test_a_failing_story_still_gives_the_rest_of_the_debrief(sim_run, tmp_path, 
     assert len(trace) == 1 and "Traceback" in trace[0] and "ValueError: forme inattendue" in trace[0]
 
 
+def test_a_less_complete_result_never_replaces_the_old_one(sim_run, tmp_path, monkeypatch):
+    from jungledebrief import story
+    d = copy_session(sim_run, tmp_path)
+    names = ("analysis.json", "meta.json", "tracks.json", "facts.json")
+    before = {n: open(os.path.join(d, n), "rb").read() for n in names}
+    monkeypatch.setattr(story, "build", _boom)
+    with pytest.raises(pipeline.PipelineError) as err:
+        pipeline.reanalyse(d, keep_better=True)
+    assert "moins complète" in str(err.value)
+    assert before == {n: open(os.path.join(d, n), "rb").read() for n in names}
+
+
 def test_a_failing_economy_still_gives_the_key_moments(sim_run, tmp_path, monkeypatch):
     from jungledebrief import economy
     d = copy_session(sim_run, tmp_path)

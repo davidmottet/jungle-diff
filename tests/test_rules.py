@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from jungledebrief import economy, jungle, lineup, rules, scoreboard, story
+from jungledebrief import economy, jungle, lineup, rules, scoreboard, story, style
 from test_longgame import BAD_TEXT, strings
 
 
@@ -27,8 +27,11 @@ def test_the_page_is_complete_and_clean():
 
 
 def test_every_link_from_the_debrief_leads_to_a_section():
-    with open(rules.__file__.replace("rules.py", "web/app.js"), encoding="utf-8") as f:
-        wanted = set(re.findall(r'ruleLink\("([a-z]+)"', f.read()))
+    wanted = set()
+    for name in ("app.js", "style.js"):
+        with open(rules.__file__.replace("rules.py", "web/" + name), encoding="utf-8") as f:
+            wanted |= set(re.findall(r'ruleLink\("([a-z]+)"', f.read()))
+    assert "style" in wanted
     assert len(wanted) >= 6 and wanted <= {s["id"] for s in rules.build()["sections"]}
 
 
@@ -37,7 +40,8 @@ def test_changing_a_threshold_changes_the_page(monkeypatch):
             (economy, "UNSPENT", "or", 1750, "1\u202f750 po"), (story, "GAP_FIGHT", "moments", 37.0, "37 s"),
             (jungle, "CAMP_CLEAR_STAY", "jungle", 9.0, "9 s"), (lineup, "THROW", "conclusion", 4321, "4\u202f321 po"),
             (lineup, "TOWER_RANGE", "morts", 777.0, "777 unités"), (scoreboard, "SAME", "bilan", 0.17, "17\u00a0%"),
-            (lineup, "DEATHS_CAP", "duels", 6.5, "6,5 points")):
+            (lineup, "DEATHS_CAP", "duels", 6.5, "6,5 points"), (style, "OFTEN", "style", 0.83, "83\u00a0%"),
+            (style, "SPLIT_SHARE", "style", 0.91, "91\u00a0%"), (style, "MIN_GAMES", "style", 23, "Sous 23 parties")):
         assert shown not in _section(sid)
         monkeypatch.setattr(module, name, value)
         assert shown in _section(sid), name

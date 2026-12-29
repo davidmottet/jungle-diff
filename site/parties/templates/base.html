@@ -1,0 +1,32 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{% block title %}Jungle Diff{% endblock %}</title>
+<link rel="icon" href="{% static 'site-icon.svg' %}" type="image/svg+xml">
+<link rel="stylesheet" href="{% static 'style.css' %}">
+{% block styles %}{% endblock %}<link rel="stylesheet" href="{% static 'site.css' %}">
+{% block head %}{% endblock %}</head>
+<body{% block body_attrs %}{% endblock %}>
+<header class="top">
+  <a class="brand" href="/#/">Jungle Diff</a>
+{% block header %}{% if not bare and user.is_authenticated and not user.must_change_password %}  <nav class="top-nav" aria-label="Pages">
+    <a class="top-link" href="/#/">Tes parties</a>
+    <a class="top-link" href="/#/style">Style de jeu</a>
+    <a class="top-link" href="/#/regles">Règles et FAQ</a>
+  </nav>
+{% endif %}{% endblock %}{% if not bare and user.is_authenticated %}  <nav class="site-nav" aria-label="Site">
+{% if not user.must_change_password %}    <a href="/appareils/"{% if here == "appareils" %} aria-current="page"{% endif %}>Appareils</a>
+    <a href="/compte/"{% if here == "compte" %} aria-current="page"{% endif %}>Compte</a>
+{% endif %}    <form method="post" action="/deconnexion/">{% csrf_token %}<button class="quiet">Se déconnecter</button></form>
+  </nav>
+{% endif %}</header>
+{% block main %}<main class="page{% block page_class %}{% endblock %}">
+{% for message in messages %}  <p class="banner" role="status">{{ message }}</p>
+{% endfor %}{% block content %}{% endblock %}
+</main>{% endblock %}
+{% block scripts %}<script src="{% static 'site-pages.js' %}"></script>{% endblock %}
+</body>
+</html>

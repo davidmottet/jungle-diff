@@ -356,10 +356,11 @@ def _attempt(what: str, log, fn, fallback):
         return fallback, "%s : %s" % (type(e).__name__, str(e)[:200])
 
 
-def reanalyse(session_dir: str, progress=None, log=None) -> dict:
+def reanalyse(session_dir: str, progress=None, log=None, keep_better: bool = False) -> dict:
     """Refait l'analyse à partir des trajets déjà reconstitués, sans relire les images.
 
     Sert quand de nouvelles données arrivent (chronologie du client) ou quand les images ont été supprimées.
+    Si elle échoue, le débrief d'avant est remis en place. `keep_better` : aussi quand le nouveau perdrait une section.
     """
     progress = progress or (lambda f, label: None)
     log = log or (lambda m: None)
@@ -372,9 +373,48 @@ def reanalyse(session_dir: str, progress=None, log=None) -> dict:
     progress(0.3, "Données de la partie")
     base = {"seen": old.get("seen") or {}, "calibration": old.get("calibration") or {}, "frames": old.get("frames"),
             "detection_warnings": old.get("detection_warnings", old.get("warnings") or [])}
-    return _finish(session_dir, meta, old["players"], saved["champions"], float(saved["length"]),
-                   meta.get("ddragon_version"), base, settings.read_json(os.path.join(session_dir, "structs.json")),
-                   progress, log, t_start)
+    before = _snapshot(session_dir)
+    had = [k for k in ("story", "economy", "lineup", "scoreboard") if old.get(k)] if keep_better else []
+    try:
+        analysis = _finish(session_dir, meta, old["players"], saved["champions"], float(saved["length"]),
+                           meta.get("ddragon_version"), base,
+                           settings.read_json(os.path.join(session_dir, "structs.json")), progress, log, t_start)
+        lost = [k for k in had if not analysis.get(k)]
+        if lost:
+            raise PipelineError("L'analyse refaite serait moins complète que celle que tu as (%s) : l'ancienne est gardée."
+                                % ", ".join(lost))
+        return analysis
+    except BaseException:
+        _restore(session_dir, before)
+        raise
+
+
+#: ce qu'une analyse réécrit ; les images et les données de la partie ne sont jamais modifiées
+WRITTEN = ("facts.json", "tracks.json", "analysis.json", "meta.json")
+
+
+def _snapshot(session_dir: str) -> dict[str, bytes | None]:
+    out: dict[str, bytes | None] = {}
+    for name in WRITTEN:
+        try:
+            with open(os.path.join(session_dir, name), "rb") as f:
+                out[name] = f.read()
+        except FileNotFoundError:
+            out[name] = None
+    return out
+
+
+def _restore(session_dir: str, files: dict[str, bytes | None]) -> None:
+    """Remet le débrief d'avant, fichier par fichier, sans jamais en laisser un à moitié écrit."""
+    for name, data in files.items():
+        path = os.path.join(session_dir, name)
+        if data is None:
+            if os.path.exists(path):
+                os.remove(path)
+            continue
+        with open(path + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(path + ".tmp", path)
 
 
 def _finish(session_dir: str, meta: dict, players: list[dict], tracks: dict, length: float, version: str | None,

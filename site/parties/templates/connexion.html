@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Connexion · Jungle Diff{% endblock %}
+{% block page_class %} narrow{% endblock %}
+{% block content %}<section class="card">
+  <h1>Connexion</h1>
+  <p class="muted">Tes débriefs, tels que ton Mac les a envoyés.</p>
+{% if error %}  <p class="hint error" role="alert">{{ error }}</p>
+{% endif %}  <form method="post" action="/connexion/" class="form" data-keep-hash>{% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {% include "champ.html" with field=form.username %}
+    {% include "champ.html" with field=form.password %}
+    <button class="primary">Se connecter</button>
+  </form>
+</section>{% endblock %}

@@ -3,11 +3,12 @@ from __future__ import annotations
 import http.client
 import json
 import threading
+import time
 from http.server import ThreadingHTTPServer
 
 import pytest
 
-from jungledebrief import lol, server, settings
+from jungledebrief import lol, retention, server, settings
 
 
 @pytest.fixture
@@ -64,6 +65,55 @@ def test_pages_and_static_files(running):
     assert call(running["port"], "GET", "/api/session/inconnue")[0] == 404
 
 
+def test_the_page_runs_under_a_strict_policy(running):
+    """Ni script ni style dans le HTML, aucune adresse extérieure : le site applique la même règle."""
+    import re
+    conn = http.client.HTTPConnection("127.0.0.1", running["port"], timeout=20)
+    conn.request("GET", "/")
+    resp = conn.getresponse()
+    page, policy = resp.read().decode("utf-8"), resp.getheader("Content-Security-Policy")
+    conn.close()
+    assert "script-src 'self'" in policy and "style-src 'self'" in policy and "unsafe" not in policy
+    assert not re.search(r"\son\w+=|\sstyle=|<style|https?://", page) and "<script>" not in page
+    for name in ("app.js", "style.js", "style.css", "style-page.css"):
+        assert '"/static/%s"' % name in page
+    script = open(server.WEB_DIR + "/app.js", encoding="utf-8").read()
+    assert "innerHTML" not in script and "insertAdjacentHTML" not in script and "eval(" not in script
+
+
+def test_style_route_filters(running, sim_run):
+    port = running["port"]
+    status, out = call(port, "GET", "/api/style")
+    assert status == 200 and out["games"] == [] and "style" in out
+    assert call(port, "GET", "/api/style?champion=../x")[0] == 400
+    assert call(port, "GET", "/api/style?role=tout")[0] == 400
+    assert call(port, "GET", "/api/style?champion=LeeSin&role=all")[0] == 200
+
+
+def test_site_and_image_routes(running, monkeypatch):
+    import os
+    port = running["port"]
+    d = _fake_session("20261201-100000", "done")
+    state = call(port, "GET", "/api/state")[1]
+    assert state["site"] == {"connected": False} and state["sessions"][0]["site"] is None
+    assert state["config"]["frames_days"] == 7 and state["images"] == {"keep": 2, "min": 1, "max": 60}
+    for path in ("/api/site/connect", "/api/site/disconnect", "/api/site/auto", "/api/site/send-all",
+                 "/api/session/20261201-100000/send", "/api/session/20261201-100000/delete-images"):
+        assert call(port, "POST", path, {})[0] == 403                                  # sans l'en-tête de l'appli
+    assert retention.has_frames(d)
+    out = call(port, "POST", "/api/site/connect", {"code": "https://site.example#jd_secret"}, POST)[1]
+    assert out["ok"] is False and "jd_secret" not in out["error"]
+    for path in ("/api/site/auto", "/api/site/send-all", "/api/session/20261201-100000/send"):
+        assert "connecté" in call(port, "POST", path, {}, POST)[1]["error"]
+    images = call(port, "GET", "/api/session/20261201-100000")[1]["images"]
+    assert images["present"] is True and images["expires"] and images["busy"] is False
+    assert call(port, "POST", "/api/session/20261201-100000/delete-images", {}, POST)[1] == {"ok": True}
+    images = call(port, "GET", "/api/session/20261201-100000")[1]["images"]
+    assert images["present"] is False and images["deleted"] and not os.path.exists(os.path.join(d, "frames"))
+    assert call(port, "POST", "/api/session/inconnu/delete-images", {}, POST)[1]["ok"] is False
+    assert call(port, "POST", "/api/config", {"frames_days": 3}, POST)[1]["config"]["frames_days"] == 3
+
+
 def test_changes_need_the_app_header_and_a_local_host(running):
     cfg_path = running["install"]["cfg"]
     before = open(cfg_path, "rb").read()
@@ -91,6 +141,12 @@ def test_recording_without_a_game_waits_then_cancels(running):
     status, out = call(running["port"], "POST", "/api/record/start", {"mode": "auto"}, POST)
     assert out["ok"] is True
     status, st = call(running["port"], "GET", "/api/record/status")
+    assert st["running"] is True
+    for _ in range(100):                                                 # le temps que le fil de capture démarre
+        if st["state"] == "waiting_game":
+            break
+        time.sleep(0.05)
+        status, st = call(running["port"], "GET", "/api/record/status")
     assert st["running"] is True and st["state"] == "waiting_game"
     assert call(running["port"], "POST", "/api/record/start", {}, POST)[1]["ok"] is False
     assert call(running["port"], "POST", "/api/record/stop", {"action": "cancel"}, POST)[1]["ok"] is True
@@ -123,15 +179,15 @@ def test_old_capture_images_are_pruned_but_debriefs_stay(running):
     failed = ["20261202-10000%d" % i for i in range(4)]
     for sid in failed:
         _fake_session(sid, "error")
-    app.prune_frames()
+    app.clean_images()
     kept = sorted(s["id"] for s in app.sessions() if s["has_frames"])
-    assert kept == sorted(ids[-server.KEEP_FRAMES:] + failed[-server.KEEP_FRAMES:])
+    assert kept == sorted(ids[-retention.KEEP_LAST:] + failed[-retention.KEEP_LAST:])
     assert len(app.sessions()) == 9                                    # aucun débrief n'est supprimé
     old = ids[0]
     status, payload = call(running["port"], "GET", "/api/session/" + old)
     assert status == 200 and payload["has_frames"] is False
     out = call(running["port"], "POST", "/api/session/%s/reprocess" % old, {}, POST)[1]
-    assert out["ok"] is False and "supprimées" in out["error"]
+    assert out["ok"] is False and "effacées" in out["error"]
     status, archive = call(running["port"], "GET", "/api/session/%s/diagnostic.zip" % old)
     assert status == 200 and archive[:2] == b"PK"
     assert call(running["port"], "POST", "/api/session/%s/delete" % old, {}, POST)[1]["ok"] is True
@@ -328,7 +384,7 @@ def test_reprocess_without_images_redoes_the_debrief_from_the_tracks(running, si
     # sans trajets ni images, il n'y a plus rien à refaire
     os.remove(os.path.join(d, "tracks.json"))
     out = call(port, "POST", "/api/session/%s/reprocess" % sid, {}, POST)[1]
-    assert out["ok"] is False and "supprimées" in out["error"]
+    assert out["ok"] is False and "effacées" in out["error"]
 
 
 def test_a_relaunched_analysis_writes_to_the_capture_log(running, sim_run, monkeypatch):

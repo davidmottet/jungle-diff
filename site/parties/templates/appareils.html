@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Tes appareils · Jungle Diff{% endblock %}
+{% block content %}<h1>Tes appareils</h1>
+{% if code %}<section class="card">
+  <h2>Ton code de connexion</h2>
+  <p>Copie-le maintenant : il ne sera plus jamais affiché. Dans l'appli sur ton Mac, ouvre l'accueil, puis colle-le
+  dans « Ton site ».</p>
+  <div class="code-line">
+    <input id="code" type="text" readonly value="{{ code }}" aria-label="Code de connexion" spellcheck="false"
+      autocomplete="off">
+    <button type="button" class="primary" data-copy="code">Copier</button>
+  </div>
+  <p class="small muted">Ce code permet d'envoyer des parties sur ton compte et de voir lesquelles y sont. Il n'ouvre ni tes
+  débriefs ni ton compte. Ne le donne à personne.</p>
+</section>
+{% endif %}<section class="card">
+  <h2>Connecter un Mac</h2>
+  <p class="small muted">Donne-lui un nom pour t'y retrouver. Le site crée un code à coller dans l'appli.</p>
+  <form method="post" action="/appareils/" class="form">{% csrf_token %}
+    {% include "champ.html" with field=form.name %}
+    <button{% if not code %} class="primary"{% endif %}>Créer un code de connexion</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Appareils connectés</h2>
+{% if active %}  <ul class="devices">
+{% for d in active %}    <li>
+      <div><strong>{{ d.name }}</strong> <code>{{ d.prefix }}…</code>
+        <div class="small muted">Créé le {{ d.created|date:"d/m/Y" }} · {% if d.last_used %}vu le
+        {{ d.last_used|date:"d/m/Y à H:i" }}{% else %}jamais utilisé{% endif %}</div></div>
+      <form method="post" action="/appareils/{{ d.pk }}/revoquer/">{% csrf_token %}
+        <button aria-label="Révoquer {{ d.name }}">Révoquer</button></form>
+    </li>
+{% endfor %}  </ul>
+{% else %}  <p class="empty">Aucun appareil pour l'instant.</p>
+{% endif %}{% if revoked %}  <details>
+    <summary>Révoqués</summary>
+    <ul class="devices">
+{% for d in revoked %}      <li><div>{{ d.name }} <code>{{ d.prefix }}…</code> <span class="small muted">révoqué le
+{{ d.revoked|date:"d/m/Y" }}</span></div></li>
+{% endfor %}    </ul>
+  </details>
+{% endif %}</section>{% endblock %}

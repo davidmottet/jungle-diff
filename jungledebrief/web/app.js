@@ -1,6 +1,11 @@
-(() => {
 "use strict";
 
+// Script classique : ses fonctions sont partagées avec style.js et, sur le site, avec site.js.
+// Le site affiche la même interface que l'appli, en lecture seule.
+const SITE = document.body.dataset.site === "1";
+const ON_MAC = "ça se fait sur ton Mac, dans l'appli. Le débrief est ensuite renvoyé ici.";
+const NO_ANSWER = SITE ? "Le site ne répond pas. Réessaie dans un instant."
+  : "Vérifie que l'appli tourne toujours dans le Terminal.";
 const $app = document.getElementById("app");
 const $tip = document.getElementById("tooltip");
 const MAP_MIN = [-120, -120], MAP_MAX = [14870, 14980];
@@ -23,7 +28,11 @@ function h(tag, attrs, ...children) {
     if (k === "class") el.className = v;
     else if (k === "text") el.textContent = v;
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+    else if (k === "style") {
+      // Toujours par le DOM : un attribut style écrit dans la page serait bloqué par la politique de sécurité (CSP).
+      if (typeof v === "string") el.style.cssText = v;
+      else for (const [name, value] of Object.entries(v)) { if (name.startsWith("--")) el.style.setProperty(name, value); else el.style[name] = value; }
+    }
     else el.setAttribute(k, v === true ? "" : v);
   }
   for (const c of children.flat()) {
@@ -64,13 +73,29 @@ function list(names) {
   if (names.length === 1) return names[0];
   return names.slice(0, -1).join(", ") + " et " + names[names.length - 1];
 }
+function metaTag(name) {
+  const el = document.querySelector('meta[name="' + name + '"]');
+  return el ? el.content : "";
+}
 async function api(path, body) {
   const opt = body === undefined ? {} : {
     method: "POST", headers: {"Content-Type": "application/json", "X-Jungle-Debrief": "1"},
     body: JSON.stringify(body || {}),
   };
+  if (SITE && opt.headers) opt.headers["X-CSRFToken"] = metaTag("csrf-token");
   const r = await fetch(path, opt);
+  // Session terminée, ou mot de passe à changer : le site envoie vers la bonne page.
+  if (SITE && (r.status === 401 || r.status === 403)) {
+    location.assign(metaTag("login-url") || "/connexion/");
+    return new Promise(() => {});
+  }
   return r.json();
+}
+function table(headers, rows, emptyText) {
+  if (!rows.length) return h("p", {class: "empty", text: emptyText});
+  return h("div", {class: "table-scroll"}, h("table", {},
+    h("thead", {}, h("tr", {}, ...headers.map(t => h("th", {scope: "col", text: t})))),
+    h("tbody", {}, ...rows.map(r => h("tr", {}, ...r.map(c => h("td", {}, c)))))));
 }
 function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 function po(v) {
@@ -215,7 +240,21 @@ function route() {
   hideTip();
   const m = location.hash.match(/^#\/d\/([A-Za-z0-9_-]+)/);
   const rule = location.hash.match(/^#\/regles(?:\/([a-z]+))?/);
-  if (m) renderDebrief(m[1]); else if (rule) renderRules(rule[1]); else renderHome();
+  const style = /^#\/style(?:$|[/?])/.test(location.hash);
+  document.querySelectorAll(".top-link").forEach(a => {
+    const here = (style && a.hash === "#/style") || (rule && a.hash === "#/regles") || (!m && !rule && !style && a.hash === "#/");
+    if (here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  if (m) renderDebrief(m[1]);
+  else if (rule) renderRules(rule[1]);
+  else if (style) renderView("renderStyle");
+  else if (SITE) renderView("renderSiteHome");
+  else renderHome();
+}
+// Une page écrite dans un autre fichier (style.js, site.js).
+function renderView(name) {
+  if (typeof window[name] === "function") window[name]();
+  else put($app, h("p", {text: "Cette page n'a pas pu être chargée. Recharge-la ; si ça continue, réinstalle " + (SITE ? "le site." : "l'appli.")}));
 }
 window.addEventListener("hashchange", route);
 
@@ -230,7 +269,7 @@ async function renderRules(wanted) {
     if (window.history.length > 1) { e.preventDefault(); window.history.back(); }
   }});
   if (!data || !data.sections) {
-    put($app, h("div", {class: "stack"}, back, h("section", {class: "card"}, h("p", {text: "Les règles n'ont pas pu être chargées. Vérifie que l'appli tourne toujours dans le Terminal."}))));
+    put($app, h("div", {class: "stack"}, back, h("section", {class: "card"}, h("p", {text: "Les règles n'ont pas pu être chargées. " + NO_ANSWER}))));
     return;
   }
   const block = a => typeof a === "string" ? h("p", {text: a})
@@ -272,7 +311,7 @@ const HINTS = {
   minimap_other: "Il y a bien une image du jeu à l'écran, mais ce n'est pas la minimap du replay : quand l'appli demande au jeu de masquer la sienne, cette image ne change pas (vidéo, capture d'écran, autre débrief ?). Affiche la fenêtre du replay : elle est peut-être réduite ou cachée. Si rien ne change, l'appli reprendra dans quelques secondes avec ce qu'elle voit, et le débrief le signalera.",
 };
 
-const CLIENT_NOTICE = "L'appli lira, dans le client League of Legends ouvert sur ce Mac, l'historique de la partie : l'or, l'expérience et les sbires de chaque joueur minute par minute, les achats, les éliminations et les objectifs (les chiffres de l'onglet « Graphiques » de ton historique).\n\nElle ne fait que lire, ne modifie rien dans le client et n'envoie rien hors de ton Mac. Cette lecture passe par l'interface locale du client, que Riot ne documente pas officiellement pour les applis tierces : c'est pour cela qu'elle est désactivée par défaut, et tu peux la couper à tout moment.";
+const CLIENT_NOTICE = "L'appli lira, dans le client League of Legends ouvert sur ce Mac, l'historique de la partie : l'or, l'expérience et les sbires de chaque joueur minute par minute, les achats, les éliminations et les objectifs (les chiffres de l'onglet « Graphiques » de ton historique).\n\nElle ne fait que lire et ne modifie rien dans le client. Ces chiffres restent sur ton Mac, sauf si tu envoies tes débriefs à ton propre site : ils en font alors partie. Cette lecture passe par l'interface locale du client, que Riot ne documente pas officiellement pour les applis tierces : c'est pour cela qu'elle est désactivée par défaut, et tu peux la couper à tout moment.";
 
 function renderHome() {
   let alive = true, state = null, lastRecState = null, previewTick = 0;
@@ -294,10 +333,11 @@ function renderHome() {
     h("button", {text: "Utiliser ce fichier", onclick: async () => {
       const r = await api("/api/config", {game_cfg: cfgInput.value.trim()});
       if (!r.ok) alert(r.error || "Chemin refusé.");
+      checkSig = null;
       cfgInput.blur();
       poll();
     }}));
-  let replaySig = null;
+  let replaySig = null, checkSig = null, sessionSig = null;
   const manualEnd = h("input", {type: "text", placeholder: "ex. 29:37", size: "8", "aria-label": "Temps de jeu à l'arrêt"});
   const form = h("div", {},
     h("ol", {class: "steps"},
@@ -324,12 +364,16 @@ function renderHome() {
     h("label", {}, demoClient, " simuler la chronologie du client"));
   form.insertBefore(demoOptions, form.children[2]);
   const live = h("div", {hidden: true});
+  const siteBox = h("div"), siteSay = h("p", {class: "small", role: "status", hidden: true});
+  const siteCard = h("section", {class: "card site-card", id: "ton-site"}, h("h2", {text: "Ton site"}), siteBox, siteSay);
   const captureCard = h("section", {class: "card lead"}, h("h1", {text: "Capturer un replay"}), form, live);
 
   put($app, h("div", {class: "home"},
     h("div", {class: "stack home-main"}, captureCard,
       h("section", {class: "card"}, h("h2", {text: "Mes débriefs"}), sessions)),
-    h("section", {class: "card home-side"}, h("h2", {text: "Préparation"}), checks, testOut)));
+    h("div", {class: "stack home-side"},
+      h("section", {class: "card"}, h("h2", {text: "Préparation"}), checks, testOut),
+      siteCard)));
 
   function parseClock(v) {
     const m = String(v || "").trim().match(/^(\d+)[:.,](\d{1,2})$/);
@@ -360,15 +404,109 @@ function renderHome() {
     nameInput.blur();
     poll();
   }}, nameInput, h("button", {type: "submit", text: "Enregistrer"}));
+  // Durée de vie des images filmées.
+  let editDays = false;
+  const daysInput = h("input", {type: "number", min: "1", max: "60", step: "1", inputmode: "numeric", "aria-label": "Nombre de jours avant d'effacer les images"});
+  const daysSay = h("p", {class: "small", role: "alert", hidden: true});
+  const daysForm = h("form", {class: "row name-form", novalidate: true, onsubmit: async e => {
+    e.preventDefault();
+    const r = await api("/api/config", {frames_days: Number(daysInput.value)});
+    daysSay.hidden = !!r.ok;
+    daysSay.textContent = r.ok ? "" : r.error || "Ce réglage n'a pas pu être enregistré.";
+    if (!r.ok) return;
+    editDays = false;
+    daysInput.blur();
+    poll();
+  }}, h("label", {class: "row"}, daysInput, " jours"), h("button", {type: "submit", text: "Enregistrer"}));
+
+  // Ton site : connexion et envoi des débriefs.
+  const codeInput = h("input", {type: "text", placeholder: "https://…#jd_…", autocomplete: "off", spellcheck: "false", autocapitalize: "off", maxlength: "400"});
+  const codeForm = h("form", {class: "code-form", onsubmit: async e => {
+    e.preventDefault();
+    const code = codeInput.value.trim();
+    if (!code) { codeInput.focus(); return; }
+    await siteCall(e.submitter || codeForm.querySelector("button"), "Connexion…", "/api/site/connect", {code}, r => {
+      codeInput.value = "";
+      return "Connecté. Tes prochains débriefs partiront tout seuls." + (r.to_send ? " Tu en as déjà " + r.to_send
+        + " sur ce Mac : « Tout envoyer » les met aussi sur le site." : "");
+    });
+  }}, h("label", {}, "Code de connexion", codeInput), h("button", {type: "submit", text: "Connecter"}));
+  const autoBox = h("input", {type: "checkbox", onchange: () => siteCall(null, "", "/api/site/auto", {auto: autoBox.checked}, () => "")});
+  const noMe = r => (r.no_me ? " " + plural(r.no_me, "débrief attend", "débriefs attendent") + " que tu choisisses ton joueur." : "");
+  const sendAllBtn = h("button", {class: "primary", text: "Tout envoyer", onclick: e => siteCall(e.target, "Je regarde…", "/api/site/send-all", {},
+    r => (r.queued ? plural(r.queued, "débrief part", "débriefs partent") + " vers le site." : r.no_me ? "Rien d'autre à envoyer." : "Le site est à jour, rien à envoyer.") + noMe(r))});
+  const leaveBtn = h("button", {class: "quiet", text: "Déconnecter", onclick: e => {
+    if (!confirm("Déconnecter ce Mac du site ?\n\nLes débriefs déjà envoyés restent sur le site. Pour que ce code ne serve plus à personne, révoque-le aussi sur la page « Appareils » du site.")) return;
+    siteCall(e.target, "…", "/api/site/disconnect", {}, () => "Ce Mac n'est plus connecté au site.");
+  }});
+  // Envoie une demande à l'appli, puis dit en clair ce qui s'est passé.
+  async function siteCall(btn, busy, path, body, done) {
+    const label = btn && btn.textContent;
+    if (btn) { btn.disabled = true; btn.textContent = busy; }
+    let r;
+    try { r = await api(path, body); } catch (err) { r = {ok: false, error: "L'appli ne répond plus. " + NO_ANSWER}; }
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+    if (!alive) return;
+    const text = r.ok ? done(r) : r.error || "Ça n'a pas marché.";
+    siteSay.textContent = text;
+    siteSay.hidden = !text;
+    siteSay.classList.toggle("wrong", !r.ok);
+    sending = r.ok && r.queued ? r : null;
+    poll();
+  }
+  let sending = null;            // réponse du dernier « Tout envoyer », le temps que tout soit parti
+  let siteSig = null;
+  function renderSite() {
+    const st = Object.assign({left: 0}, state.site);
+    st.left = state.sessions.filter(se => se.site && ["new", "changed", "error"].includes(se.site.state)).length;
+    const sig = JSON.stringify(st);
+    if (sig === siteSig) return;
+    siteSig = sig;
+    const focused = siteBox.contains(document.activeElement) ? document.activeElement : null;
+    drawSite(st);
+    if (focused && focused.isConnected) focused.focus({preventScroll: true});
+  }
+  function drawSite(st) {
+    if (sending && !st.waiting) {
+      siteSay.hidden = !!st.error;
+      siteSay.textContent = plural(sending.queued, "débrief envoyé.", "débriefs envoyés.") + noMe(sending);
+      sending = null;
+    }
+    if (!st.connected) {
+      put(siteBox,
+        h("p", {class: "small", text: "Tu peux envoyer tes débriefs vers ton propre site Jungle Diff, pour les relire ailleurs que sur ce Mac."}),
+        h("p", {class: "small muted", text: "Il reçoit les débriefs, les trajets et le fond de carte. Il ne reçoit ni les images filmées, ni ta capture d'écran, ni aucun pseudo."}),
+        codeForm,
+        h("p", {class: "small muted", text: "Le code se crée sur ton site, page « Appareils ». Il vaut un mot de passe : ne le montre à personne."}));
+      return;
+    }
+    autoBox.checked = !!st.auto;
+    const wait = !st.waiting ? null : st.retry_in ? plural(st.waiting, "débrief attend", "débriefs attendent") + " : nouvel essai dans " + (st.retry_in > 90 ? Math.round(st.retry_in / 60) + " minutes." : st.retry_in + " s.")
+      : "Envoi en cours : " + plural(st.waiting, "débrief", "débriefs") + ".";
+    const left = !st.left || st.waiting ? null : plural(st.left, "débrief n'est pas encore sur le site.", "débriefs ne sont pas encore sur le site.");
+    sendAllBtn.classList.toggle("primary", !!left);
+    const who = [st.user ? "compte " + st.user : null, st.device ? "appareil " + st.device : null].filter(Boolean).join(" · ");
+    put(siteBox, h("ul", {class: "checks"}, check(st.error ? "bad" : "ok", h("span", {}, "Connecté à ", h("a", {href: st.url + "/", target: "_blank", rel: "noopener noreferrer", text: st.host})),
+        h("div", {}, who ? h("div", {text: who}) : null,
+          h("div", {text: st.last_sent ? "Dernier envoi : " + fmtDate(st.last_sent) : "Rien n'a encore été envoyé."}),
+          wait || left ? h("div", {text: wait || left}) : null))),
+      st.error ? h("div", {class: "hint error", text: st.error}) : null,
+      h("label", {class: "row small auto-send"}, autoBox, "Envoyer chaque débrief dès qu'il est prêt"),
+      h("div", {class: "row"}, sendAllBtn, leaveBtn));
+  }
   function check(kind, title, detail, action) {
     const sym = {ok: "✓", todo: "!", bad: "×", unknown: "…"}[kind];
     return h("li", {}, h("span", {class: "mark " + kind, "aria-hidden": "true", text: sym}),
-      h("div", {}, h("div", {class: "title", text: title}), detail ? h("div", {class: "detail"}, detail) : null),
+      h("div", {}, h("div", {class: "title"}, title), detail ? h("div", {class: "detail"}, detail) : null),
       action || h("span"));
   }
   function renderChecks() {
     const st = state, items = [];
-    if (document.activeElement === cfgInput || (document.activeElement === nameInput && nameInput.isConnected)) return;
+    // Pas de nouveau tracé pendant une saisie, ni si rien n'a changé (le bouton visé au clavier resterait sans suite).
+    if ([cfgInput, nameInput, daysInput].some(i => i.isConnected && document.activeElement === i)) return;
+    const seen = JSON.stringify([st.demo, st.lol, st.screen_permission, st.replays, st.api, st.client, st.config, editName, editDays]);
+    if (seen === checkSig) return;
+    checkSig = seen;
     if (st.demo) {
       items.push(check("unknown", "Mode test", "League of Legends est remplacé par un replay simulé : rien de ce qui s'affiche ici ne vient d'une vraie partie."));
     } else {
@@ -387,6 +525,7 @@ function renderHome() {
           e.target.disabled = true;
           const r = await api("/api/enable-replay-api", {});
           if (!r.ok) alert(r.error || "Échec de l'activation.");
+          checkSig = null;
           poll();
         }})));
       const perm = st.screen_permission;
@@ -423,6 +562,11 @@ function renderHome() {
           h("button", {text: "Changer", onclick: () => { editName = true; nameInput.value = mine; renderChecks(); nameInput.focus(); }}))
         : check(mine ? "ok" : "unknown", "Ton pseudo en jeu", h("div", {}, "Le replay ne dit pas quel joueur est toi. Écris ton pseudo, ou choisis-toi dans ton premier débrief.", nameForm)));
     }
+    const days = st.config.frames_days, keep = (st.images || {}).keep;
+    const daysText = "Elles restent sur ce Mac, et seuls les " + keep + " derniers débriefs en gardent. Une fois effacées, l'analyse se relance encore depuis les trajets ; pour refaire la reconnaissance, il faut relancer le replay et le capturer à nouveau.";
+    items.push(check("ok", editDays ? "Effacer les images filmées après" : "Images filmées effacées après " + plural(days, "jour", "jours"),
+      editDays ? h("div", {}, daysForm, daysSay) : daysText,
+      editDays ? null : h("button", {text: "Changer", "aria-label": "Changer la durée de garde des images", onclick: () => { editDays = true; daysSay.hidden = true; daysInput.value = days; renderChecks(); daysInput.focus(); }})));
     demoOptions.hidden = !st.demo;
     put(checks, ...items);
     const sig = JSON.stringify(st.replays.map(r => [r.path, r.mtime]));
@@ -454,7 +598,34 @@ function renderHome() {
     put(testOut, h("p", {class: "small", text: msg}),
       r.image ? h("img", {src: r.image, alt: "Ce que l'appli voit de ton écran", style: {maxWidth: "min(100%, 760px)", borderRadius: "8px", display: "block"}}) : null);
   }
+  // Où en est chaque débrief vis-à-vis du site.
+  function sendLine(se) {
+    const w = se.site;
+    if (!w) return null;
+    const send = label => h("button", {class: "jump", text: label, onclick: async e => {
+      e.target.disabled = true;
+      const r = await api("/api/session/" + se.id + "/send", {});
+      if (!r.ok) alert(r.error || "Impossible d'envoyer ce débrief.");
+      sessionSig = null;
+      poll();
+    }});
+    const on = w.sent_at ? "Sur le site depuis le " + fmtDate(w.sent_at) : "";
+    const body = {
+      sent: () => [w.url ? h("a", {href: w.url, target: "_blank", rel: "noopener noreferrer", text: "Sur le site"}) : "Sur le site", " · envoyé le " + fmtDate(w.sent_at) + (w.old ? ", avec son ancienne analyse : elle n'a pas pu être refaite par cette version" : "")],
+      changed: () => ["Modifié depuis l'envoi. ", send("Renvoyer")],
+      new: () => ["Pas encore envoyé. ", send("Envoyer")],
+      waiting: () => ["En attente d'envoi"],
+      sending: () => ["Envoi en cours…"],
+      older: () => ["Tu as capturé cette partie à nouveau : c'est l'autre débrief qui va sur le site."],
+      no_me: () => ["Pas envoyé : ", h("a", {href: "#/d/" + se.id, text: "choisis d'abord ton joueur"})],
+      error: () => ["Envoi raté. " + w.error + " ", send("Réessayer")],
+    }[w.state];
+    return body ? h("div", {class: "small muted send-line" + (w.state === "error" ? " wrong" : ""), title: w.state === "changed" ? on : null}, ...body()) : null;
+  }
   function renderSessions() {
+    const seen = JSON.stringify(state.sessions);
+    if (seen === sessionSig) return;
+    sessionSig = seen;
     const rows = state.sessions.map(se => {
       const su = se.summary || {};
       const title = su.champion_name ? su.champion_name + (su.name ? " · " + su.name : "") : (se.replay || "Capture");
@@ -469,11 +640,11 @@ function renderHome() {
             known(su.kills) ? h("span", {class: "kda", title: "éliminations / morts / assistances", text: su.kills + " / " + su.deaths + " / " + su.assists}) : null,
             se.simulated ? h("span", {class: "tag", text: "partie simulée"}) : null,
             status ? h("span", {class: "tag", text: status}) : null),
-          h("div", {class: "small muted", text: bits.join(" · ")})),
+          h("div", {class: "small muted", text: bits.join(" · ")}), sendLine(se)),
         h("div", {class: "row"},
           h("a", {class: "button", href: "#/d/" + se.id, text: "Ouvrir"}),
           h("button", {class: "quiet", text: "Supprimer", onclick: async () => {
-            if (!confirm("Supprimer ce débrief et ses images ?")) return;
+            if (!confirm("Supprimer ce débrief et ses images ?" + (se.site && se.site.sent_at ? "\n\nSa copie sur le site n'est pas touchée : supprime-la sur le site si tu n'en veux plus." : ""))) return;
             await api("/api/session/" + se.id + "/delete", {});
             poll();
           }})));
@@ -530,20 +701,26 @@ function renderHome() {
     else if (st && st.state === "cancelled") { form.hidden = false; live.hidden = true; poll(); }
   }
   let timer = null;
+  let asked = 0;
   async function poll() {
     clearTimeout(timer);
     if (!alive) return;
+    const turn = ++asked;
     try {
-      state = await api("/api/state");
+      const got = await api("/api/state");
+      if (!alive || turn !== asked) return;          // une demande plus récente est partie : c'est elle qui compte
+      state = got;
       document.getElementById("version").textContent = "version " + state.version;
       document.getElementById("demo-flag").hidden = !state.demo;
       renderChecks();
       renderSessions();
+      renderSite();
       if (state.recorder && state.recorder.running && !recTimer) pollRec();
     } catch (e) {
+      checkSig = null;
       put(checks, check("bad", "L'appli ne répond plus", "Relance-la depuis le Terminal."));
     }
-    timer = setTimeout(poll, 3000);
+    timer = setTimeout(poll, state && state.site && state.site.waiting ? 1000 : 3000);
   }
   poll();
   pollRec();
@@ -583,17 +760,48 @@ async function renderDebrief(id) {
     };
     setTimeout(wait, 500);
   }});
-  const canRedo = data.has_frames || !!(A && data.tracks);
+  const READONLY = !!data.readonly;            // sur le site : tout se lit, rien ne se change
+  const images = data.images || {};
+  const canRedo = !READONLY && (data.has_frames || !!(A && data.tracks));
+  const onMac = what => h("p", {class: "small muted", text: what + " " + ON_MAC});
   const redoButton = cls => jobButton("Relancer l'analyse", "reprocess", "Impossible de relancer l'analyse.", cls);
-  const actions = () => h("div", {class: "row"},
-    canRedo ? redoButton() : h("span", {class: "small muted", text: "Les images de cette capture ont été supprimées pour gagner de la place : l'analyse ne peut plus être relancée."}),
+  const actions = () => READONLY ? onMac("Relancer l'analyse, changer de joueur ou effacer les images :") : h("div", {class: "row"},
+    canRedo ? redoButton() : null,
     h("a", {class: "button", href: "/api/session/" + id + "/diagnostic.zip", text: "Télécharger le fichier de diagnostic"}));
+  // Images filmées : quand elles seront effacées, et ce qu'on perd avec elles.
+  function imagesBlock() {
+    if (READONLY) return h("p", {class: "small muted", text: "Les images filmées et ta capture d'écran restent sur ton Mac : le site ne les reçoit jamais."});
+    const after = "L'analyse se relance encore depuis les trajets, mais pour refaire la reconnaissance il faut relancer le replay et le capturer à nouveau.";
+    if (!images.present) {
+      return h("p", {class: "small"}, images.deleted ? "Images effacées le " + fmtDate(images.deleted) + ". " : "Il n'y a plus d'images pour cette capture. ",
+        A && data.tracks ? after : "Rien ne peut plus être analysé : relance le replay et capture-le à nouveau.");
+    }
+    const say = h("p", {class: "small wrong", role: "alert", hidden: true});
+    const date = new Date(images.expires * 1000).toLocaleDateString("fr-FR", {weekday: "long", day: "numeric", month: "long"});
+    return h("div", {},
+      h("p", {class: "small"}, images.expires * 1000 < Date.now() ? "Effacement prévu dans l'heure" : "Effacement prévu le " + date,
+        meta.status === "done" ? ", ou plus tôt si tu captures " + images.keep + " autres parties : seuls les " + images.keep + " derniers débriefs gardent leurs images. "
+          : ", ou plus tôt si " + images.keep + " autres captures échouent. ",
+        A && data.tracks ? "Ensuite : " + after.charAt(0).toLowerCase() + after.slice(1) : "Ensuite, il faudra relancer le replay et le capturer à nouveau."),
+      h("div", {class: "row"}, h("button", {text: "Effacer les images maintenant", disabled: !!images.busy, onclick: async e => {
+        if (!confirm("Effacer les images filmées et la capture d'écran de cette partie ?\n\n" + (A && data.tracks ? "Le débrief ne change pas. " + after : "Cette capture n'a pas de débrief : il ne restera rien à analyser. Il faudra relancer le replay et le capturer à nouveau."))) return;
+        e.target.disabled = true;
+        let r;
+        try { r = await api("/api/session/" + id + "/delete-images", {}); } catch (err) { r = {ok: false}; }
+        if (!alive) return;
+        if (r.ok) { route(); return; }
+        say.textContent = r.error || "Les images n'ont pas pu être effacées. " + NO_ANSWER;
+        say.hidden = false;
+        e.target.disabled = false;
+      }}), images.busy ? h("span", {class: "small muted", text: "Une analyse est en cours : attends qu'elle soit finie."}) : null), say);
+  }
   if (!A || !data.tracks) {
     put($app, h("div", {class: "stack"}, back,
       h("section", {class: "card"}, h("h2", {text: "Cette capture n'a pas de débrief"}),
         h("p", {text: meta.status === "error" ? "La capture ou l'analyse a échoué : " + (meta.error || "raison inconnue") + "."
-          : "Les images ont été enregistrées mais pas encore analysées."}),
-        actions())));
+          : data.has_frames ? "Les images ont été enregistrées mais pas encore analysées."
+          : "Il ne reste rien à analyser."}),
+        imagesBlock(), actions())));
     return;
   }
 
@@ -732,7 +940,7 @@ async function renderDebrief(id) {
     try { r = await api("/api/session/" + id + "/me", {champion: p.champion}); } catch (e) { r = {ok: false}; }
     if (!alive) return;
     if (r.ok) { route(); return; }
-    put(whoState, r.error || "Le changement n'a pas pu être fait. Vérifie que l'appli tourne toujours dans le Terminal.");
+    put(whoState, r.error || "Le changement n'a pas pu être fait. " + NO_ANSWER);
     whoCard.querySelectorAll("button").forEach(b => { b.disabled = false; });
   };
   const whoState = h("p", {class: "small muted", role: "status"});
@@ -759,14 +967,14 @@ async function renderDebrief(id) {
   const meNote = h("div", {class: "small muted"});
   function updateMeNote() {
     const p = A.me && byChamp[A.me.champion], j = J(view.team) && J(view.team).champion;
-    put(meNote, !p ? "pas encore choisi" : (A.me.source === "choice" ? "choisi par toi" : A.me.source === "name" ? "reconnu à ton pseudo" : null),
+    put(meNote, READONLY ? "se change sur ton Mac" : !p ? "pas encore choisi" : (A.me.source === "choice" ? "choisi par toi" : A.me.source === "name" ? "reconnu à ton pseudo" : null),
       p && j && p.champion !== j ? h("div", {text: "« Ta jungle » suit " + cname(j) + ", le jungler de ton équipe."}) : null);
   }
   const periodSeg = h("div", {class: "segmented", role: "group", "aria-label": "Période affichée"},
     ...PERIODS.filter(p => p.id === "all" || p.end < length + 60).map(p => h("button", {
       text: p.label, "data-id": p.id, onclick: () => { view.period = p.id; renderAll(); }})));
   const meBox = h("div", {class: "me-box"}, h("div", {class: "filter-label", text: "Tu jouais"}),
-    h("div", {class: "row"}, h("strong", {text: A.me ? cname(A.me.champion) : "?"}), whoBtn), meNote);
+    h("div", {class: "row"}, h("strong", {text: A.me ? cname(A.me.champion) : "?"}), READONLY ? null : whoBtn), meNote);
   const head = h("div", {class: "masthead"});
 
   const tiles = h("div", {class: "tiles"});
@@ -856,7 +1064,7 @@ async function renderDebrief(id) {
       return panels[key];
     })),
     h("aside", {class: "map-side"}, mapCard));
-  put($app, h("div", {class: "debrief"}, back, head, whoCard, banners, layout));
+  put($app, h("div", {class: "debrief"}, back, head, READONLY ? null : whoCard, banners, layout));
 
   function showTab(key, keepScroll) {
     view.tab = key;
@@ -1292,12 +1500,15 @@ async function renderDebrief(id) {
       meBox);
   }
 
+  const redoHow = () => READONLY ? "ça se fait sur ton Mac, puis le débrief est renvoyé ici."
+    : data.has_frames ? "les images déjà enregistrées suffisent, pas besoin de rejouer le replay." : "elle repart des trajets déjà reconstitués, sans rejouer le replay.";
+  const errorNote = () => h("p", {class: "small muted", text: READONLY ? "Le détail de l'erreur est sur ton Mac, dans le fichier de diagnostic de ce débrief (onglet « Fiabilité »)."
+    : "Le fichier de diagnostic, dans l'onglet « Fiabilité », contient le détail de l'erreur : c'est lui qui permet de la corriger."});
   function missingLineup(what) {
     return A.lineup_error
       ? [h("p", {text: "La comparaison des dix joueurs n'a pas pu être calculée pour cette partie : une erreur s'est produite pendant l'analyse. Le reste du débrief est complet."}),
-        h("p", {class: "small muted", text: "Le fichier de diagnostic, dans l'onglet « Fiabilité », contient le détail de l'erreur : c'est lui qui permet de la corriger."})]
-      : [h("p", {text: "Ce débrief a été fait avec une version précédente de l'appli. Relance l'analyse pour obtenir " + what + " : "
-          + (data.has_frames ? "les images déjà enregistrées suffisent, pas besoin de rejouer le replay." : "elle repart des trajets déjà reconstitués, sans rejouer le replay.")}),
+        errorNote()]
+      : [h("p", {text: "Ce débrief a été fait avec une version précédente de l'appli. Relance l'analyse pour obtenir " + what + " : " + redoHow()}),
         canRedo ? h("div", {class: "row"}, redoButton("primary")) : null];
   }
 
@@ -1686,13 +1897,12 @@ async function renderDebrief(id) {
     if (!S && A.story_error) {
       put(storyCard, h("h2", {text: "Moments clés"}),
         h("p", {text: "Les moments clés n'ont pas pu être calculés pour cette partie : une erreur s'est produite pendant l'analyse. Le reste du débrief (ta jungle, la carte, les tableaux) est complet."}),
-        h("p", {class: "small muted", text: "Le fichier de diagnostic, dans l'onglet « Fiabilité », contient le détail de l'erreur : c'est lui qui permet de la corriger."}));
+        errorNote());
       return;
     }
     if (!S) {
       put(storyCard, h("h2", {text: "Moments clés, or et objets"}),
-        h("p", {text: "Ce débrief a été fait avec une version précédente de l'appli. Relance l'analyse pour obtenir les moments qui ont fait basculer la partie, l'or et les objets : "
-          + (data.has_frames ? "les images déjà enregistrées suffisent, pas besoin de rejouer le replay." : "elle repart des trajets déjà reconstitués, sans rejouer le replay.")}),
+        h("p", {text: "Ce débrief a été fait avec une version précédente de l'appli. Relance l'analyse pour obtenir les moments qui ont fait basculer la partie, l'or et les objets : " + redoHow()}),
         canRedo ? h("div", {class: "row"}, redoButton("primary")) : null);
       return;
     }
@@ -1734,7 +1944,7 @@ async function renderDebrief(id) {
         table(["Phase", kLabel, "Objectifs", "Tourelles", "Moments clés"]
           .concat(anyGold ? ["Écart d'or en fin de phase"] : []), phaseRows, "")) : null,
       h("p", {class: "small muted", style: {marginTop: "10px"}, text: sourceLine()}),
-      SRC.client ? null : h("p", {class: "small muted"},
+      SRC.client || READONLY ? null : h("p", {class: "small muted"},
         SRC.deaths === "events" ? "Pour l'or minute par minute et l'endroit exact de chaque élimination : "
           : "Pour savoir qui a tué qui, à quelle seconde et où, et pour suivre l'or minute par minute : ",
         h("button", {class: "jump", text: "voir la lecture de l'historique du client",
@@ -1852,6 +2062,7 @@ async function renderDebrief(id) {
   function clientPrompt() {
     const cd = meta.client_data || {};
     if (SRC.client) return null;
+    if (READONLY) return onMac("L'or minute par minute, les achats à la seconde et l'endroit exact des éliminations se lisent dans le client League of Legends :");
     const why = cd.error ? " Dernier essai : " + cd.error + "." : "";
     if (meta.simulated || (data.client && data.client.enabled)) {
       return h("div", {class: "hint"}, h("div", {text: "L'or minute par minute, les achats à la seconde et l'endroit exact des éliminations sont dans l'historique du client League of Legends"
@@ -2038,12 +2249,6 @@ async function renderDebrief(id) {
   }
 
   // ---- tableaux
-  function table(headers, rows, emptyText) {
-    if (!rows.length) return h("p", {class: "empty", text: emptyText});
-    return h("div", {class: "table-scroll"}, h("table", {},
-      h("thead", {}, h("tr", {}, ...headers.map(t => h("th", {scope: "col", text: t})))),
-      h("tbody", {}, ...rows.map(r => h("tr", {}, ...r.map(c => h("td", {}, c)))))));
-  }
   const inPeriod = t => t <= tEnd();
   function drawTables() {
     const me = J(view.team), them = J(other(view.team));
@@ -2109,10 +2314,11 @@ async function renderDebrief(id) {
         + (SRC.live ? " ; relevés du jeu pendant le replay (toutes les 5 s)" : "")
         + (SRC.client ? " ; chronologie lue dans le client League of Legends" : "") + "."
         + (A.app_version ? " Analyse faite avec la version " + A.app_version + "." : "")}),
-      table(["Champion", "Joueur", "Équipe", "Vu directement"],
-        players.map(p => [cname(p.champion), p.name || "–", p.team === "blue" ? "bleue" : "rouge", pct((A.seen || {})[p.champion] || 0)]), ""),
-      h("div", {style: {marginTop: "14px"}}, actions()),
-      h("p", {class: "small muted", style: {marginTop: "10px"},
+      table(["Champion", READONLY ? null : "Joueur", "Équipe", "Vu directement"].filter(Boolean),
+        players.map(p => [cname(p.champion), ...(READONLY ? [] : [p.name || "–"]), p.team === "blue" ? "bleue" : "rouge", pct((A.seen || {})[p.champion] || 0)]), ""),
+      h("h3", {text: "Images filmées"}), imagesBlock(),
+      h("h3", {text: READONLY ? "Modifier ce débrief" : "Analyse et diagnostic"}), actions(),
+      READONLY ? null : h("p", {class: "small muted", style: {marginTop: "10px"},
         text: "Le fichier de diagnostic contient le journal, les résultats, quelques images de la minimap, une capture de ton écran au début de l'enregistrement et, si tu as activé cette option, la chronologie lue dans le client (sans identifiant de compte ni mot de passe). Les pseudos des dix joueurs y sont remplacés par « Joueur 1 », « Joueur 2 »… ; ils peuvent rester lisibles sur la capture d'écran, si le jeu les affichait. Il ne quitte ton Mac que si tu l'envoies toi-même."}));
   }
   function drawMapLegend() {
@@ -2149,5 +2355,5 @@ api("/api/version").then(v => {
   document.getElementById("version").textContent = "version " + v.version;
   document.getElementById("demo-flag").hidden = !v.demo;
 }).catch(() => {});
-route();
-})();
+// style.js et site.js sont chargés après ce fichier : la première page attend qu'ils soient là.
+document.addEventListener("DOMContentLoaded", route);

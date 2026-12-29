@@ -1,0 +1,319 @@
+"""Joueurs et moments tirés des débriefs, contraintes de la base, et droits des rôles PostgreSQL."""
+
+from __future__ import annotations
+
+import gzip
+import json
+import os
+from datetime import datetime, timezone as tz
+from unittest import mock
+
+import psycopg
+from django.core.management import call_command
+from django.db import IntegrityError, connection, transaction
+from django.db.migrations.recorder import MigrationRecorder
+from django.test import Client, TransactionTestCase
+
+from parties import package as pack, tables
+from parties.models import Device, Game, Moment, Picture, PlayerStat, User
+
+from .tools import PASSWORD, SiteTest, package
+
+
+class Computed(SiteTest):
+    def test_ten_players_and_the_moments(self):
+        self.sent()
+        game = Game.objects.get()
+        self.assertEqual(game.players.count(), 10)
+        me = game.players.get(is_me=True)
+        self.assertEqual(
+            (
+                me.champion,
+                me.team,
+                me.role,
+                me.kills,
+                me.deaths,
+                me.assists,
+                me.gold,
+                me.cs,
+                me.jungle_cs,
+                me.level,
+                me.kp,
+                me.time_dead,
+                me.time_dead_exact,
+                me.vision,
+            ),
+            ("Evelynn", "blue", "JUNGLE", 3, 1, 7, 9000, 150, 120, 14, 0.5, 40, False, None),
+        )
+        self.assertEqual(
+            list(game.moments.order_by("rank").values_list("rank", "t0", "t1", "kind", "verdict", "case", "weight")),
+            [
+                (0, 200.0, 210.0, "fight", "good", "present", 2.0),
+                (1, 600.0, 600.0, "objective", "bad", "absent_far", 1.3),
+            ],
+        )
+        self.enter()
+        self.assertEqual(self.client.get("/api/games").json()["games"][0]["moments"], {"won": 1, "lost": 1})
+
+    def test_sending_again_replaces_them(self):
+        self.sent()
+        data = package()
+        data["analysis"]["me"] = {"champion": "LeeSin", "team": "red"}
+        data["analysis"]["story"]["moments"].pop()
+        self.sent(data)
+        self.assertEqual((PlayerStat.objects.count(), PlayerStat.objects.get(is_me=True).champion), (10, "LeeSin"))
+        self.assertEqual(list(Moment.objects.values_list("verdict", "case")), [("bad", "absent_far")])
+
+    def test_nothing_is_guessed(self):
+        """Des chiffres absents, absurdes ou d'un autre type : nuls, et la partie est gardée quand même."""
+        bad = ("beaucoup", -1, 1e14, [1], {"a": 1}, True, None)
+        for n, value in enumerate(bad, 1):
+            data = package(n)
+            a = data["analysis"]
+            a["scoreboard"] = {"players": {"Evelynn": dict.fromkeys((*tables.COUNTS, "level", "kp"), value)}}
+            a["lineup"] = {"roles": value, "players": value}
+            a["story"] = {
+                "moments": [
+                    value,
+                    {"t0": value, "t1": 5, "kind": "fight", "views": value},
+                    {"t0": 9, "t1": 5, "kind": "fight", "views": {"blue": {"verdict": "good"}}},
+                    {"t0": 1, "t1": 5, "kind": value, "views": {"blue": {"verdict": value}}},
+                    {
+                        "t0": 1,
+                        "t1": 5,
+                        "kind": "fight",
+                        "views": {"blue": {"verdict": "good", "case": value, "swing": value}},
+                    },
+                ]
+            }
+            a["final_stats"] = {"Evelynn": value}
+            game = Game.objects.get(pk=self.sent(data))
+            me = game.players.get(is_me=True)
+            self.assertEqual({getattr(me, c) for c in tables.COUNTS} | {me.level, me.kp}, {None}, value)
+            self.assertFalse(me.deaths_exact or me.time_dead_exact)
+            self.assertEqual((me.role, game.moments.count()), ("", 1))
+        for part in ("scoreboard", "lineup", "story", "final_stats", "me"):
+            data = package(50)
+            data["analysis"][part] = None
+            self.sent(data)
+
+    def test_a_failure_keeps_the_previous_state(self):
+        self.sent()
+        with (
+            mock.patch.object(tables, "moments", side_effect=RuntimeError),
+            self.assertRaises(RuntimeError),
+            self.assertLogs("django.request", "ERROR"),
+        ):
+            self.send(package(win=False))
+        game = Game.objects.get()
+        self.assertEqual((game.win, game.players.count(), game.moments.count()), (True, 10, 2))
+
+    def test_command_rebuilds_them_from_the_debrief(self):
+        self.sent(package(1))
+        self.sent(package(2))
+        before = list(PlayerStat.objects.order_by("game", "champion").values_list("game", "champion", "kills", "kp"))
+        PlayerStat.objects.all().delete()
+        Moment.objects.all().delete()
+        call_command("refaire_calculs", stdout=mock.Mock())
+        self.assertFalse(PlayerStat.objects.exists())  # déjà faites par cette version : rien à refaire
+        broken = Game.objects.order_by("created").first()
+        Game.objects.filter(pk=broken.pk).update(payload=b"abime")
+        call_command("refaire_calculs", "--tout", stdout=mock.Mock(), stderr=mock.Mock())
+        after = list(PlayerStat.objects.order_by("game", "champion").values_list("game", "champion", "kills", "kp"))
+        self.assertEqual(after, [row for row in before if row[0] != broken.pk])
+        self.assertEqual(Moment.objects.count(), 2)
+
+
+class Constraints(SiteTest):
+    """La base refuse d'elle-même ce que le code n'écrit pas."""
+
+    def refused(self, action):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            action()
+
+    def test_players_and_moments(self):
+        self.sent()
+        game = Game.objects.get()
+        other = game.players.filter(is_me=False).first()
+        change = lambda **values: lambda: PlayerStat.objects.filter(pk=other.pk).update(**values)  # noqa: E731
+        for values in (
+            {"is_me": True},
+            {"champion": "Evelynn"},
+            {"champion": "<b>"},
+            {"team": "vert"},
+            {"role": "ROI"},
+            {"kp": 1.5},
+            {"kp": -0.1},
+            {"level": 0},
+            {"level": 99},
+            {"time_dead": 100_000},
+        ):
+            self.refused(change(**values))
+        with connection.cursor() as cur:
+            self.refused(lambda: cur.execute("UPDATE parties_playerstat SET gold = -1"))
+            self.refused(lambda: cur.execute("UPDATE parties_game SET size = 0"))
+        for values in (
+            {"rank": 1},
+            {"kind": "danse"},
+            {"verdict": "bof"},
+            {"case": "ailleurs"},
+            {"t1": 1.0},
+            {"t0": -1.0},
+            {"t1": 1e9},
+            {"weight": -1.0},
+        ):
+            self.refused(lambda: Moment.objects.filter(rank=0).update(**values))  # noqa: B023
+
+    def test_games_devices_pictures_events(self):
+        self.sent()
+        self.sent(package(2))
+        first = Game.objects.order_by("created").first()
+        for values in ({"uid": package(2)["uid"]}, {"uid": "x"}, {"length": 0}, {"length": 1e6}, {"order": -1}):
+            self.refused(lambda: Game.objects.filter(pk=first.pk).update(**values))  # noqa: B023
+        self.refused(lambda: Device.objects.update(token_hash="a" * 64))
+        self.refused(lambda: Device.objects.filter(pk=self.device.pk).update(token_hash=self.token))
+        for values in ({"mime": "image/svg+xml"}, {"width": 5000}, {"size": 0}):
+            self.refused(lambda: Picture.objects.update(**values))  # noqa: B023
+        self.refused(lambda: self.me.events.create(at=datetime.now(tz.utc), kind="autre"))
+
+    def test_no_orphan_rows(self):
+        self.sent()
+        with connection.cursor() as cur:
+            for table in ("parties_game", "parties_user", "parties_picture"):
+
+                def remove():
+                    cur.execute(f"DELETE FROM {table}")  # noqa: B023,S608
+                    connection.check_constraints()
+
+                self.refused(remove)
+
+
+class Roles(TransactionTestCase):
+    """Le rôle du site, avec les droits posés par `accorder_droits` : tout ce qu'il faut, et rien d'autre."""
+
+    def setUp(self):
+        self.password = os.environ.get("JD_TEST_APP_PASSWORD")
+        if not self.password:
+            self.skipTest("à lancer avec : docker compose --profile tests run --rm tests")
+        call_command("accorder_droits", stdout=mock.Mock())
+
+    def as_site(self):
+        s = connection.settings_dict
+        return psycopg.connect(
+            host=s["HOST"], port=s["PORT"], dbname=s["NAME"], user="jungle_app", password=self.password, autocommit=True
+        )
+
+    def test_neither_schema_nor_system(self):
+        with self.as_site() as db:
+            for statement in (
+                "CREATE TABLE piege (a int)",
+                "CREATE TABLE public.piege (a int)",
+                "CREATE TEMP TABLE piege (a int)",
+                "CREATE SCHEMA piege",
+                "CREATE FUNCTION piege() RETURNS int LANGUAGE sql AS 'SELECT 1'",
+                "DROP TABLE parties_moment",
+                "ALTER TABLE parties_game ADD COLUMN piege int",
+                "ALTER TABLE parties_playerstat DROP CONSTRAINT joueur_equipe",
+                "TRUNCATE parties_game",
+                "CREATE INDEX piege ON parties_game (length)",
+                "DROP INDEX partie_par_date",
+                "CREATE TRIGGER piege BEFORE INSERT ON parties_game "
+                "EXECUTE FUNCTION suppress_redundant_updates_trigger()",
+                "SELECT * FROM pg_authid",
+                "SELECT * FROM pg_shadow",
+                "SELECT pg_read_file('/etc/passwd')",
+                "COPY parties_user TO PROGRAM 'cat'",
+                "COPY parties_user FROM '/etc/passwd'",
+                "CREATE ROLE piege",
+                "ALTER ROLE jungle_app SUPERUSER",
+                "SET ROLE jungle_owner",
+                "SET ROLE postgres",
+                "ALTER ROLE jungle_owner PASSWORD 'x'",
+                "CREATE DATABASE piege",
+                "CREATE EXTENSION dblink",
+                "UPDATE django_migrations SET name = 'x'",
+                "DELETE FROM django_content_type",
+            ):
+                with self.subTest(statement), self.assertRaises(psycopg.Error) as caught:
+                    db.execute(statement)
+                self.assertIn(caught.exception.sqlstate, ("42501", "0A000"), (statement, str(caught.exception)))
+            db.execute("GRANT ALL ON parties_game TO PUBLIC")  # un simple avertissement : rien n'est donné
+            self.assertEqual(
+                db.execute(
+                    "SELECT count(*) FROM pg_class, aclexplode(relacl) WHERE grantee = 0" " AND relname LIKE 'parties%'"
+                ).fetchone(),
+                (0,),
+            )
+            self.assertEqual(
+                db.execute(
+                    "SELECT rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls,"
+                    " rolconnlimit FROM pg_roles WHERE rolname = current_user"
+                ).fetchone(),
+                (False, False, False, False, False, 60),
+            )
+            self.assertEqual(db.execute("SHOW statement_timeout").fetchone()[0], "30s")
+
+    def test_passwords_are_asked_and_hashed(self):
+        s = connection.settings_dict
+        for user, password in (
+            ("jungle_app", "faux"),
+            ("jungle_app", s["PASSWORD"]),
+            ("postgres", "sans-usage"),
+            ("jungle_owner", self.password),
+        ):
+            with self.assertRaises(psycopg.OperationalError):
+                psycopg.connect(host=s["HOST"], dbname=s["NAME"], user=user, password=password, connect_timeout=5)
+
+    def test_the_whole_site_works_with_it(self):
+        user = User.objects.create_user("moi", password=PASSWORD)
+        owner = {k: connection.settings_dict[k] for k in ("USER", "PASSWORD")}
+        connection.close()
+        connection.settings_dict.update(USER="jungle_app", PASSWORD=self.password)
+        try:
+            with connection.cursor() as cur:
+                cur.execute("SELECT current_user")
+                self.assertEqual(cur.fetchone(), ("jungle_app",))
+            self.assertTrue(MigrationRecorder(connection).applied_migrations())
+            web = Client()
+            self.assertEqual(web.post("/connexion/", {"username": "moi", "password": "faux"}).status_code, 400)
+            self.assertEqual(web.post("/connexion/", {"username": "moi", "password": PASSWORD}).status_code, 302)
+            page = web.post("/appareils/", {"name": "Mac"}).content.decode()
+            token = "jd_" + page.split("#jd_")[1].split('"')[0]
+            send = lambda data: Client().post(
+                "/api/v1/games",
+                gzip.compress(json.dumps(data).encode()),  # noqa: E731
+                content_type="application/json",
+                headers={"Authorization": "Bearer " + token, "Content-Encoding": "gzip"},
+            )
+            self.assertEqual([send(package(n)).status_code for n in (1, 1, 2)], [201, 200, 201])
+            for path in ("/api/games", "/api/style", "/api/rules", "/compte/", "/", "/sante/"):
+                self.assertEqual(web.get(path).status_code, 200, path)
+            call_command("refaire_calculs", "--tout", stdout=mock.Mock())
+            pk = web.get("/api/games").json()["games"][0]["id"]
+            self.assertEqual(web.post(f"/api/games/{pk}/delete").status_code, 200)
+            self.assertGreater(len(b"".join(web.post("/compte/export/").streaming_content)), 1000)
+            self.assertEqual(web.post(f"/appareils/{user.devices.get().pk}/revoquer/").status_code, 302)
+            new = {
+                "mdp-old_password": PASSWORD,
+                "mdp-new_password": "encore une phrase",
+                "mdp-again": "encore une phrase",
+            }
+            self.assertEqual(web.post("/compte/mot-de-passe/", new).status_code, 302)
+            self.assertEqual(
+                web.post("/compte/supprimer/", {"fin-password": "encore une phrase", "fin-sure": "on"}).status_code, 200
+            )
+            self.assertFalse(User.objects.exists())
+        finally:
+            connection.close()
+            connection.settings_dict.update(owner)
+
+
+class Limits(SiteTest):
+    def test_huge_story(self):
+        """Un envoi plein de moments ne remplit pas la base."""
+        data = package()
+        one = data["analysis"]["story"]["moments"][0]
+        data["analysis"]["story"]["moments"] = [one] * 3000
+        self.assertLess(len(json.dumps(data)), pack.MAX_JSON)
+        self.sent(data)
+        self.assertEqual(Moment.objects.count(), tables.MAX_MOMENTS)

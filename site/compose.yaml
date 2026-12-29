@@ -1,0 +1,148 @@
+# Le site sur ta machine, sans rien régler :
+#   docker compose up -d --build        puis http://localhost:8020
+# Il n'écoute que sur cette machine. Pour un vrai site, derrière un reverse proxy : compose.proxy.yaml.
+name: jungle-diff
+
+services:
+  web:
+    build: &build
+      context: ..
+      dockerfile: site/Dockerfile
+      target: site
+    image: ${JD_IMAGE:-jungle-diff-site}
+    environment:
+      JD_ENV: local
+      JD_DB_HOST: jungle-diff-db
+      JD_DB_USER: jungle_app
+      JD_DB_PASSWORD: ${JD_DB_PASSWORD:-jungle-local}
+      JD_SECRET_KEY: ${JD_SECRET_KEY:-}
+      JD_ADMIN: ${JD_ADMIN:-0}
+      JD_MAX_GAMES: ${JD_MAX_GAMES:-}
+      JD_MAX_MB: ${JD_MAX_MB:-}
+      JD_MAX_DEVICES: ${JD_MAX_DEVICES:-}
+      JD_UPLOADS_PER_HOUR: ${JD_UPLOADS_PER_HOUR:-}
+      JD_WORKERS: ${JD_WORKERS:-2}
+    ports: ["127.0.0.1:${JD_PORT:-8020}:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+    networks: [web, base]
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    cpus: 2
+    pids_limit: 128
+    restart: unless-stopped
+    logging: &logs {driver: json-file, options: {max-size: 5m, max-file: "3"}}
+
+  # Met le schéma de la base à jour, puis s'arrête. Seul ce conteneur (et la base) connaît le mot de passe du propriétaire.
+  migrate:
+    build: *build
+    image: ${JD_IMAGE:-jungle-diff-site}
+    command: [sh, scripts/migrate.sh]
+    environment:
+      JD_ENV: local
+      JD_DB_HOST: jungle-diff-db
+      JD_DB_USER: jungle_owner
+      JD_DB_PASSWORD: ${JD_DB_OWNER_PASSWORD:-jungle-local-owner}
+    depends_on:
+      db: {condition: service_healthy}
+    networks: [base]
+    healthcheck: {disable: true}
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 64
+    restart: "no"
+    logging: *logs
+
+  db: &db
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    # Qui se connecte et comment : scripts/postgres/pg_hba.conf. Les journaux ne recopient ni les requêtes ni les valeurs.
+    command: [postgres, -c, hba_file=/etc/jungle/pg_hba.conf, -c, ident_file=/etc/jungle/pg_ident.conf,
+              -c, log_statement=none, -c, log_min_error_statement=panic, -c, log_error_verbosity=terse]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: sans-usage          # l'image en veut un ; init-db.sh l'efface, et pg_hba.conf le refuserait
+      JD_DB_PASSWORD: ${JD_DB_PASSWORD:-jungle-local}
+      JD_DB_OWNER_PASSWORD: ${JD_DB_OWNER_PASSWORD:-jungle-local-owner}
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./scripts/postgres/pg_hba.conf:/etc/jungle/pg_hba.conf:ro
+      - ./scripts/postgres/pg_ident.conf:/etc/jungle/pg_ident.conf:ro
+      - ./scripts/postgres/init-db.sh:/docker-entrypoint-initdb.d/10-init-db.sh:ro
+    networks:
+      base:
+        aliases: [jungle-diff-db]          # un nom à lui : « db » pourrait exister aussi sur un réseau partagé
+    user: postgres
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777", "/run/postgresql:size=1m,mode=1777"]
+    shm_size: 128m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 2
+    pids_limit: 128
+    healthcheck:                             # prête quand elle écoute sur le réseau et que les rôles du site existent
+      test: [CMD-SHELL, "pg_isready -qh 127.0.0.1 -U jungle_app -d jungle && psql -U jungle_app -d jungle -qc 'select 1' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+    stop_grace_period: 1m
+    logging: *logs
+
+  # Les tests, sur une base jetable en mémoire : docker compose --profile tests run --rm --build tests
+  tests:
+    profiles: [tests]
+    build:
+      context: ..
+      dockerfile: site/Dockerfile
+      target: tests
+    image: ${JD_IMAGE:-jungle-diff-site}-tests
+    environment:
+      JD_ENV: local
+      JD_DB_HOST: db-tests
+      JD_DB_USER: jungle_owner
+      JD_DB_PASSWORD: jungle-local-owner
+      JD_TEST_APP_PASSWORD: jungle-local
+    depends_on:
+      db-tests: {condition: service_healthy}
+    networks: [tests]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  db-tests:
+    <<: *db
+    profiles: [tests]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: sans-usage
+      JD_DB_PASSWORD: jungle-local
+      JD_DB_OWNER_PASSWORD: jungle-local-owner
+    volumes:
+      - ./scripts/postgres/pg_hba.conf:/etc/jungle/pg_hba.conf:ro
+      - ./scripts/postgres/pg_ident.conf:/etc/jungle/pg_ident.conf:ro
+      - ./scripts/postgres/init-db.sh:/docker-entrypoint-initdb.d/10-init-db.sh:ro
+      - ./scripts/postgres/init-tests.sh:/docker-entrypoint-initdb.d/20-init-tests.sh:ro
+    tmpfs: ["/tmp:size=64m,mode=1777", "/run/postgresql:size=1m,mode=1777", "/var/lib/postgresql/data:mode=0700,uid=70,gid=70"]
+    networks: [tests]
+    restart: "no"
+
+networks:
+  web:
+  base: {internal: true}
+  tests: {internal: true}
+
+volumes:
+  db:

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Ton compte · Jungle Diff{% endblock %}
+{% block content %}<h1>Ton compte</h1>
+<section class="card">
+  <h2>{{ user.get_username }}</h2>
+  <p>{{ games }} partie{{ games|pluralize }} sur {{ max_games }} au plus, {{ megabytes }} Mo sur
+  {{ max_megabytes }}.</p>
+  <p class="small muted">Le site garde le débrief, les trajets, le fond de carte et les portraits des champions. Il
+  n'a ni les images filmées, ni les pseudos des joueurs : l'appli ne les envoie pas.</p>
+  <h3>Exporter</h3>
+  <p class="small">Une archive avec toutes tes parties, dans les mêmes fichiers que sur ton Mac.</p>
+  <form method="post" action="/compte/export/">{% csrf_token %}<button>Télécharger mes données</button></form>
+</section>
+<section class="card">
+  <h2>Changer de mot de passe</h2>
+  <p class="small muted">Les autres navigateurs connectés à ton compte seront déconnectés. Tes appareils continuent
+  d'envoyer : pour en couper un, <a href="/appareils/">révoque-le</a>.</p>
+  <form method="post" action="/compte/mot-de-passe/" class="form">{% csrf_token %}
+    <input class="sr" type="text" name="username" value="{{ user.get_username }}" autocomplete="username"
+      tabindex="-1" aria-hidden="true" readonly>
+    {% for field in password_form %}{% include "champ.html" %}{% endfor %}
+    <button class="primary">Changer le mot de passe</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Activité du compte</h2>
+  <p class="small muted">Tu vois une connexion qui ne te dit rien ? Change ton mot de passe et révoque tes
+  <a href="/appareils/">appareils</a>. Seul le réseau est noté, pas l'adresse complète, et tout s'efface après
+  {{ keep_days }} jours.</p>
+{% if events %}  <ul class="events">
+{% for e in events %}    <li><span{% if e.bad %} class="wrong"{% endif %}>{{ e.text }}{% if e.times > 1 %} ({{ e.times }}
+      fois){% endif %}</span>{% if e.detail %}<span>{{ e.detail }}</span>{% endif %}
+      <span class="small muted">le {{ e.at|date:"d/m/Y à H:i" }}{% if e.network %} · {{ e.network }}{% endif %}</span></li>
+{% endfor %}  </ul>
+{% else %}  <p class="empty">Rien pour l'instant.</p>
+{% endif %}</section>
+<section class="card">
+  <h2>Supprimer le compte</h2>
+  <p>Tes parties, leurs images et tes appareils sont effacés tout de suite, sans retour possible. Les débriefs
+  restent sur ton Mac.</p>
+  <form method="post" action="/compte/supprimer/" class="form">{% csrf_token %}
+    {% include "champ.html" with field=delete_form.password %}
+    <div class="field"><label class="check">{{ delete_form.sure }} {{ delete_form.sure.label }}</label>
+{% for error in delete_form.sure.errors %}      <p class="field-error">{{ error }}</p>
+{% endfor %}    </div>
+    <button class="danger">Supprimer mon compte</button>
+  </form>
+</section>{% endblock %}

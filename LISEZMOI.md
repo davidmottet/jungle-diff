@@ -1,4 +1,4 @@
-# Jungle Diff 0.4
+# Jungle Diff 0.5
 
 Tu rejoues un replay dans League of Legends, l'appli prend la main dessus (retour à 0:00, lecture en ×8), enregistre la minimap, suit les 10 champions et te sort un débrief de ton point de vue :
 
@@ -9,9 +9,13 @@ Tu rejoues un replay dans League of Legends, l'appli prend la main dessus (retou
 - **les moments clés** : pour chaque combat ou objectif qui a compté, où tu étais, où était le jungler adverse, et si tu pouvais y faire quelque chose ;
 - **l'or, le farm et les objets** : ton duel face au jungler adverse, tes passages à la boutique, l'or gardé sans le dépenser ;
 - **ta jungle** : premier clear, camps, passages en lane, morts, contre-jungle, où chacun a passé son temps ;
+- **ton style de jeu** : ce qui revient d'une partie à l'autre, et ce qu'il vaut mieux travailler en premier ;
 - **les règles** : une FAQ de tout ce que l'appli regarde et des seuils qu'elle applique.
 
-Tout se passe sur ton Mac. Rien n'est envoyé nulle part ; les seules connexions sortantes servent à télécharger, depuis le site de données de Riot (Data Dragon), les portraits des champions et la liste des objets.
+L'analyse se fait sur ton Mac. L'appli se connecte à deux endroits seulement :
+
+- le site de données de Riot (Data Dragon), pour télécharger les portraits des champions et la liste des objets ;
+- ton propre site Jungle Diff, si tu en installes un et que tu le relies à l'appli. Sans ça, aucun débrief ne part (voir « Ton site »).
 
 ## Lancer l'appli
 
@@ -44,9 +48,9 @@ Si tu utilisais un dossier `jungle-debrief` reçu en zip (l'appli s'appelait « 
 
 Tes captures et tes débriefs ne sont pas dans ce dossier (voir « Où sont les données ») : ils sont conservés.
 
-La 0.4 ajoute le choix du joueur en haut du débrief, l'onglet « Bilan de fin » et la page « Règles et FAQ ».
+La 0.5 ajoute la page « Style de jeu », l'effacement des images après quelques jours et l'envoi vers ton propre site. Au premier lancement, les images filmées de plus de 7 jours sont effacées. Tes débriefs, eux, restent tous.
 
-Un débrief fait avec une version précédente s'ouvre toujours. Clique sur **« Relancer l'analyse »** pour qu'il gagne le bilan de fin, la conclusion, la comparaison des joueurs et (s'il date de la 0.1) les moments clés : pas besoin de rejouer le replay. Les chiffres de fin de partie sont relus dans le fichier du replay, s'il est toujours dans ton dossier Replays.
+Un débrief fait avec une version précédente s'ouvre toujours. Clique sur **« Relancer l'analyse »** pour qu'il gagne le bilan de fin, la conclusion, la comparaison des joueurs et (s'il date de la 0.1) les moments clés : pas besoin de rejouer le replay. Les chiffres de fin de partie sont relus dans le fichier du replay, s'il est toujours dans ton dossier Replays. Si la relance échoue, le débrief d'avant reste en place.
 
 ## Faire un débrief
 
@@ -145,11 +149,58 @@ Le replay montre toute la carte, y compris ce que tu ne voyais pas en partie. Qu
 
 - des constats chiffrés : ton or, tes sbires et ton niveau face au jungler adverse aux moments repères (5, 10, 14, 20 minutes, puis toutes les 5 à 10 minutes), l'heure de ton premier objet terminé et de tes bottes face aux siens, l'or gardé sans le dépenser, ta part de l'or de l'équipe, ta participation aux éliminations, ton temps passé mort ;
 - deux courbes : l'avance de ton équipe (or, objets ou éliminations) et ton duel face au jungler adverse (or, sbires, expérience). Les moments clés sont reportés dessus ; un clic place la carte à cet instant ;
-- tes passages à la boutique et ceux du jungler adverse .
+- tes passages à la boutique et ceux du jungler adverse.
 
 ### Ta jungle
 
 Le contenu de la version 0.1 : premier clear, camps faits, passages en lane au contact, morts, contre-jungle, répartition du temps sur la carte, frise des deux junglers. Le sélecteur « Période » (début, phase de lane, toute la partie) ne s'applique qu'à cette partie.
+
+## Ton style de jeu
+
+Le lien « Style de jeu », en haut de chaque page, résume toutes tes parties analysées :
+
+- **ton style en une phrase**, avec tes chiffres habituels ;
+- **à travailler en premier** : un seul point, celui qui revient dans la plus grande part de tes parties, avec trois parties à revoir ;
+- **face à l'autre jungler** : dans combien de parties tu es devant ou derrière, chiffre par chiffre ;
+- **tes habitudes** : début de partie, passages en lane, morts, or gardé, et où tu es quand ton équipe perd un moment ;
+- **quand tu perds, quand tu gagnes**, puis **en ce moment** : ce qui change vraiment d'un groupe de parties à l'autre ;
+- **par champion**.
+
+Il faut 5 parties d'au moins 10 minutes pour qu'un style soit annoncé. En dessous, tu vois les chiffres, sans conclusion. La page compte tes parties en jungle ; un bouton montre tous les rôles, une liste filtre par champion. Les parties laissées de côté sont listées en bas, avec la raison : un vieux débrief peut avoir besoin d'un « Relancer l'analyse ».
+
+Une habitude n'est écrite que si elle revient assez souvent, et rien n'est comparé à une moyenne de rang : l'appli n'en a pas. Les seuils sont dans « Règles et FAQ ».
+
+## Les images, et combien de temps elles restent
+
+Pendant la capture, l'appli garde des images de la minimap sur ton Mac (de l'ordre de 100 Mo par partie). Elles servent à reconnaître les champions, puis presque plus à rien.
+
+- Elles sont effacées après **7 jours**. Tu peux choisir de 1 à 60 jours sur l'accueil, dans « Préparation ».
+- Seuls les **2 derniers débriefs** en gardent, quel que soit ce réglage.
+- L'onglet « Fiabilité » d'un débrief dit s'il les a encore, et permet de les effacer tout de suite.
+
+Le débrief n'est jamais effacé avec elles. Sans images, l'analyse se relance toujours depuis les trajets. Seule la reconnaissance des champions ne peut plus être refaite : pour ça, il faut relancer le replay et le capturer à nouveau.
+
+## Ton site
+
+Tu peux héberger un site qui range tes débriefs et ton style de jeu, pour les relire ailleurs que sur ton Mac. Tout est dans le dossier `site/` ; l'installation est expliquée dans [site/README.md](site/README.md).
+
+Pour relier ton Mac :
+
+1. Sur le site, page « Appareils », crée un code de connexion.
+2. Dans l'appli, sur l'accueil, colle-le dans « Ton site ». L'appli te dit combien de débriefs tu as déjà.
+3. Clique sur « Tout envoyer » pour les mettre sur le site. Les suivants partent tout seuls ; une case permet de couper cet envoi.
+
+**Ce qui part :** le débrief, les trajets, le fond de carte, les portraits des champions, les chiffres de la partie et son numéro.
+
+**Ce qui ne part jamais :** les images filmées, la capture de ton écran, les pseudos (le tien et les autres), les chemins de ton Mac.
+
+- Les débriefs faits par une ancienne version sont d'abord réanalysés. Si ça ne marche pas pour l'un d'eux, il part tel quel, et l'appli le dit.
+- Tant que tu n'as pas dit qui tu étais dans une partie, elle ne part pas.
+- Une partie capturée deux fois ne compte qu'une fois : c'est le débrief le plus récent qui part.
+- Les parties simulées ne partent que vers un site ouvert sur ce Mac.
+- Si le site ne répond pas, l'appli réessaie plus tard, même après un redémarrage.
+- Supprimer un débrief sur le Mac ne le supprime pas du site, et l'inverse.
+- Le code vaut un mot de passe. S'il a pu être vu, révoque-le sur le site et crées-en un autre.
 
 ## D'où viennent les chiffres
 
@@ -170,7 +221,7 @@ Désactivée par défaut. Elle s'active à la ligne « Chronologie du client » 
 
 **Ce qu'elle fait.** À la fin d'une capture (ou depuis un débrief déjà fait, bouton « Lire la chronologie de cette partie dans le client »), l'appli demande au client League of Legends ouvert sur ton Mac l'historique de cette partie : ce sont les chiffres de l'onglet « Graphiques » de ton historique. Pas besoin de refaire la capture.
 
-**Ce qu'elle ne fait pas.** Elle ne modifie rien dans le client, ne lance aucune action, et rien ne sort de ton Mac. Elle ne lit que ton historique : la partie du replay, demandée par son numéro (si le numéro n'est pas connu, la liste de tes 20 dernières parties, pour la retrouver par sa durée). Le mot de passe temporaire que le client utilise pour son interface locale n'est écrit nulle part (ni fichier, ni journal, ni diagnostic), et les identifiants de compte contenus dans la réponse sont retirés avant l'enregistrement.
+**Ce qu'elle ne fait pas.** Elle ne modifie rien dans le client, ne lance aucune action, et la réponse du client reste sur ton Mac. Si tu as relié un site, il reçoit les chiffres du débrief qui en sont tirés, sans pseudo ni identifiant de compte. Elle ne lit que ton historique : la partie du replay, demandée par son numéro (si le numéro n'est pas connu, la liste de tes 20 dernières parties, pour la retrouver par sa durée). Le mot de passe temporaire que le client utilise pour son interface locale n'est écrit nulle part (ni fichier, ni journal, ni diagnostic), et les identifiants de compte contenus dans la réponse sont retirés avant l'enregistrement.
 
 **Pourquoi c'est une option.** Cette lecture passe par l'interface locale du client (souvent appelée « LCU »), qui n'est pas une API publique documentée comme l'API de replay. Riot a publié des règles à son sujet. Je n'ai pas pu ouvrir ces pages au moment d'écrire cette version ; d'après les résumés que j'en ai lus, Riot demande aux développeurs qui **publient** une appli utilisant cette interface de se signaler et de s'en tenir à une liste de points d'accès approuvés, et interdit de s'en servir pour donner un avantage en jeu. Je n'ai pas pu vérifier si la lecture de l'historique fait partie de cette liste. L'appli ne fait que lire, après la partie, des chiffres que le client t'affiche déjà ; mais c'est à toi de décider, en connaissance de cause. Les pages à lire sont citées à la fin de ce fichier.
 
@@ -204,7 +255,9 @@ Vérifié :
 - les moments clés, l'or et les objets sur des **parties fabriquées** de 30 minutes (plusieurs dizaines de variantes), dans les trois situations : minimap seule, données du jeu simulées, chronologie d'un client simulé ;
 - la conclusion sur des parties fabriquées où l'on connaît la réponse : un support qui meurt six fois seul sous la tourelle adverse, une avance perdue, une partie sans poste qui ressort, des rôles inconnus ;
 - le bilan de fin et la page des règles : les totaux correspondent aux parties fabriquées, et les nombres de la page suivent ceux du calcul ;
-- la relance de l'analyse d'une capture existante, avec ou sans ses images ;
+- la relance de l'analyse d'une capture existante, avec ou sans ses images, et depuis des débriefs faits par les versions 0.1 à 0.3 ;
+- le style de jeu sur 24 parties fabriquées, dont on connaît les habitudes ;
+- l'envoi vers le site, de bout en bout : 29 débriefs envoyés depuis l'appli (ceux des anciennes versions compris), relus sur le site avec les mêmes chiffres, en local et derrière un reverse proxy en HTTPS ;
 - les cas gênants d'une capture, toujours en simulation : une fenêtre qui passe devant le jeu, un replay qui s'arrête avant la durée annoncée, une capture annulée, le mode manuel, un client fermé ;
 - la capture avec deux écrans, en simulation aussi : le jeu sur un second écran placé à gauche de l'écran principal, une image fixe du jeu sur l'autre écran, un jeu caché au départ puis affiché, un jeu qui n'obéit pas quand on lui demande de masquer sa minimap, un affichage qui se fige en cours de route ;
 - qu'aucune page du débrief n'est prise pour la minimap du jeu, sur cinq tailles d'écran ;
@@ -222,6 +275,7 @@ Pas encore vérifié, parce que ça demande un Mac avec le jeu :
 - la chronologie du client : l'emplacement de son fichier de connexion sur macOS et la forme exacte de ses réponses. Cette partie est écrite d'après la documentation de la communauté et testée face à un client simulé ;
 - la détection des tourelles sur une vraie minimap ;
 - le suivi des champions sur une vraie partie entière, avec les vrais portraits ;
+- le style de jeu et l'envoi au site avec de vraies parties, depuis un vrai Mac ;
 - le réglage des seuils (ce qui fait un combat, ce qui est « à portée », etc.) sur de vraies parties.
 
 Attends-toi donc à des ratés. Le fichier de diagnostic sert à les corriger.
@@ -237,6 +291,8 @@ Attends-toi donc à des ratés. Le fichier de diagnostic sert à les corriger.
 - **« Je ne trouve pas le client League of Legends »** (option Chronologie du client) : le client doit être ouvert et connecté. C'est déjà le cas quand tu lances un replay.
 - **Un bandeau « … n'a pas pu être calculé à cause d'une erreur »** en haut d'un débrief : une des nouvelles parties de l'analyse (moments clés, or, tourelles, données de la partie) a rencontré un cas imprévu. Le reste du débrief est bon ; le détail de l'erreur est dans le fichier de diagnostic.
 - **« L'analyse a échoué »** après « Relancer l'analyse » : le message dit pourquoi, et le journal de la capture (dans le fichier de diagnostic) contient le détail.
+- **« Le site ne reconnaît plus ton code de connexion »** : il a été révoqué. Crées-en un autre sur le site, page « Appareils », et colle-le dans « Ton site ».
+- **Un débrief reste « Envoi raté »** : la raison est écrite à côté, avec un bouton pour réessayer.
 - **Débrief incohérent** : regarde l'onglet « Fiabilité » du débrief (part du temps où chaque champion a été vu), et la ligne « D'où ça vient » sous le fil de la partie.
 
 Dans tous les cas, le bouton **« Télécharger le fichier de diagnostic »** (onglet « Fiabilité » d'un débrief, ou sur l'écran d'erreur) fabrique un zip avec le journal, les résultats, les données de partie que l'appli a lues, une vingtaine d'images de la minimap et une capture de ton écran prise au début de l'enregistrement. Dans les fichiers, les pseudos des joueurs sont remplacés par « Joueur 1 », « Joueur 2 »… et le nom de ton compte Mac est retiré des chemins. Les pseudos peuvent rester lisibles sur la capture d'écran : regarde ce que le zip contient avant de l'envoyer à qui que ce soit.
@@ -251,7 +307,8 @@ League of Legends est remplacé par un replay simulé de 7 minutes. Deux cases p
 
 ## Où sont les données, comment tout enlever
 
-- Captures et débriefs : `~/Library/Application Support/JungleDebrief/` (l'ancien nom de l'appli, gardé pour ne pas perdre les débriefs déjà faits). Une capture pèse de l'ordre de 100 Mo pour une partie de 30 minutes ; à chaque nouvelle capture, l'appli ne garde les images que des deux débriefs les plus récents. Les débriefs plus anciens restent, et leur analyse peut toujours être relancée à partir des trajets déjà reconstitués (seule la reconnaissance des champions sur les images ne peut plus être refaite).
+- Captures et débriefs : `~/Library/Application Support/JungleDebrief/` (l'ancien nom de l'appli, gardé pour ne pas perdre les débriefs déjà faits). Une capture pèse de l'ordre de 100 Mo pour une partie de 30 minutes ; ces images sont effacées après quelques jours (voir « Les images, et combien de temps elles restent »). Les débriefs restent tant que tu ne les supprimes pas.
+- Le code de ton site est dans le même dossier, dans `site.json`, lisible par ton compte Mac seulement. « Déconnecter » l'efface du Mac ; pour qu'il ne serve plus nulle part, révoque-le sur le site.
 - Pour désinstaller : supprime ce dossier et le dossier `jungle-diff`. Pour remettre le jeu comme avant, remplace `game.cfg` par sa copie `game.cfg.avant-jungledebrief` (ou enlève simplement la ligne `EnableReplayApi=1`).
 
 ## Pour les curieux

@@ -83,7 +83,7 @@ class Recorder:
     def __init__(self, config: dict, mode: str = "auto", replay_path: str | None = None,
                  until: float | None = None, api: gameapi.GameApi | None = None, capturer_factory=None,
                  manual_start: float = 0.0, manual_end: float | None = None, simulated: bool = False,
-                 preset_meta: dict | None = None, process: bool = True, client_fetch=None):
+                 preset_meta: dict | None = None, process: bool = True, client_fetch=None, on_done=None):
         self.config = dict(config)
         # Lecture de la chronologie dans le client LoL : seulement si elle a été activée dans l'appli.
         if client_fetch is None and self.config.get("client_data"):
@@ -99,6 +99,7 @@ class Recorder:
         self.simulated = simulated
         self.preset_meta = preset_meta
         self.process_after = process
+        self.on_done = on_done                  # appelé avec l'identifiant de la capture quand son débrief est prêt
 
         self.session_id = new_session_id()
         self.session_dir = os.path.join(settings.sessions_dir(), self.session_id)
@@ -164,7 +165,8 @@ class Recorder:
                 "error": self.error, "game_time": self.game_time, "length": self.length, "frames": self.frames,
                 "progress": self.progress, "speed": self.speed, "until": self.until,
                 "simulated": self.simulated, "has_preview": self._preview is not None,
-                "running": self.state not in ("idle", "done", "error", "cancelled"),
+                # « idle » avec un fil vivant : la capture vient d'être demandée, elle démarre.
+                "running": self.state not in ("done", "error", "cancelled") and (self.state != "idle" or self.alive()),
                 "log": list(self._log_lines)[-40:],
             }
 
@@ -226,6 +228,11 @@ class Recorder:
             if self.process_after:
                 self._process()
             self._set("done")
+            if self.process_after and self.on_done:
+                try:
+                    self.on_done(self.session_id)
+                except Exception as e:          # le débrief est fait : la suite ne doit pas le faire passer en échec
+                    self._log("Envoi au site non demandé (%s)." % type(e).__name__)
         except Cancelled:
             self._pause_replay()
             if self._rows:

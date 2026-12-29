@@ -1,0 +1,371 @@
+"""Pages du site : connexion, compte, appareils, et la coquille qui charge l'interface de l'appli."""
+from __future__ import annotations
+
+import io
+import json
+import logging
+import math
+import secrets
+import zipfile
+
+from django import forms
+from django.conf import settings
+from django.contrib import auth, messages
+from django.contrib.auth.decorators import login_not_required
+from django.contrib.auth.password_validation import validate_password
+from django.core import signing
+from django.db import connection, transaction
+from django.http import HttpResponse, HttpResponseRedirect, StreamingHttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_GET, require_http_methods, require_POST, require_safe
+
+from . import api, errors, journal, limits
+from .middleware import allowed_with_temporary_password
+from .models import Device, EventKind, User
+
+log = logging.getLogger(__name__)
+QUARTER = 900
+KNOWN_AGE = 180 * 86400
+_SALT = "parties.navigateur-connu"
+
+
+def _minutes(seconds: int) -> str:
+    n = math.ceil(seconds / 60)
+    return "une minute" if n <= 1 else f"{n} minutes"
+
+
+@allowed_with_temporary_password
+@login_not_required
+@require_safe
+def health(request):
+    with connection.cursor() as cur:
+        cur.execute("SELECT 1")
+    return HttpResponse("ok\n", content_type="text/plain; charset=utf-8")
+
+
+@require_safe
+def home(request):
+    return render(request, "appli.html")
+
+
+# ---------------------------------------------------------------- connexion
+class LoginForm(forms.Form):
+    username = forms.CharField(label="Nom du compte", max_length=150, widget=forms.TextInput(
+        attrs={"autocomplete": "username", "autocapitalize": "none", "spellcheck": "false", "autofocus": True}))
+    password = forms.CharField(label="Mot de passe", max_length=1024, strip=False, widget=forms.PasswordInput(
+        attrs={"autocomplete": "current-password"}))
+
+
+def _known_browser(request, username: str) -> str | None:
+    """Le numéro du navigateur s'il s'est déjà connecté à ce compte."""
+    try:
+        who, number = signing.loads(request.COOKIES.get(settings.JD_KNOWN_COOKIE_NAME, ""), salt=_SALT,
+                                    max_age=KNOWN_AGE)
+    except (signing.BadSignature, ValueError, TypeError):
+        return None
+    return number if who == limits.key("navigateur", username) else None
+
+
+class Attempt:
+    """Les compteurs d'un essai de connexion.
+
+    Un navigateur qui s'est déjà connecté a son propre compteur : quelqu'un d'autre peut épuiser celui du compte
+    ou d'une adresse sans jamais t'empêcher de revenir. Ailleurs, on compte par adresse, par adresse et compte, puis
+    par compte ; une adresse bloquée n'entame plus le compteur du compte.
+    """
+
+    def __init__(self, request, username: str):
+        known = _known_browser(request, username)
+        where = limits.network(request.visitor)
+        self.shared: list[tuple[str, int, int]] = []
+        if known:
+            self.own = (limits.key("connu", known), 10, QUARTER)
+        else:
+            self.own = (limits.key("couple", where, username), 8, QUARTER)
+            self.shared = [(limits.key("adresse", where), 30, QUARTER), (limits.key("compte", username), 100, 3600)]
+
+    def wait(self) -> int:
+        """Compte l'essai ; rend le nombre de secondes à attendre, ou 0."""
+        for counter in self.shared[:1] + [self.own] + self.shared[1:]:
+            left = limits.hit(*counter)
+            if left:
+                return left
+        return 0
+
+    def succeeded(self) -> None:
+        limits.clear(self.own[0])
+        for counter, _limit, _window in self.shared:
+            limits.release(counter)
+
+
+def _next(request) -> str:
+    target = request.POST.get("next") or request.GET.get("next") or ""
+    safe = url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()},
+        require_https=request.is_secure())
+    return target if safe else "/"
+
+
+@allowed_with_temporary_password
+@login_not_required
+def login(request):
+    if request.user.is_authenticated:
+        return redirect(_next(request))
+    form, error, status, wait = LoginForm(request.POST or None), None, 200, 0
+    if request.method == "POST":
+        error, status = "Nom de compte ou mot de passe incorrect.", 400
+        if form.is_valid():
+            username = form.cleaned_data["username"]
+            attempt = Attempt(request, username)
+            wait = attempt.wait()
+            if wait:
+                error, status = f"Trop d'essais. Réessaie dans {_minutes(wait)}.", 429
+            else:
+                user = auth.authenticate(request, username=username, password=form.cleaned_data["password"])
+                if user:
+                    attempt.succeeded()
+                    auth.login(request, user)
+                    journal.note(request, EventKind.LOGIN, user)
+                    limits.purge()
+                    journal.purge()
+                    request.session.clear_expired()
+                    response = HttpResponseRedirect(_next(request))
+                    cookie = signing.dumps([limits.key("navigateur", username), secrets.token_hex(16)], salt=_SALT)
+                    response.set_cookie(settings.JD_KNOWN_COOKIE_NAME, cookie, max_age=KNOWN_AGE, httponly=True,
+                                        secure=settings.HTTPS, samesite="Lax")
+                    return response
+                # Un compte inconnu laisse aussi une ligne, sans nom : les deux réponses prennent le même temps.
+                journal.note(request, EventKind.LOGIN_FAILED, User.objects.filter(username=username).first())
+            log.warning("Connexion refusée (%s).", "trop d'essais" if wait else "identifiants")
+    response = render(request, "connexion.html", {"form": form, "error": error, "next": _next(request)}, status=status)
+    if wait:
+        response["Retry-After"] = str(wait)
+    return response
+
+
+@allowed_with_temporary_password
+@login_not_required
+@require_POST
+def logout(request):
+    auth.logout(request)
+    response = redirect("/connexion/")
+    response["Clear-Site-Data"] = '"cache"'            # le fond de carte et les portraits gardés par le navigateur
+    return response
+
+
+# ------------------------------------------------------------------- compte
+def _password_field(label: str, autocomplete: str) -> forms.CharField:
+    return forms.CharField(label=label, max_length=1024, strip=False,
+                           error_messages={"max_length": "Ce mot de passe est trop long."},
+                           widget=forms.PasswordInput(attrs={"autocomplete": autocomplete}))
+
+
+class PasswordForm(forms.Form):
+    old_password = _password_field("Mot de passe actuel", "current-password")
+    new_password = _password_field("Nouveau mot de passe (12 caractères au moins)", "new-password")
+    again = _password_field("Nouveau mot de passe, encore une fois", "new-password")
+
+    def __init__(self, user, *args, **kwargs):
+        super().__init__(*args, prefix="mdp", **kwargs)
+        self.user = user
+
+    def clean_old_password(self):
+        if not self.user.check_password(self.cleaned_data["old_password"]):
+            raise forms.ValidationError("Ce n'est pas ton mot de passe actuel.")
+        return self.cleaned_data["old_password"]
+
+    def clean_new_password(self):
+        if self.user.check_password(self.cleaned_data["new_password"]):
+            raise forms.ValidationError("C'est ton mot de passe actuel : choisis-en un autre.")
+        validate_password(self.cleaned_data["new_password"], self.user)
+        return self.cleaned_data["new_password"]
+
+    def clean(self):
+        data = super().clean()
+        if data.get("new_password") and data.get("again") and data["new_password"] != data["again"]:
+            self.add_error("again", "Les deux mots de passe ne sont pas les mêmes.")
+        return data
+
+
+class DeleteForm(forms.Form):
+    password = _password_field("Ton mot de passe", "current-password")
+    sure = forms.BooleanField(label="Je veux supprimer mon compte et toutes mes parties",
+                              error_messages={"required": "Coche la case pour confirmer."})
+
+
+def _account(request, status: int = 200, password=None, delete=None):
+    usage = request.user.usage()
+    return render(request, "compte.html", {
+        "here": "compte",
+        "password_form": password or PasswordForm(request.user), "delete_form": delete or DeleteForm(prefix="fin"),
+        "games": usage["games"], "max_games": settings.JD_MAX_GAMES,
+        "events": journal.recent(request.user), "keep_days": journal.KEEP_DAYS,
+        "megabytes": math.ceil(usage["bytes"] / 1e6), "max_megabytes": settings.JD_MAX_BYTES // 1_000_000,
+    }, status=status)
+
+
+@require_GET
+def account(request):
+    return _account(request)
+
+
+def _too_many_passwords(request) -> int:
+    """Une session volée ne doit pas servir à deviner le mot de passe."""
+    return limits.hit(limits.key("mot-de-passe", request.user.pk), 10, QUARTER)
+
+
+@allowed_with_temporary_password
+@require_http_methods(["GET", "POST"])
+def change_password(request):
+    """Changement de mot de passe : dans la page « Compte », ou seul sur sa page quand il est provisoire."""
+    user = request.user
+
+    def page(form, status=200):
+        return render(request, "mot-de-passe.html", {"password_form": form}, status=status) \
+            if user.must_change_password else _account(request, status, password=form)
+    if request.method == "GET":
+        return page(PasswordForm(user)) if user.must_change_password else redirect("/compte/")
+    wait = _too_many_passwords(request)
+    if wait:
+        return errors.respond(request, 429, f"Réessaie dans {_minutes(wait)}.")
+    form = PasswordForm(user, request.POST)
+    if not form.is_valid():
+        return page(form, 400)
+    first = user.must_change_password
+    user.set_password(form.cleaned_data["new_password"])
+    user.must_change_password = False
+    user.save(update_fields=["password", "must_change_password"])
+    auth.update_session_auth_hash(request, user)           # garde cette session ; toutes les autres tombent
+    journal.note(request, EventKind.PASSWORD, user)
+    if first:
+        return redirect("/")
+    messages.success(request, "Mot de passe changé. Les autres navigateurs connectés à ton compte ont été déconnectés.")
+    return redirect("/compte/")
+
+
+@require_POST
+def delete_account(request):
+    wait = _too_many_passwords(request)
+    if wait:
+        return errors.respond(request, 429, f"Réessaie dans {_minutes(wait)}.")
+    form = DeleteForm(request.POST, prefix="fin")
+    if form.is_valid() and not request.user.check_password(form.cleaned_data["password"]):
+        form.add_error("password", "Ce n'est pas ton mot de passe.")
+    if not form.is_valid():
+        return _account(request, 400, delete=form)
+    user = request.user
+    with transaction.atomic():
+        user.lock()
+        user.delete()                                      # parties, images et appareils partent avec le compte
+    auth.logout(request)
+    log.info("Compte supprimé.")
+    response = render(request, "message.html", {
+        "title": "Compte supprimé",
+        "text": "Ton compte, tes parties, leurs images et tes appareils sont effacés du site. "
+        "Les débriefs restent sur ton Mac. Si le site est sauvegardé, les anciennes copies disparaissent "
+        "au fil des sauvegardes suivantes."})
+    response.delete_cookie(settings.JD_KNOWN_COOKIE_NAME, samesite="Lax")
+    response["Clear-Site-Data"] = '"cache"'
+    return response
+
+
+class _Pipe(io.RawIOBase):
+    """Reçoit ce qu'écrit `zipfile` et le rend morceau par morceau : l'archive n'est jamais entière en mémoire."""
+
+    def __init__(self):
+        self.parts: list[bytes] = []
+
+    def writable(self) -> bool:
+        return True
+
+    def write(self, data) -> int:
+        self.parts.append(bytes(data))
+        return len(data)
+
+    def take(self) -> bytes:
+        out, self.parts = b"".join(self.parts), []
+        return out
+
+
+def _archive(user):
+    pipe = _Pipe()
+    with zipfile.ZipFile(pipe, "w", zipfile.ZIP_DEFLATED) as z:
+        def add(name, value):
+            z.writestr(name, value if isinstance(value, bytes) else json.dumps(value, ensure_ascii=False, indent=2))
+        add("compte.json", {
+            "nom": user.get_username(), "cree": user.date_joined.isoformat(),
+            "appareils": [{"nom": d.name, "debut_du_jeton": d.prefix, "cree": d.created.isoformat(),
+                           "dernier_envoi": d.last_used and d.last_used.isoformat(),
+                           "revoque": d.revoked and d.revoked.isoformat()} for d in user.devices.all()],
+            "journal": [{"quand": e.at.isoformat(), "quoi": e.get_kind_display(), "reseau": e.network,
+                         "detail": e.detail} for e in user.events.order_by("-at", "-id")]})
+        for pk in list(user.games.order_by("created").values_list("pk", flat=True)):
+            game = api.with_me(user.games.select_related("map")).filter(pk=pk).first()
+            if game is None:                               # supprimée pendant l'export
+                continue
+            champion = game.mine[0].champion if game.mine else "partie"
+            folder = f"parties/{game.created:%Y-%m-%d}-{champion}-{str(pk)[:8]}/"
+            docs = game.documents()
+            add(folder + "partie.json", {
+                "id": str(pk), "uid": game.uid, "numero": game.order, "recue": game.received.isoformat(),
+                "version_de_l_appli": game.app_version, "style_de_jeu": game.digest})
+            for name in ("meta", "analysis", "tracks"):
+                add(folder + name + ".json", json.dumps(docs[name], ensure_ascii=False).encode())
+            if game.map:
+                add(folder + "map.jpg", bytes(game.map.data))
+            for p in game.portraits.select_related("picture"):
+                add(folder + f"portraits/{p.champion}.png", bytes(p.picture.data))
+            yield pipe.take()
+    yield pipe.take()
+
+
+@require_POST
+def export(request):
+    wait = limits.hit(limits.key("export", request.user.pk), 5, 3600)
+    if wait:
+        return errors.respond(request, 429, f"Tu as déjà demandé plusieurs exports. Réessaie dans {_minutes(wait)}.")
+    journal.note(request, EventKind.EXPORT, request.user)
+    return StreamingHttpResponse(_archive(request.user), content_type="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="jungle-diff-{timezone.localdate():%Y-%m-%d}.zip"'})
+
+
+# ---------------------------------------------------------------- appareils
+class DeviceForm(forms.Form):
+    name = forms.CharField(label="Nom de l'appareil", max_length=40, widget=forms.TextInput(
+        attrs={"placeholder": "ex. Mac du salon", "autocomplete": "off"}))
+
+
+def _code(request, token: str) -> str:
+    host = request.get_host().replace("[::1]", "localhost")
+    return f"{request.scheme}://{host}#{token}"
+
+
+def devices(request):
+    code, status = None, 200
+    form = DeviceForm(request.POST or None)
+    if request.method == "POST":
+        if form.is_valid():
+            with transaction.atomic():
+                request.user.lock()
+                if request.user.devices.filter(revoked=None).count() >= settings.JD_MAX_DEVICES:
+                    form.add_error("name", f"Tu as déjà {settings.JD_MAX_DEVICES} appareils. Révoques-en un d'abord.")
+                else:
+                    device, token = Device.issue(request.user, form.cleaned_data["name"])
+                    journal.note(request, EventKind.DEVICE_NEW, request.user, device.name)
+                    code, form = _code(request, token), DeviceForm()
+        status = 200 if code else 400
+    return render(request, "appareils.html", {
+        "here": "appareils", "form": form, "code": code, "active": request.user.devices.filter(revoked=None),
+        "revoked": request.user.devices.exclude(revoked=None)[:20]}, status=status)
+
+
+@require_POST
+def revoke_device(request, pk):
+    device = get_object_or_404(Device, pk=pk, user=request.user)
+    if device.revoked is None:
+        device.revoked = timezone.now()
+        device.save(update_fields=["revoked"])
+        journal.note(request, EventKind.DEVICE_OFF, request.user, device.name)
+    messages.success(request, f"« {device.name} » ne peut plus envoyer de parties.")
+    return redirect("/appareils/")

@@ -5,7 +5,7 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 """
 from __future__ import annotations
 
-from . import economy, jungle, lineup, scoreboard, story
+from . import economy, jungle, lineup, retention, scoreboard, settings, story, style
 from .geo import fmt_time
 
 SP = "\u202f"
@@ -252,6 +252,79 @@ def _gold() -> dict:
             "Tous les achats faits à moins de %s s d'intervalle." % _n(E.TRIP_GAP)]}]}
 
 
+def _style() -> dict:
+    S = style
+    until = fmt_time(jungle.EARLY_END)
+    often = "dans au moins %s des parties où l'appli peut le voir, et dans au moins %d parties" % (_pct(S.OFTEN), S.LEAST_HITS)
+    return {"id": "style", "title": "Ton style de jeu", "items": [
+        {"q": "Quelles parties comptent ?", "a": [
+            {"list": [
+                "Celles où tu as dit quel joueur tu es, et qui durent au moins %d minutes." % (S.MIN_LENGTH // 60),
+                "Une partie capturée deux fois ne compte qu'une fois, avec sa dernière capture.",
+                "Une partie analysée avec une ancienne version ne compte pas tant que tu n'as pas relancé son analyse.",
+                "Par défaut, seules les parties jouées jungle comptent. Avec « Tous les rôles », les constats propres à la "
+                "jungle (clear, passages en lane, camps) ne regardent toujours que celles-là."]},
+            "Attention : si tu te désignes comme quelqu'un d'autre dans un débrief, cette partie compte comme la tienne.",
+            "Sous %d parties, l'appli montre tes chiffres mais ne parle pas de style : c'est trop peu." % S.MIN_GAMES]},
+        {"q": "Quand est-ce que je suis « devant » ou « derrière » ?", "a": [
+            "Chaque chiffre est comparé à celui de la personne qui tient ton rôle en face, dans la même partie, avec la même "
+            "marge que le bilan : moins de %s d'écart, c'est à égalité. Pour l'or à %s, l'égalité va jusqu'à %s po." % (
+                _pct(scoreboard.SAME), until, _n(S.EARLY_SAME)),
+            "Tu es « le plus souvent devant » si ça arrive %s. Sinon, l'appli dit que c'est partagé." % often,
+            "L'écart affiché est la médiane : la moitié des parties sont au-dessus, l'autre moitié en dessous. Une seule partie "
+            "hors norme ne la déplace presque pas."]},
+        {"q": "Quand est-ce qu'une habitude est annoncée ?", "a": [
+            {"list": [
+                "Une chose qui arrive ou pas dans une partie : si elle revient %s." % often,
+                "Une part de tes morts, de tes passages en lane ou des moments perdus : si elle atteint %s, sur au moins %d au "
+                "total et dans au moins %d parties." % (_pct(S.HALF), S.LEAST_EVENTS, S.LEAST_HITS),
+                "Une lane où tu ne passes presque jamais : %s de tes passages au plus, sur au moins %d." % (
+                    _pct(S.RARE), S.RARE_EVENTS),
+                "Un côté de la carte avant %s : s'il prend plus de %s de ton temps." % (until, _pct(0.5 + S.SIDE_MARGIN))]},
+            "Ce qui n'atteint pas ces seuils est rangé dans « Ce qui change d'une partie à l'autre »."]},
+        {"q": "Comment la priorité est-elle choisie ?", "a": [
+            {"list": [
+                "L'appli suit neuf points au plus : morts sans allié, morts sous tourelle, morts qui coûtent un objectif, "
+                "moments perdus où tu es trop loin, nombre de morts, participation, farm, dégâts aux objectifs, vision.",
+                "Elle compte les parties où chaque point est à ton désavantage. Pour les morts sans allié, sous tourelle ou qui "
+                "coûtent un objectif, il en faut au moins %d dans la partie, et plus que la personne d'en face." % S.REPEAT,
+                "Pour « trop loin », il faut au moins %d moments perdus de chaque côté, que tu sois trop loin dans au moins %s "
+                "des tiens, et plus souvent que la personne d'en face dans les siens." % (S.LEAST_LOST, _pct(S.HALF)),
+                "Un point doit revenir %s." % often,
+                "Celui qui revient dans la plus grande part des parties est choisi. À égalité, le premier de la liste."]},
+            "Si aucun ne passe ces seuils, l'appli le dit et ne désigne rien. L'or n'est pas dans la liste : c'est le résultat de "
+            "tout le reste, pas une chose à travailler."]},
+        {"q": "Et la comparaison entre victoires et défaites ?", "a": [
+            "Il faut au moins %d victoires et %d défaites. Chaque défaite est comparée à chaque victoire : une différence n'est "
+            "écrite que si le chiffre penche du même côté dans au moins %s de ces comparaisons, et plus que ce que le hasard "
+            "donne d'habitude avec aussi peu de parties (test de Mann-Whitney, seuil %s)." % (
+                S.SPLIT_GAMES, S.SPLIT_GAMES, _pct(S.SPLIT_SHARE), _n(S.SPLIT_Z)),
+            "Ça dit ce qui va avec tes défaites, pas ce qui les provoque : on meurt aussi plus souvent parce qu'on est en train de "
+            "perdre."]},
+        {"q": "Et la tendance ?", "a": [
+            "Tes dernières parties (un tiers du total, entre %d et %d) sont comparées à toutes les précédentes, avec la même règle. "
+            "Il faut au moins %d parties." % (S.SPLIT_GAMES, S.RECENT_MAX, 2 * S.SPLIT_GAMES)]}]}
+
+
+def _data() -> dict:
+    R = retention
+    return {"id": "donnees", "title": "Tes images et ton site", "items": [
+        {"q": "Combien de temps les images filmées sont-elles gardées ?", "a": [
+            "%d jours si tu ne changes rien (de %d à %d, au choix sur l'accueil de l'appli), et jamais pour plus de %d débriefs à "
+            "la fois. Elles ne quittent pas ton Mac." % (
+                settings.DEFAULTS["frames_days"], R.DAYS_MIN, R.DAYS_MAX, R.KEEP_LAST),
+            "Le débrief, lui, reste jusqu'à ce que tu le supprimes. Sans les images, l'analyse se relance encore depuis les "
+            "trajets. Pour refaire la reconnaissance des champions, il faut relancer le replay et le capturer à nouveau."]},
+        {"q": "Que reçoit mon site, si j'en ai un ?", "a": [
+            {"list": [
+                "Il reçoit : le débrief, les trajets, le fond de carte, les portraits des champions et le numéro de la partie.",
+                "Il ne reçoit jamais : les images filmées, la capture de ton écran, les pseudos (ni le tien, ni les autres)."]},
+            "Rien ne part tant que tu n'as pas collé un code de connexion dans l'appli."]},
+        {"q": "Et si je supprime une partie ?", "a": [
+            "Chaque copie se supprime là où elle est : sur le Mac, le site garde la sienne, et l'inverse. Une partie supprimée du "
+            "site repart si tu cliques sur « Tout envoyer »."]}]}
+
+
 def _limits() -> dict:
     return {"id": "limites", "title": "Ce que l'appli ne sait pas", "items": [
         {"q": "Peut-elle voir les combos ratés ?", "a": [
@@ -267,4 +340,4 @@ def _limits() -> dict:
 
 def build() -> dict:
     return {"sections": [_identity(), _sources(), _conclusion(), _duels(), _deaths(), _board(), _moments(), _jungle(),
-                         _gold(), _limits()]}
+                         _gold(), _style(), _data(), _limits()]}
