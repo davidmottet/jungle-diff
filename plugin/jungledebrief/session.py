@@ -18,7 +18,7 @@ import sys
 import threading
 import time
 
-from . import gameapi, lol, rofl, settings
+from . import gameapi, lol, pont, rofl, settings
 from .gameapi import ApiError
 
 TICK_S = 1.5               # un coup d'œil toutes les secondes et demie…
@@ -422,7 +422,15 @@ class Chain:
                 newer = any(f["state"] == "ready" for f in self.files.values())
             if not newer:                       # sinon le premier jet de la partie d'après est déjà à l'écran
                 self._show(sid, "complet")
-            lol.notify("Jungle Diff", "Ton résumé est prêt : à lire pendant la file ou la draft.")
+            lol.notify("Jungle Diff", self._ready_words(sid))
+
+    def _ready_words(self, sid: str) -> str:
+        """Ce qui est annoncé quand une partie est lue : où lire le débrief, sans rien promettre qui ne soit vrai."""
+        if pont.present():
+            return "Ton résumé est prêt : à lire pendant la file ou la draft."
+        if self.app.outbox.on_its_way(sid):
+            return "Partie enregistrée. Elle part sur ton site : ton débrief t'y attend."
+        return "Partie enregistrée. Envoie-la sur ton site depuis l'appli pour lire ton débrief."
 
     def _playing_now(self) -> bool:
         return self.in_game or look(self._api())["in_game"]

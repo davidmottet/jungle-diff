@@ -12,8 +12,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from analyse import geo
-from analyse.structures import STRUCTURES, TEAM_HSV
+from .carte import STRUCTURES, TEAM_HSV, game_to_px
 
 
 WORK_W = 1600
@@ -55,7 +54,7 @@ def _blobs(mask: np.ndarray, img_area: float) -> np.ndarray:
 
 
 def _fractions(team: str) -> np.ndarray:
-    return np.array([geo.game_to_px(x, y, 1.0, 1.0) for x, y in STRUCTURES[team]], np.float32)
+    return np.array([game_to_px(x, y, 1.0, 1.0) for x, y in STRUCTURES[team]], np.float32)
 
 
 def find_minimap(screen: np.ndarray, min_matched: int = 12) -> Located | None:

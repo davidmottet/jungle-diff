@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from conftest import make_rofl
-from jungledebrief import rofl
+from simulation import make_rofl
+from jungledebrief import pipeline, rofl
 
 
 def test_reads_metadata(tmp_path):
@@ -49,3 +49,12 @@ def test_hostile_values_stay_small():
     raw = {"RIOT_ID_GAME_NAME": "x" * 100_000, "SKIN": "y" * 100_000, "LEVEL": "9" * 500}
     p = rofl.parse_metadata({"statsJson": [raw] * 10})["players"][0]
     assert len(p["name"]) == rofl.MAX_NAME and len(p["champion"]) == rofl.MAX_NAME and p["level"] is None
+
+
+def test_you_are_recognised_by_your_name_with_or_without_the_tag():
+    players = [{"name": "Moi Même#EUW"}, {"name": "Autre#EUW"}, {"name": "Double#1"}, {"name": "Double#2"}, {"name": ""}]
+    find = lambda pseudo: pipeline.find_me(players, pseudo)               # noqa: E731
+    assert find("moi même") is find("MoiMême#euw") is find("Moi Même#EUW") is players[0]
+    assert find("Moi Même#NA") is None and find("Double#2") is players[3]
+    assert find("Double") is None                                         # deux possibles : on ne devine pas
+    assert find("") is None and find(None) is None and find("#EUW") is None

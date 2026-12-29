@@ -5,11 +5,14 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 """
 from __future__ import annotations
 
-from jungledebrief import retention, settings
-from . import brief, economy, jungle, lineup, scoreboard, story, style
+from . import brief, economy, jungle, lineup, run, scoreboard, story, style
 from .geo import fmt_time
 
 SP = "\u202f"
+
+#: réglages du plugin cités par cette page. Ils sont appliqués là-bas (settings.py, retention.py) ; un test à la racine
+#: du dépôt vérifie que ce sont les mêmes.
+PLUGIN = {"least_s": 120.0, "images_days": 7, "days_min": 1, "days_max": 60, "keep_last": 2}
 
 
 def _n(v: float) -> str:
@@ -65,6 +68,13 @@ def _sources() -> dict:
             "Les distances sont en unités du jeu : la carte fait environ %s de côté." % _u(14900),
             "Ce qui manque est affiché « – » ou « non connu ». L'appli ne remplace jamais un chiffre absent par une "
             "estimation sans le dire."]},
+        {"q": "Quand est-ce qu'elle prévient que la capture est moins sûre ?", "a": [
+            {"list": [
+                "Les icônes sont mal reconnues : qualité sous %s sur 1." % _n(run.LOW_QUALITY),
+                "Un champion est vu moins de %s du temps." % _pct(run.LOW_SEEN),
+                "L'enregistrement s'arrête plus de %d secondes avant la fin de la partie." % run.PARTIAL_S,
+                "La minimap est restée figée. À partir de %s du temps enregistré, le débrief est dit non fiable." % _pct(
+                    run.STILL_SHARE)]}]},
         {"q": "Est-ce qu'elle me compare à une moyenne de mon rang ?", "a": [
             "Non. L'appli n'a aucune moyenne par rang, donc elle n'en invente pas. Elle te compare à la personne qui tient "
             "le même rôle en face, dans la même partie."]}]}
@@ -397,7 +407,7 @@ def _brief() -> dict:
 
 
 def _chain() -> dict:
-    least = settings.MIN_PARTIAL_S // 60
+    least = PLUGIN["least_s"] // 60
     return {"id": "enchaine", "title": "Le mode « J'enchaîne »", "items": [
         {"q": "À quoi sert-il ?", "a": [
             "À lire ton résumé pendant la file et la draft de la partie suivante. Il est éteint tant que tu ne l'allumes pas sur "
@@ -420,17 +430,17 @@ def _chain() -> dict:
 
 
 def _data() -> dict:
-    R = retention
     return {"id": "donnees", "title": "Tes images et ton site", "items": [
         {"q": "Combien de temps les images filmées sont-elles gardées ?", "a": [
             "%d jours si tu ne changes rien (de %d à %d, au choix sur l'accueil de l'appli), et jamais pour plus de %d débriefs à "
             "la fois. Elles ne quittent pas ton Mac." % (
-                settings.DEFAULTS["frames_days"], R.DAYS_MIN, R.DAYS_MAX, R.KEEP_LAST),
+                PLUGIN["images_days"], PLUGIN["days_min"], PLUGIN["days_max"], PLUGIN["keep_last"]),
             "Le débrief, lui, reste jusqu'à ce que tu le supprimes. Sans les images, l'analyse se relance encore depuis les "
             "trajets. Pour refaire la reconnaissance des champions, il faut relancer le replay et le capturer à nouveau."]},
         {"q": "Que reçoit mon site, si j'en ai un ?", "a": [
             {"list": [
-                "Il reçoit : le débrief, les trajets, le fond de carte, les portraits des champions et le numéro de la partie.",
+                "Il reçoit : ce que la capture a mesuré (trajets, événements, or, objets, chiffres de fin), le fond de carte, les portraits "
+                "des champions et le numéro de la partie. C'est lui qui en fait le débrief.",
                 "Il ne reçoit jamais : les images filmées, la capture de ton écran, les pseudos (ni le tien, ni les autres)."]},
             "Le numéro sert à reconnaître une partie déjà envoyée. Il suffit aussi à retrouver cette partie chez Riot, avec les "
             "pseudos des dix joueurs : ne donne pas une copie de ton site à n'importe qui.",

@@ -2,21 +2,15 @@
 from __future__ import annotations
 
 import json
-import os
 import random
 import re
-import subprocess
-import sys
 
 import pytest
 
-from conftest import PLAYERS, make_rofl
 from analyse import brief, rules, style
-from jungledebrief import rofl, settings
 from test_longgame import BAD_TEXT, strings
 from test_style import game
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUR, THEIR = "blue", "red"
 #: ce qui accorderait « tu » au masculin ou au féminin, et ce qui accuserait un coéquipier
 GENDERED = re.compile(r"\btu (?:es|étais|as été) (?:mort|morte|seul|seule|allé|allée|arrivé|arrivée|resté|restée|devenu|"
@@ -74,13 +68,8 @@ def past(count: int, **more) -> list[dict]:
     return [dict(game(i, **json.loads(json.dumps(more))), id="avant-%d" % i) for i in range(count)]
 
 
-def write(folder, meta: dict, analysis: dict | None = None) -> str:
-    d = os.path.join(str(folder), meta["id"])
-    os.makedirs(d)
-    settings.write_json(os.path.join(d, "meta.json"), meta)
-    if analysis is not None:
-        settings.write_json(os.path.join(d, "analysis.json"), analysis)
-    return d
+def payload(meta: dict, analysis: dict | None, history: list[dict]) -> dict:
+    return brief.payload(meta["id"], meta, analysis, history)
 
 
 def check(b: dict) -> str:
@@ -230,14 +219,14 @@ def test_incomplete_data_is_said_and_never_guessed():
     assert brief.build(None, None, None)["case"] == "incomplet"
 
 
-def test_a_capture_stopped_early_is_said(tmp_path):
+def test_a_capture_stopped_early_is_said():
     meta, a = played(length=900.0, status="done", replay={"game_length": 1800.0})
-    out = brief.payload(write(tmp_path, meta, a), [])
+    out = payload(meta, a, [])
     assert out["brief"]["missing"] == (
         "Seules les 15 premières minutes sont enregistrées ; les chiffres de fin portent sur toute la partie.")
     assert "15:00" not in out["brief"]["sub"] and "30:00" in out["brief"]["sub"]     # la durée de la partie, pas du film
     a["length"], a["whole"] = 500.0, {"length": 1800.0, "lead": None}
-    short = brief.payload(write(tmp_path, dict(meta, id="courte"), a), [])["brief"]
+    short = payload(dict(meta, id="courte"), a, [])["brief"]
     check(short)
     assert short["good"] is short["bad"] is short["last"] is None and "ne compte pas dans tes habitudes" in short["missing"]
 
@@ -399,17 +388,30 @@ def test_a_goal_held_by_the_margin_is_said_so():
 
 
 # ---------------------------------------------------------------- le premier jet
-def _file(tmp_path, blue_wins=True, me="Moi", **stats):
-    path = make_rofl(tmp_path / "EUW1-7000000500.rofl", blue_wins=blue_wins)
-    meta = rofl.read(path)
-    for p in meta["players"]:
-        p.update({k: v[0 if p["team"] == "blue" else 1] for k, v in stats.items() if p["position"] == "JUNGLE"})
-    return {"id": "20260101-100000", "created": 1.9e9, "status": "recording", "me": me, "players": meta["players"],
-            "replay": {k: v for k, v in meta.items() if k != "players"}}
+#: pseudo, champion, nom affiché, équipe, rôle : ce que dit le fichier du replay
+IN_FILE = [("Zed le Vrai", "Garen", "Garen", "blue", "TOP"), ("Moi", "Volibear", "Volibear", "blue", "JUNGLE"),
+           ("Mid", "Ahri", "Ahri", "blue", "MIDDLE"), ("Adc", "Jinx", "Jinx", "blue", "BOTTOM"),
+           ("Sup", "Thresh", "Thresh", "blue", "UTILITY"), ("Top2", "Darius", "Darius", "red", "TOP"),
+           ("Jgl2", "LeeSin", "Lee Sin", "red", "JUNGLE"), ("Mid2", "Zed", "Zed", "red", "MIDDLE"),
+           ("Adc2", "Caitlyn", "Caitlyn", "red", "BOTTOM"), ("Sup2", "Lulu", "Lulu", "red", "UTILITY")]
 
 
-def test_the_first_draft_comes_from_the_replay_file_alone(tmp_path):
-    meta = _file(tmp_path, blue_wins=False, gold=[8000, 11000], jungle_cs=[90, 150], vision=[40, 20], deaths=[7, 2],
+def _file(blue_wins=True, me="Moi", **stats) -> dict:
+    """Le meta.json d'une capture qui commence : ce que le plugin a lu dans le fichier du replay."""
+    players = []
+    for i, (name, champion, shown, team, role) in enumerate(IN_FILE):
+        p = {"name": name, "champion": champion, "champion_name": shown, "team": team, "position": role,
+             "win": (team == "blue") == blue_wins, "kills": i, "deaths": i + 1, "assists": 2 * i, "cs": 150, "jungle_cs": 30,
+             "gold": 9000, "level": 13}
+        if role == "JUNGLE":
+            p.update({k: v[0 if team == "blue" else 1] for k, v in stats.items()})
+        players.append(p)
+    return {"id": "20260101-100000", "created": 1.9e9, "status": "recording", "me": me, "players": players,
+            "replay": {"game_length": 1777.0, "game_id": 7000000500, "game_version": "16.24.123.4567"}}
+
+
+def test_the_first_draft_comes_from_the_replay_file_alone():
+    meta = _file(blue_wins=False, gold=[8000, 11000], jungle_cs=[90, 150], vision=[40, 20], deaths=[7, 2],
                  damage_objectives=[9000, 21000])
     b = brief.first(meta)
     text = check(b)
@@ -419,13 +421,11 @@ def test_the_first_draft_comes_from_the_replay_file_alone(tmp_path):
     assert b["missing"].startswith("Il manque encore le déroulé") and b["goal"] is None
     assert "Il manque encore" in text and all(p["mark"] is None for p in b["details"]["points"] if p["domain"] == "macro")
     assert b["details"]["duel"]["rival"] == "Lee Sin" and len(b["details"]["duel"]["rows"]) >= 5
-    bare = dict(rofl.read(str(tmp_path / "EUW1-7000000500.rofl")), me="moi#euw")
-    assert brief.first(bare)["title"] == "Défaite."
 
 
-def test_the_first_draft_shows_the_running_goal_without_changing_it(tmp_path):
+def test_the_first_draft_shows_the_running_goal_without_changing_it():
     history = past(6, axes={"farm": [100, 160]})
-    b = brief.first(_file(tmp_path, jungle_cs=[90, 150]), history)
+    b = brief.first(_file(jungle_cs=[90, 150]), history)
     check(b)
     running = brief._follow(brief._past(history, None), None)[0]
     assert b["goal"]["key"] == running["key"] and b["goal"]["head"] == "Objectif en cours"
@@ -433,68 +433,61 @@ def test_the_first_draft_shows_the_running_goal_without_changing_it(tmp_path):
     assert b["bad"]["habit"]["kind"] == "faible"
 
 
-def test_the_first_draft_of_a_very_short_game_promises_nothing(tmp_path):
-    meta = _file(tmp_path)
+def test_the_first_draft_of_a_very_short_game_promises_nothing():
+    meta = _file()
     meta["replay"]["game_length"] = 360.0
     b = brief.first(meta, past(6, axes={"farm": [100, 160]}))
     check(b)
     assert b["case"] == "courte" and b["good"] is b["bad"] is None and not b["missing"]
 
 
-def test_the_first_draft_without_knowing_who_you_are(tmp_path):
+def test_the_first_draft_without_knowing_who_you_are():
     for me in (None, "Quelqu'un", ""):
-        b = brief.first(_file(tmp_path, me=me))
+        b = brief.first(_file(me=me))
         check(b)
         assert b["case"] == "qui" and b["result"] is None
     assert brief.first({}) is None and brief.first({"players": [{"champion": "Vi", "team": "blue"}]}) is None
-    twins = _file(tmp_path)
+    twins = _file()
     twins["players"][0]["name"] = "Moi"                                   # deux joueurs possibles : on ne devine pas
     assert brief.first(twins)["case"] == "qui"
 
 
 # ---------------------------------------------------------------- la réponse de la route
-def test_the_payload_goes_from_waiting_to_first_to_complete(tmp_path):
+def test_the_payload_goes_from_waiting_to_first_to_complete():
     history = past(6, axes={"farm": [100, 160]})
-    file_meta = _file(tmp_path)
-    d = write(tmp_path, {"id": "20260101-100000", "created": 1.9e9, "status": "recording"})
-    out = brief.payload(d, history)
+    file_meta = _file()
+    out = payload({"id": "20260101-100000", "created": 1.9e9, "status": "recording"}, None, history)
     assert out["stage"] == "attente" and out["brief"]["pending"] and out["progress"]["games"][-1]["id"] == "avant-5"
-    settings.write_json(os.path.join(d, "meta.json"), file_meta)
-    out = brief.payload(d, history)
+    out = payload(file_meta, None, history)
     assert out["stage"] == "premier" and out["brief"]["pending"] and out["progress"]["games"][-1]["now"]
-    settings.write_json(os.path.join(d, "meta.json"), dict(file_meta, status="error"))
-    out = brief.payload(d, history)
+    out = payload(dict(file_meta, status="error"), None, history)
     assert out["stage"] == "premier" and not out["brief"]["pending"] and out["brief"]["missing"].startswith("Premier jet seulement")
     meta, a = played(win=False, status="done")
-    settings.write_json(os.path.join(d, "meta.json"), meta)
-    settings.write_json(os.path.join(d, "analysis.json"), a)
-    out = brief.payload(d, history)
+    out = payload(dict(meta, id="20260101-100000"), a, history)
     assert out["stage"] == "complet" and not out["brief"]["pending"] and out["brief"]["id"] == "20260101-100000"
-    empty = os.path.join(str(tmp_path), "20260101-100001")
-    os.makedirs(empty)
-    assert brief.payload(empty, [])["stage"] == "attente"
-    for x in (out, brief.payload(empty, [])):
+    empty = brief.payload("20260101-100001", None, None, [])               # dossier tout juste créé
+    assert empty["stage"] == "attente"
+    for x in (out, empty):
         check(x["brief"])
 
 
-def test_a_closed_first_draft_points_to_the_recorded_game(tmp_path):
-    draft = dict(_file(tmp_path), id="r-7000000500", status="cancelled")
-    d = write(tmp_path, draft)
+def test_a_closed_first_draft_points_to_the_recorded_game():
+    draft = dict(_file(), id="r-7000000500", status="cancelled")
     number = style.game_order(draft)
     assert number == 7000000500
     done = [{"id": "20260101-101500", "digest": dict(game(1), order=number)}]
-    assert brief.payload(d, done)["brief"]["full"] == "20260101-101500"
-    assert brief.payload(d, past(3))["brief"]["full"] is None
+    assert payload(draft, None, done)["brief"]["full"] == "20260101-101500"
+    assert payload(draft, None, past(3))["brief"]["full"] is None
 
 
-def test_only_earlier_games_count_and_each_once(tmp_path):
-    d = write(tmp_path, *(lambda m, a: (dict(m, status="done"), a))(*played(n=3)))
+def test_only_earlier_games_count_and_each_once():
+    meta, a = played(n=3, status="done")
     rows = past(8)                                                        # 0 à 7 : seules 0, 1 et 2 sont avant celle-ci
     again = dict(rows[1], id="refaite", created=1.9e9)
-    out = brief.payload(d, [{"id": r["id"], "digest": r} for r in rows + [again]])
+    out = payload(meta, a, [{"id": r["id"], "digest": r} for r in rows + [again]])
     assert [g["id"] for g in out["progress"]["games"]] == ["avant-0", "refaite", "avant-2", "partie-3"]
     junk = [None, 3, {}, {"digest": None}, {"id": "x", "digest": {"v": 1}}, dict(rows[0], length=-1)]
-    assert brief.payload(d, junk)["progress"] is None
+    assert payload(meta, a, junk)["progress"] is None
 
 
 def test_progress_counts_the_games_shown():
@@ -540,18 +533,6 @@ def test_hundreds_of_random_games_stay_short_and_clean():
     assert len(seen) >= 9, seen
 
 
-def test_the_module_stays_light_and_the_page_safe():
-    out = subprocess.run([sys.executable, "-c", "import sys; sys.path.append('plugin'); import analyse.brief; "
-                          "print(sorted(m for m in ('numpy', 'cv2', 'mss') if m in sys.modules))"],
-                         cwd=ROOT, capture_output=True, text=True)
-    assert out.stdout.strip() == "[]", out.stdout + out.stderr
-    with open(os.path.join(ROOT, "analyse", "web", "brief.js"), encoding="utf-8") as f:
-        code = f.read()
-    assert "function renderBrief(" in code
-    for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "http://", "https://"):
-        assert bad not in code, bad
-
-
 def test_the_rules_page_explains_the_applied_thresholds(monkeypatch):
     section = lambda: json.dumps(next(s for s in rules.build()["sections"] if s["id"] == "bref"), ensure_ascii=False)  # noqa: E731
     assert "Macro" in section() or "macro" in section()
@@ -562,7 +543,7 @@ def test_the_rules_page_explains_the_applied_thresholds(monkeypatch):
         assert shown in section(), name
 
 
-def test_no_other_players_are_named_beyond_the_opponent(tmp_path):
-    names = [p[0] for p in PLAYERS]
-    text = json.dumps(brief.first(_file(tmp_path)), ensure_ascii=False)
+def test_no_other_players_are_named_beyond_the_opponent():
+    names = [p[0] for p in IN_FILE]
+    text = json.dumps(brief.first(_file()), ensure_ascii=False)
     assert not any('"%s"' % n in text for n in names)                     # aucun pseudo dans la réponse

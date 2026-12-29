@@ -2,10 +2,8 @@
 *
 !site
 !analyse
-!plugin/jungledebrief/__init__.py
-!plugin/jungledebrief/retention.py
-!plugin/jungledebrief/settings.py
 site/.env
 site/backups
 site/staticfiles
+analyse/tests
 **/__pycache__

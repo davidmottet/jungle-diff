@@ -19,7 +19,6 @@ import os
 import re
 import statistics
 
-from jungledebrief import settings
 from .economy import UNSPENT, UNSPENT_AT_DEATH
 from .geo import fmt_time
 from .jungle import EARLY_END
@@ -889,50 +888,22 @@ def report(rows: list[dict], champion: str | None = None, role: str = "jungle",
 
 
 # ---------------------------------------------------------------------------
-# L'appli locale : lire les dossiers des captures
+# Plusieurs parties : une ligne par débrief
 # ---------------------------------------------------------------------------
 
-_cache: dict[str, tuple] = {}         # dossier → (dates des fichiers, ligne) : changer de filtre ne relit pas tout
-
-
-def _stamp(d: str) -> tuple | None:
-    try:
-        return tuple((s.st_mtime_ns, s.st_size) for s in (os.stat(os.path.join(d, n))
-                                                          for n in ("meta.json", "analysis.json")))
-    except OSError:
-        return None                   # pas encore analysée
-
-
-def _read(d: str, stamp: tuple) -> dict | None:
-    meta = settings.read_json(os.path.join(d, "meta.json"))
-    if not isinstance(meta, dict) or meta.get("status") != "done":
-        return None
-    analysis = settings.read_json(os.path.join(d, "analysis.json"))
-    row = {"id": os.path.basename(os.path.normpath(d)), "simulated": bool(meta.get("simulated")),
-           "order": game_order(meta),
+def row(sid: str, meta: dict, analysis: dict | None) -> dict:
+    """La ligne d'un débrief : son résumé, ou la raison pour laquelle il ne compte pas."""
+    out = {"id": sid, "simulated": bool(meta.get("simulated")), "order": game_order(meta),
            "created": _num(meta.get("created"), 0, 1e11), "digest": digest(meta, analysis), "reason": None}
-    if row["digest"] is None:
+    if out["digest"] is None:
         summary = meta.get("summary") if isinstance(meta.get("summary"), dict) else {}
-        row.update(reason=why_not(meta, analysis) or "failed", champion=_text(summary.get("champion")),
+        out.update(reason=why_not(meta, analysis) or "failed", champion=_text(summary.get("champion")),
                    champion_name=_text(summary.get("champion_name")))
-    return row
+    return out
 
 
-def from_dirs(session_dirs: list[str], champion: str | None = None, role: str = "jungle", demo: bool = False) -> dict:
-    """La réponse de /api/style dans l'appli. Les parties simulées ne comptent qu'en mode test.
-
-    Une partie capturée plusieurs fois ne compte qu'une fois : la capture la plus récente.
-    """
-    rows = []
-    for d in session_dirs:
-        stamp = _stamp(d)
-        if stamp is None:
-            continue
-        if d not in _cache or _cache[d][0] != stamp:
-            _cache[d] = (stamp, _read(d, stamp))
-        row = _cache[d][1]
-        if row and (demo or not row["simulated"]):
-            rows.append(row)
+def from_rows(rows: list[dict], champion: str | None = None, role: str = "jungle") -> dict:
+    """La réponse de /api/style. Une partie capturée plusieurs fois ne compte qu'une fois : la capture la plus récente."""
     latest: dict = {}
     for row in sorted(rows, key=lambda r: (r["digest"] is not None, r["created"] or 0)):
         same = ("game", row["order"]) if row["order"] is not None and not row["simulated"] else ("id", row["id"])

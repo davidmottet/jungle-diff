@@ -6,36 +6,23 @@ import re
 
 import pytest
 
-import longgame
-from analyse import gamedata, lineup
-from jungledebrief import pipeline, rofl, settings
-from test_longgame import BAD_TEXT, base, strings      # noqa: F401  (base : fixture)
+import partie
+from analyse import lineup
+from test_longgame import BAD_TEXT, strings
 
 
-def run(base, tmp_path, client=True, edit=None, name="s", **kw):      # noqa: F811
-    d = str(tmp_path / name)
-    game = longgame.write_session(base, d, client=client, **kw)
-    if edit:
-        an = settings.read_json(d + "/analysis.json")
-        edit(an["players"])
-        settings.write_json(d + "/analysis.json", an)
-    a = pipeline.reanalyse(d)
+def run(client=True, me="", **kw):
+    game = partie.LongGame(**kw)
+    a = partie.debrief(game, client=client, me=me)
     assert a["lineup"] is not None, a.get("lineup_error")
     return a, game
-
-
-def set_me(champion):
-    def edit(players):
-        for p in players:
-            p["me"] = p["champion"] == champion
-    return edit
 
 
 @pytest.mark.parametrize("kw", [dict(seed=s) for s in range(1, 9)] + [
     dict(seed=2, blue_win_rate=0.8), dict(seed=5, blue_win_rate=0.75), dict(seed=3, diver=("blue", 6)),
     dict(seed=8, diver=("red", 6)), dict(seed=4, minutes=12), dict(seed=4, client=False)])
-def test_everything_holds_together_on_any_game(base, tmp_path, kw):       # noqa: F811
-    a, _game = run(base, tmp_path, **kw)
+def test_everything_holds_together_on_any_game(kw):
+    a, _game = run(**kw)
     L = a["lineup"]
     json.dumps(L)
     assert len(L["players"]) == 10
@@ -73,8 +60,8 @@ def test_everything_holds_together_on_any_game(base, tmp_path, kw):       # noqa
             assert not BAD_TEXT.search(text), (path, text)
 
 
-def test_a_support_who_keeps_dying_under_the_enemy_tower_is_found_with_the_proof(base, tmp_path):      # noqa: F811
-    a, _ = run(base, tmp_path, seed=3, diver=("blue", 6))
+def test_a_support_who_keeps_dying_under_the_enemy_tower_is_found_with_the_proof():
+    a, _ = run(seed=3, diver=("blue", 6))
     p = a["lineup"]["players"]["Thresh"]
     assert p["deaths_tower"] == 6 and p["deaths_alone"] == 6
     assert [d["t"] for d in p["deaths_list"] if d["tower"]] == [200.0, 285.0, 370.0, 455.0, 540.0, 625.0]
@@ -91,23 +78,23 @@ def test_a_support_who_keeps_dying_under_the_enemy_tower_is_found_with_the_proof
     assert a["lineup"]["teams"]["red"]["conclusion"]["sector"] == "bot"
 
 
-def test_the_same_rules_apply_to_the_reader(base, tmp_path):       # noqa: F811
-    a, _ = run(base, tmp_path, edit=set_me("Thresh"), seed=3, diver=("blue", 6))
+def test_the_same_rules_apply_to_the_reader():
+    a, _ = run(me="Thresh", seed=3, diver=("blue", 6))
     c = a["lineup"]["teams"]["blue"]["conclusion"]
     assert c["focus"] == ["Thresh"] and "(toi)" in c["headline"]
     assert any(e["text"].startswith("Tu meurs 6 fois sous une tourelle adverse") for e in c["evidence"])
     assert c["next"] and "Tes morts sous tourelle" in c["next"][0]
 
 
-def test_an_even_game_blames_nobody(base, tmp_path):       # noqa: F811
-    a, _ = run(base, tmp_path, seed=7)
+def test_an_even_game_blames_nobody():
+    a, _ = run(seed=7)
     c = a["lineup"]["teams"]["blue"]["conclusion"]
     assert c["confidence"] == "none" and c["focus"] == [] and c["evidence"] == []
     assert "Aucun poste ne sort du lot" in c["headline"]
 
 
-def test_a_lost_lead_is_told_before_any_player(base, tmp_path):       # noqa: F811
-    a, _ = run(base, tmp_path, seed=8, diver=("red", 6))
+def test_a_lost_lead_is_told_before_any_player():
+    a, _ = run(seed=8, diver=("red", 6))
     c = a["lineup"]["teams"]["blue"]["conclusion"]
     assert c["scenario"]["kind"] == "throw" and c["headline"].startswith("La partie était en main")
     assert c["confidence"] != "clear"
@@ -115,19 +102,19 @@ def test_a_lost_lead_is_told_before_any_player(base, tmp_path):       # noqa: F8
     assert c["scenario"]["moments"] and all(views[i] == "bad" for i in c["scenario"]["moments"])
 
 
-def test_without_gold_the_conclusion_is_only_a_hint(base, tmp_path):       # noqa: F811
-    a, _ = run(base, tmp_path, client=False, seed=4, diver=("blue", 6))
+def test_without_gold_the_conclusion_is_only_a_hint():
+    a, _ = run(client=False, seed=4, diver=("blue", 6))
     L = a["lineup"]
     c = L["teams"]["blue"]["conclusion"]
     assert c["sector"] == "bot" and c["confidence"] == "shared" and "pas une certitude" in c["sub"]
     assert c["approx"] is True and L["teams"]["blue"]["gold_series"] is None
 
 
-def test_unknown_roles_are_read_on_the_map_and_the_bot_lane_stays_a_pair(base, tmp_path):       # noqa: F811
-    def forget(players):
-        for p in players:
-            p["position"] = ""
-    a, _ = run(base, tmp_path, client=False, edit=forget, seed=4, diver=("blue", 6))
+def test_unknown_roles_are_read_on_the_map_and_the_bot_lane_stays_a_pair():
+    doc = partie.releve(partie.LongGame(seed=4, diver=("blue", 6)), client=False)
+    for p in doc["players"]:
+        p["position"] = ""
+    a = partie.full(doc)["analysis"]
     L = a["lineup"]
     assert L["roles"]["Garen"] == "TOP" and L["roles"]["Ahri"] == "MIDDLE" and L["roles"]["Evelynn"] == "JUNGLE"
     assert L["roles"]["Jinx"] is None and L["roles"]["Thresh"] is None       # rien ne permet de les départager
@@ -151,7 +138,7 @@ def test_the_cc_gap_is_marked_as_depending_on_the_champion():
     assert all(r["points"] == 0 for r in rows.values())
 
 
-def test_a_tower_that_already_fell_does_not_count(base, tmp_path):       # noqa: F811
+def test_a_tower_that_already_fell_does_not_count():
     from analyse.story import Ctx
     players = [{"champion": "A", "team": "blue"}, {"champion": "B", "team": "red"}]
     still = {"x": [13800] * 1000, "y": [4500] * 1000}
@@ -162,24 +149,8 @@ def test_a_tower_that_already_fell_does_not_count(base, tmp_path):       # noqa:
     assert [d["tower"] for d in got] == [True, False] and all(d["alone"] for d in got)
 
 
-def test_new_end_of_game_numbers_are_read_from_the_replay(tmp_path, monkeypatch):
-    raw = {"SKIN": "Taric", "TEAM": "200", "TIME_CCING_OTHERS": "52", "TOTAL_HEAL_ON_TEAMMATES": "7200",
-           "TOTAL_DAMAGE_SHIELDED_ON_TEAMMATES": "1300", "TOTAL_DAMAGE_SELF_MITIGATED": "30100", "GOLD_EARNED": "8000"}
-    p = rofl.parse_metadata({"statsJson": [raw]})["players"][0]
-    assert (p["cc_time"], p["heal_team"], p["shield_team"], p["mitigated"]) == (52, 7200, 1300, 30100)
-    # une capture faite avec la 0.2 connaît déjà l'or, mais pas ces chiffres : le replay est relu
-    path = tmp_path / "x.rofl"
-    path.write_bytes(b"")
-    monkeypatch.setattr(rofl, "read", lambda _p: {"players": [p]})
-    old = [{"champion": "Taric", "team": "red", "gold_spent": 7000, "gold": 8000, "items": [1]}]
-    facts = gamedata.collect(str(tmp_path), {"replay": {"path": str(path)}}, old, {}, {})
-    assert facts["final"]["Taric"]["heal_team"] == 7200
-
-
-def test_a_failing_conclusion_leaves_the_rest_of_the_debrief(base, tmp_path, monkeypatch):       # noqa: F811
+def test_a_failing_conclusion_leaves_the_rest_of_the_debrief(monkeypatch):
     monkeypatch.setattr(lineup, "build", lambda *a, **k: 1 / 0)
-    d = str(tmp_path / "s")
-    longgame.write_session(base, d, seed=1)
-    a = pipeline.reanalyse(d)
+    a = partie.debrief(partie.LongGame(seed=1))
     assert a["lineup"] is None and a["lineup_error"].startswith("ZeroDivisionError")
     assert a["story"] and a["economy"] and any("La conclusion" in w for w in a["warnings"])

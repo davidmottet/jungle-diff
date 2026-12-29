@@ -17,14 +17,12 @@ import json
 import os
 import re
 import ssl
-import subprocess
-import sys
 import urllib.error
 import urllib.request
 
 from . import lol
+from .systeme import LOCKFILE_RELATIVE, processes
 
-LOCKFILE_RELATIVE = ["Contents/LoL/lockfile", "Contents/LoL/Game/lockfile", "lockfile"]
 # Identifiants de compte : jamais gardés dans les fichiers de l'appli.
 PRIVATE_KEYS = {"accountid", "currentaccountid", "summonerid", "puuid", "profileicon", "matchhistoryuri",
                 "currentplatformid"}
@@ -46,13 +44,7 @@ def _parse_lockfile(text: str) -> tuple[int, str, str] | None:
 
 def _from_process() -> tuple[int, str, str] | None:
     """Le port et le mot de passe tels que le client les reçoit sur sa ligne de commande."""
-    if sys.platform not in ("darwin", "linux"):
-        return None
-    try:
-        out = subprocess.run(["ps", "-axww", "-o", "command="], capture_output=True, text=True, timeout=5).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
-    for line in out.splitlines():
+    for _pid, line in processes():
         low = line.lower()
         if "leagueclient" not in low or "--remoting-auth-token=" not in low:
             continue

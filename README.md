@@ -74,7 +74,7 @@ flowchart LR
 | Résumé court | Le texte, les habitudes, l'objectif ; l'enchaînement des parties | `brief.py`, `session.py` |
 | Règles | Le texte du barème, tiré des seuils du code | `rules.py`, [docs/REGLES.md](docs/REGLES.md) |
 | Interface | La même pour l'appli et le site, sans bibliothèque externe | `analyse/web/` |
-| Envoi | Retire les pseudos, puis envoie au site | `sync.py` |
+| Relevé et envoi | Range ce qui a été mesuré, sans aucun pseudo, puis l'envoie au site | `releve.py`, `sync.py` |
 | Site | Comptes, appareils, parties, limites | `site/` (Django 5.2, PostgreSQL 17, Docker) |
 
 L'analyse se fait toujours sur le Mac, parce qu'il a le jeu. Le site range et affiche. Ses tables sont décrites dans

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from analyse import geo
-from jungledebrief import track
+from jungledebrief import carte, track
 
 
 def test_viterbi_follows_real_icon_and_ignores_a_decoy():
@@ -25,7 +24,7 @@ def test_viterbi_hides_weak_candidates():
 
 
 def test_bridge_gaps_fills_short_local_gaps_only():
-    fountain = geo.FOUNTAIN["blue"]
+    fountain = carte.FOUNTAIN["blue"]
     xs = [7000.0] * 5 + [None] * 10 + [7600.0] * 5
     ys = [7000.0] * 5 + [None] * 10 + [7000.0] * 5
     inferred = track.bridge_gaps(xs, ys, fountain)
@@ -41,7 +40,7 @@ def test_bridge_gaps_fills_short_local_gaps_only():
 
 def test_hidden_icon_follows_the_champion_covering_it():
     n = 30
-    fountains = {"A": geo.FOUNTAIN["blue"], "B": geo.FOUNTAIN["red"]}
+    fountains = {"A": carte.FOUNTAIN["blue"], "B": carte.FOUNTAIN["red"]}
     b_x = [7000.0 + 60 * i for i in range(n)]
     tracks = {
         "A": {"x": [7000.0] * 10 + [None] * 10 + [b_x[k] for k in range(20, n)], "y": [7000.0] * n, "inf": [0] * n},
@@ -49,7 +48,7 @@ def test_hidden_icon_follows_the_champion_covering_it():
     }
     for k in range(10, 20):
         tracks["A"]["y"][k] = None
-    track.follow_occluders(tracks, fountains, geo.respawn_seconds)
+    track.follow_occluders(tracks, fountains, carte.respawn_seconds)
     a = tracks["A"]
     assert all(x is not None for x in a["x"])
     assert a["inf"][10:20] == [1] * 10 and sum(a["inf"]) == 10

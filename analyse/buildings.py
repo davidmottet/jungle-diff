@@ -3,7 +3,7 @@
 Chaque bâtiment est une icône à la couleur de son équipe, à un emplacement fixe. Tant qu'il est debout,
 la petite fenêtre autour de cet emplacement contient une centaine de pixels de cette couleur (mesuré
 sur une vraie capture) ; une fois détruit, plus rien, sauf le passage des sbires ou d'un champion.
-On note donc, image par image, combien de pixels de la bonne couleur s'y trouvent, on ignore les
+Le plugin note donc, image par image, combien de pixels de la bonne couleur s'y trouvent. Ici, on ignore les
 instants où un champion est assez près pour cacher ou imiter l'icône, et on cherche le moment à partir
 duquel le bâtiment ne réapparaît plus.
 
@@ -12,12 +12,12 @@ quand le jeu annonce lui-même la chute des tourelles, c'est son heure qui est u
 """
 from __future__ import annotations
 
-from . import geo
-from .structures import STRUCTURES, TEAM_HSV
+import statistics
+from array import array
 
-# Le sol des bases est d'un bleu-vert pâle (saturation ≈ 100) : les icônes sont bien plus saturées (≥ 140).
-STRUCT_HSV = {team: dict(spec, s_min=128) for team, spec in TEAM_HSV.items()}
-HALF = 7                 # demi-fenêtre, en pixels de l'image de détection (384 de large)
+from . import geo
+from .structures import STRUCTURES
+
 NEAR_CHAMPION = 1000.0   # un champion à moins de cette distance fausse le comptage
 MIN_BASELINE = 30        # en dessous, l'icône n'est pas lisible dès le départ : on ne dit rien
 PRESENT_SHARE = 0.45     # part du niveau de départ à partir de laquelle le bâtiment est « là »
@@ -25,7 +25,7 @@ SMOOTH = 8.0             # secondes de part et d'autre pour lisser
 MIN_GONE = 15.0          # il faut l'avoir vu absent au moins ce temps-là
 INHIB_MIN_GONE = 60.0
 
-#: (type, lane, rang) de chaque bâtiment, dans l'ordre de locate.STRUCTURES
+#: (type, lane, rang) de chaque bâtiment, dans l'ordre de structures.STRUCTURES
 KINDS = [("tower", "top", "outer"), ("tower", "mid", "outer"), ("tower", "bot", "outer"),
          ("tower", "top", "inner"), ("tower", "mid", "inner"), ("tower", "bot", "inner"),
          ("tower", "top", "base"), ("tower", "mid", "base"), ("tower", "bot", "base"),
@@ -44,92 +44,86 @@ def position(team: str, kind: str, lane: str | None, tier: str | None) -> tuple[
     return None
 
 
-def windows(width: int) -> list[tuple[str, int, int, int]]:
-    """(équipe, rang, colonne, ligne) du centre de chaque fenêtre dans une image de cette largeur."""
-    out = []
-    for team in ("blue", "red"):
-        for k, (x, y) in enumerate(STRUCTURES[team]):
-            u, v = geo.game_to_px(x, y, width, width)
-            out.append((team, k, int(round(u)), int(round(v))))
-    return out
+def _single(v: float) -> float:
+    """Arrondi en simple précision : les heures des images ont toujours été comparées ainsi."""
+    return array("f", (v,))[0]
 
 
-def count_pixels(det_u8: np.ndarray, wins: list[tuple[str, int, int, int]], hsv: np.ndarray | None = None) -> list[int]:
-    """Pixels à la couleur de l'équipe autour de chaque bâtiment (30 valeurs)."""
-    import cv2                       # chargé ici : le reste du module sert aussi là où OpenCV n'est pas installé
-    from jungledebrief.locate import _mask
-    if hsv is None:
-        hsv = cv2.cvtColor(det_u8, cv2.COLOR_BGR2HSV)
-    masks = {team: _mask(hsv, spec) for team, spec in STRUCT_HSV.items()}
-    out = []
-    for team, _k, u, v in wins:
-        out.append(int(masks[team][max(0, v - HALF):v + HALF + 1, max(0, u - HALF):u + HALF + 1].sum()))
-    return out
-
-
-def _champion_near(tracks: dict, t: float, x: float, y: float) -> bool:
-    i = int(round(t))
+def _covered(tracks: dict, last: int) -> list[list[tuple[float, float]]]:
+    """Seconde par seconde, où sont les champions (à une seconde près) : une icône proche fausse le comptage."""
+    seen: list[list[tuple[float, float]]] = [[] for _ in range(last + 1)]
     for tr in tracks.values():
-        xs = tr["x"]
-        for j in (i - 1, i, i + 1):
-            if 0 <= j < len(xs) and xs[j] is not None:
-                if abs(xs[j] - x) <= NEAR_CHAMPION and abs(tr["y"][j] - y) <= NEAR_CHAMPION \
-                        and geo.dist((xs[j], tr["y"][j]), (x, y)) <= NEAR_CHAMPION:
-                    return True
-    return False
+        for j, (x, y) in enumerate(zip(tr["x"][:last + 2], tr["y"])):
+            if x is not None:
+                for i in (j - 1, j, j + 1):
+                    if 0 <= i <= last:
+                        seen[i].append((x, y))
+    return seen
 
 
-def falls(times: list[float], counts: list[list[int]], tracks: dict) -> tuple[list[dict], dict]:
-    """Bâtiments tombés pendant la capture. Renvoie (événements, détail par bâtiment pour le diagnostic)."""
-    import numpy as np
+def _near(points: list[tuple[float, float]], x: float, y: float) -> bool:
+    return any(abs(px - x) <= NEAR_CHAMPION and abs(py - y) <= NEAR_CHAMPION and geo.dist((px, py), (x, y)) <= NEAR_CHAMPION
+               for px, py in points)
+
+
+def falls(times: list[float], columns: list[list[int]], tracks: dict) -> tuple[list[dict], dict]:
+    """Bâtiments tombés pendant la capture. Renvoie (événements, détail par bâtiment pour le diagnostic).
+
+    `columns` : pour chacun des 30 bâtiments, les pixels de la bonne couleur comptés sur chaque image."""
     events: list[dict] = []
     detail: dict = {}
-    if len(times) < 30 or not counts:
+    if len(times) < 30 or not columns:
         return events, detail
-    arr = np.asarray(counts, dtype=np.float32)
-    ts = np.asarray(times, dtype=np.float32)
+    ts = list(array("f", times))
+    n, seconds = len(ts), [int(round(t)) for t in ts]
+    covered = _covered(tracks, max(0, max(seconds)))
+    # Bornes de la fenêtre de lissage autour de chaque instant, les mêmes pour tous les bâtiments.
+    spans, lo, hi = [], 0, 0
+    for t in ts:
+        while ts[lo] < _single(t - SMOOTH):
+            lo += 1
+        while hi < n and ts[hi] <= _single(t + SMOOTH):
+            hi += 1
+        spans.append((lo, hi))
     col = 0
     for team in ("blue", "red"):
         for k, (x, y) in enumerate(STRUCTURES[team]):
-            series = arr[:, col]
+            series = columns[col]
             col += 1
             kind, lane, tier = KINDS[k]
             key = "%s_%d" % (team, k)
             if kind == "nexus":
                 continue
-            known = np.array([not _champion_near(tracks, float(t), x, y) for t in ts])
-            if known.sum() < 20:
+            known = [not (0 <= s and _near(covered[s], x, y)) for s in seconds]
+            reliable = sum(known)
+            if reliable < 20:
                 detail[key] = {"status": "inconnu", "raison": "trop souvent caché par un champion"}
                 continue
-            first = series[known][:max(10, int(known.sum() * 0.08))]
-            baseline = float(np.median(first))
+            first = [v for v, ok in zip(series, known) if ok][:max(10, int(reliable * 0.08))]
+            baseline = float(statistics.median(first))
             if baseline < MIN_BASELINE:
                 detail[key] = {"status": "inconnu", "raison": "pas lisible au début de la capture",
                                "depart": round(baseline)}
                 continue
-            present = series >= PRESENT_SHARE * baseline
+            floor = _single(PRESENT_SHARE * baseline)
+            present = [v >= floor for v in series]
             # Lissage : à chaque instant, la majorité des relevés fiables des SMOOTH secondes autour.
-            state = np.zeros(len(ts), dtype=np.int8)        # 1 debout, 0 absent, -1 inconnu
-            lo = hi = 0
-            for i, t in enumerate(ts):
-                while ts[lo] < t - SMOOTH:
-                    lo += 1
-                while hi < len(ts) and ts[hi] <= t + SMOOTH:
-                    hi += 1
-                sel = known[lo:hi]
-                n = int(sel.sum())
-                state[i] = -1 if n < 3 else (1 if float(present[lo:hi][sel].mean()) >= 0.5 else 0)
-            last = 1
-            for i in range(len(state)):                     # les instants inconnus gardent l'état précédent
-                if state[i] < 0:
-                    state[i] = last
-                last = state[i]
+            sure, there = [0], [0]                          # sommes courantes : relevés fiables, et fiables « debout »
+            for ok, up in zip(known, present):
+                sure.append(sure[-1] + ok)
+                there.append(there[-1] + (ok and up))
+            state, last = [], 1                             # 1 debout, 0 absent ; un instant inconnu garde l'état d'avant
+            for lo, hi in spans:
+                count = sure[hi] - sure[lo]
+                if count >= 3:
+                    last = 1 if 2 * (there[hi] - there[lo]) >= count else 0
+                state.append(last)
             runs = []
             i = 0
-            while i < len(state):
+            while i < n:
                 if state[i] == 0:
                     j = i
-                    while j + 1 < len(state) and state[j + 1] == 0:
+                    while j + 1 < n and state[j + 1] == 0:
                         j += 1
                     runs.append((i, j))
                     i = j + 1
@@ -137,25 +131,25 @@ def falls(times: list[float], counts: list[list[int]], tracks: dict) -> tuple[li
                     i += 1
             found = []
             for a, b in runs:
-                to_end = b == len(state) - 1
-                gone = float(ts[b] - ts[a])
+                to_end = b == n - 1
+                gone = _single(ts[b] - ts[a])
                 if kind == "tower" and not (to_end and gone >= MIN_GONE):
                     continue                # une tourelle ne revient pas : un trou qui se referme est un masquage
                 if kind == "inhibitor" and gone < (MIN_GONE if to_end else INHIB_MIN_GONE):
                     continue
                 # Heure : entre le dernier relevé fiable « debout » et le premier « absent ».
-                before = [i for i in range(a - 1, -1, -1) if known[i] and present[i]][:1]
-                after = [i for i in range(max(0, a - int(SMOOTH)), b + 1) if known[i] and not present[i]
-                         and (not before or i > before[0])][:1]
-                t_fall = float(ts[a])
-                if before and after:
-                    t_fall = float(ts[before[0]] + ts[after[0]]) / 2.0
+                before = next((i for i in range(a - 1, -1, -1) if known[i] and present[i]), None)
+                after = next((i for i in range(max(0, a - int(SMOOTH)), b + 1) if known[i] and not present[i]
+                              and (before is None or i > before)), None)
+                t_fall = ts[a]
+                if before is not None and after is not None:
+                    t_fall = _single(ts[before] + ts[after]) / 2.0
                 found.append(round(t_fall, 1))
                 events.append({"t": round(t_fall, 1), "team": team, "kind": kind, "lane": lane, "tier": tier,
                                "killer": None, "assisters": [], "x": float(x), "y": float(y),
                                "source": "minimap", "approx": True})
             detail[key] = {"status": "tombé" if found else "debout", "depart": round(baseline),
-                           "heures": found, "fiables": int(known.sum())}
+                           "heures": found, "fiables": reliable}
             for e in events[len(events) - len(found):]:
                 e["_k"] = k
     events = _plausible(events, detail)

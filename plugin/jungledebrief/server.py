@@ -17,11 +17,10 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-import analyse
-from analyse import geo, rules
-from . import __version__, ddragon, gameapi, lcu, lol, recorder, retention, rofl, screen, session, settings, sync
+from . import (__version__, ddragon, gameapi, lcu, lol, pipeline, pont, recorder, releve, retention, rofl, screen, session,
+               settings, sync, systeme)
 
-WEB_DIR = os.path.join(os.path.dirname(analyse.__file__), "web")
+WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9]{1,40}$")
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -243,7 +242,7 @@ class App:
         app = lol.find_app(cfg)
         rec = self.record_status() if self.recorder else None
         return {
-            "version": __version__, "platform": sys.platform, "demo": self.demo,
+            "version": __version__, "platform": systeme.NAME, "demo": self.demo, "analysis": pont.present(),
             "lol": {"app": app, "cfg": lol.cfg_state(cfg), "replay_dirs": lol.replay_dirs(cfg)},
             "replays": self.replays(),
             "screen_permission": screen.permission_state(),
@@ -419,7 +418,7 @@ class App:
         if self._jobs.get(sid, {}).get("running"):
             return {"ok": True}
         if not retention.has_frames(d):
-            if os.path.exists(os.path.join(d, "tracks.json")) and os.path.exists(os.path.join(d, "analysis.json")):
+            if releve.recognised(d):
                 return self._start_job(sid, d, light=True)      # les trajets suffisent pour refaire l'analyse
             return {"ok": False, "error": IMAGES_GONE}
         return self._start_job(sid, d, light=False)
@@ -432,7 +431,6 @@ class App:
         log = settings.session_log(d)
 
         def run():
-            from . import pipeline
             log("Analyse relancée (%s), version %s." % ("à partir des trajets" if light else "à partir des images",
                                                         __version__))
             try:
@@ -447,24 +445,6 @@ class App:
 
         threading.Thread(target=run, daemon=True).start()
         return {"ok": True}
-
-    def refresh(self, sid: str) -> str | None:
-        """Avant un envoi : refait l'analyse depuis les trajets avec cette version. Renvoie l'erreur, ou None.
-
-        En cas d'échec, le débrief d'avant reste en place."""
-        d = self.session_dir(sid)
-        if not d:
-            return "débrief introuvable"
-        from . import pipeline
-        log = settings.session_log(d)
-        log("Analyse refaite avant l'envoi au site, version %s." % __version__)
-        with self.working(sid):
-            try:
-                pipeline.reanalyse(d, log=log, keep_better=True)
-            except Exception as e:
-                log("ERREUR : " + "".join(traceback.format_exception(type(e), e, e.__traceback__))[-1800:])
-                return "%s : %s" % (type(e).__name__, e)
-        return None
 
     def fetch_client_data(self, sid: str) -> dict:
         """Lit la chronologie de cette partie dans le client League of Legends, puis refait l'analyse."""
@@ -491,7 +471,7 @@ class App:
             settings.write_json(os.path.join(d, "meta.json"), meta)
         if not ok:
             return {"ok": False, "error": "Chronologie non récupérée : %s." % error}
-        light = os.path.exists(os.path.join(d, "tracks.json")) and os.path.exists(os.path.join(d, "analysis.json"))
+        light = releve.recognised(d) is not None
         if not light and not retention.has_frames(d):
             return {"ok": False, "error": "Chronologie récupérée, mais cette capture n'a jamais été analysée. "
                                           + IMAGES_GONE}
@@ -555,29 +535,29 @@ class App:
         return out
 
     def _set_me(self, d: str, champion: str) -> dict:
-        from . import pipeline
-        analysis = settings.read_json(os.path.join(d, "analysis.json"))
-        meta = settings.read_json(os.path.join(d, "meta.json"), {}) or {}
-        player = next((p for p in (analysis or {}).get("players", []) if p.get("champion") == champion), None)
+        path, base = os.path.join(d, "meta.json"), releve.recognised(d)
+        meta = settings.read_json(path, {}) or {}
+        player = next((p for p in (base or {}).get("players", []) if p.get("champion") == champion), None)
         if not player:
             return {"ok": False, "error": "Champion inconnu dans cette partie."}
-        for p in analysis["players"]:
-            p["me"] = p is player
-        analysis["me"] = {"champion": player["champion"], "team": player["team"], "source": "choice"}
-        meta["me_source"] = "choice"
-        meta["me"] = player.get("name") or meta.get("me")
-        meta["players"] = analysis["players"]
-        meta["summary"] = pipeline.summarize(meta, analysis)
-        settings.write_json(os.path.join(d, "analysis.json"), analysis)
-        settings.write_json(os.path.join(d, "meta.json"), meta)
+        players = [dict(p, me=p is player) for p in base["players"]]
+        meta.update(me_source="choice", me=player.get("name") or meta.get("me"), players=players)
+        meta["summary"] = pipeline.summarize(d, meta, base)
+        old_path = os.path.join(d, "analysis.json")
+        old = settings.read_json(old_path)
+        if isinstance(old, dict):                   # reste juste même si l'analyse ne peut pas être refaite
+            settings.write_json(old_path, dict(old, players=players, me={
+                "champion": champion, "team": player.get("team"), "source": "choice"}))
+        settings.write_json(path, meta)
         if player.get("name") and not meta.get("simulated"):
             settings.save_config({"me": player["name"]})
-        if "story" in analysis:            # débrief d'une version précédente : il sera refait à la demande
-            log = settings.session_log(d)
-            try:
-                pipeline.reanalyse(d, log=log)     # les moments clés se lisent du point de vue de ce joueur
-            except Exception as e:
-                log("Changement de joueur : l'analyse n'a pas pu être refaite (%s : %s)." % (type(e).__name__, e))
+        if isinstance(old, dict) and "story" not in old:
+            return {"ok": True}                     # débrief d'une version précédente : il sera refait à la demande
+        log = settings.session_log(d)
+        try:
+            pipeline.reanalyse(d, log=log)          # les moments clés se lisent du point de vue de ce joueur
+        except Exception as e:
+            log("Changement de joueur : l'analyse n'a pas pu être refaite (%s : %s)." % (type(e).__name__, e))
         return {"ok": True}
 
     # ---------------------------------------------------------- images filmées
@@ -610,10 +590,11 @@ class App:
 
     def style(self, champion: str | None, role: str) -> dict:
         """Le style de jeu, calculé sur les débriefs présents sur ce Mac."""
-        from analyse import style
+        return pont.style(self._dirs(), champion, role, self.demo)
+
+    def _dirs(self) -> list[str]:
         root = settings.sessions_dir()
-        dirs = [os.path.join(root, name) for name in sorted(os.listdir(root)) if ID_RE.match(name)]
-        return style.from_dirs(dirs, champion, role, self.demo)
+        return [os.path.join(root, name) for name in sorted(os.listdir(root)) if ID_RE.match(name)]
 
     def brief(self, sid: str) -> dict | None:
         """Le résumé court d'une partie. `sid` : une capture, ou un premier jet (« r-… ») tiré du fichier replay."""
@@ -622,10 +603,7 @@ class App:
         d = self.chain.draft_dir(sid) if sid.startswith(session.DRAFT) else self.session_dir(sid)
         if not d:
             return None
-        from analyse import brief
-        root = settings.sessions_dir()
-        dirs = [os.path.join(root, name) for name in sorted(os.listdir(root)) if ID_RE.match(name)]
-        out = brief.payload(d, brief.rows(dirs, self.demo))
+        out = pont.brief(d, self._dirs(), self.demo)
         now = os.path.basename(d)
         if now != sid:                      # la partie de ce premier jet a été enregistrée depuis : la page y passe
             out["brief"]["full"] = now
@@ -648,13 +626,13 @@ class App:
         return {"id": sid, "meta": meta,
                 "analysis": settings.read_json(os.path.join(d, "analysis.json")),
                 "tracks": settings.read_json(os.path.join(d, "tracks.json")),
-                "camps": geo.load_camps(),
+                "camps": pont.camps(),
                 "has_frames": retention.has_frames(d),
                 "images": dict(retention.info(d, meta if isinstance(meta, dict) else {}, retention.days(self.config())),
                                busy=self.busy(sid)),
                 "client": {"enabled": bool(self.config().get("client_data")),
                            "have": os.path.exists(os.path.join(d, "client_timeline.json"))},
-                "version": __version__,
+                "version": pont.version() or __version__,       # à comparer à la version qui a fait le débrief
                 "job": job}
 
     def portrait(self, sid: str, champion: str) -> bytes | None:
@@ -701,7 +679,7 @@ class App:
                 players.append(p)
         # La liste des joueurs peut manquer (replay illisible) : on cherche aussi les pseudos dans les autres fichiers.
         client = settings.read_json(os.path.join(d, "client_game.json"))
-        names = sync.collect_names(meta, client, {"me": self.config().get("me")}, *(
+        names = releve.collect_names(meta, client, {"me": self.config().get("me")}, *(
             settings.read_json(os.path.join(d, n)) for n in ("analysis.json", "live_final.json")), *_json_lines(
             os.path.join(d, "live.jsonl")))
         replay = meta.get("replay") or {}
@@ -711,7 +689,7 @@ class App:
         with_names = {"meta.json", "analysis.json", "facts.json", "live_final.json", "client_game.json",
                       "client_timeline.json"}
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-            for name in ("meta.json", "log.txt", "frames.csv", "analysis.json", "tracks.json", "markers.json",
+            for name in ("meta.json", "log.txt", "frames.csv", "analysis.json", "positions.json", "tracks.json", "markers.json",
                          "structs.json", "facts.json", "live.jsonl", "live_final.json", "client_game.json",
                          "client_timeline.json", "screenshot.jpg", "map.jpg"):
                 path = os.path.join(d, name)
@@ -735,16 +713,15 @@ class App:
                 step = max(1, len(names) // 16)
                 for name in names[::step][:18]:
                     z.write(os.path.join(frames, name), "frames/" + name)
-            env = {"app_version": __version__, "python": sys.version, "platform": sys.platform,
-                   "lol": {"app": lol.find_app(self.config()), "cfg": lol.cfg_state(self.config())}}
-            try:
-                import platform
-                env["mac_ver"] = platform.mac_ver()[0]
-                env["machine"] = platform.machine()
-            except Exception:
-                pass
+            env = dict(systeme.about(), app_version=__version__, analysis_version=pont.version(), lol={
+                "app": lol.find_app(self.config()), "cfg": lol.cfg_state(self.config())})
             z.writestr("environnement.json", anonymous(json.dumps(env, ensure_ascii=False, indent=2)))
         return buf.getvalue()
+
+
+def web_dirs() -> list[str]:
+    """Les pages du plugin, puis celles du débrief si l'analyse est là."""
+    return [d for d in (WEB_DIR, pont.web_dir()) if d]
 
 
 def make_handler(app: App):
@@ -809,7 +786,7 @@ def make_handler(app: App):
                 if path == "/api/state":
                     return self._json(app.state())
                 if path == "/api/rules":
-                    return self._json(rules.build())
+                    return self._json(pont.rules())
                 if path == "/api/style":
                     query = parse_qs(url.query)
                     champion, role = (query.get("champion") or [""])[0], (query.get("role") or [""])[0]
@@ -831,6 +808,8 @@ def make_handler(app: App):
                 if m:
                     return self._session_get(m.group(1), m.group(2) or "")
                 self._json({"error": "introuvable"}, 404)
+            except pont.NoAnalysis as e:
+                self._json({"error": str(e)}, 404)
             except Exception as e:
                 self._json({"error": str(e)}, 500)
 
@@ -838,8 +817,8 @@ def make_handler(app: App):
             rel = rel.replace("\\", "/")
             if ".." in rel or rel.startswith("/"):
                 return self._json({"error": "chemin refusé"}, 400)
-            path = os.path.join(WEB_DIR, rel)
-            if not os.path.isfile(path):
+            path = next((p for p in (os.path.join(d, rel) for d in web_dirs()) if os.path.isfile(p)), None)
+            if not path:
                 return self._json({"error": "introuvable"}, 404)
             with open(path, "rb") as f:
                 data = f.read()

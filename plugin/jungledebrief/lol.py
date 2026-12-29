@@ -1,4 +1,4 @@
-"""Ce qui dépend de l'installation de League of Legends sur macOS.
+"""L'installation de League of Legends sur cet ordinateur (où elle se trouve : systeme.py).
 
 Chemins de l'appli, du fichier game.cfg et des replays ; activation de l'API de
 replay ; détection du replay en cours de lecture.
@@ -8,21 +8,11 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import subprocess
-import sys
 import time
 
-APP_CANDIDATES = [
-    "/Applications/League of Legends.app",
-    "~/Applications/League of Legends.app",
-]
-CFG_RELATIVE = ["Contents/LoL/Config/game.cfg", "Contents/LoL/Game/Config/game.cfg", "Config/game.cfg"]
-CFG_SEARCH_ROOTS = ["~/Library/Application Support/Riot Games", "/Users/Shared/Riot Games",
-                    "~/Documents/League of Legends"]
-REPLAY_DIRS = [
-    "~/Documents/League of Legends/Replays",
-    "~/Documents/League of Legends/Highlights",
-]
+from .systeme import (CFG_RELATIVE, CFG_SEARCH_ROOTS, GAME_COMMAND, LOL_APPS, LOL_INSIDE, REPLAY_DIRS, notify,  # noqa: F401
+                      processes, set_background)
+
 BACKUP_SUFFIX = ".avant-jungledebrief"
 _cfg_miss: dict = {"key": None, "until": 0.0}     # dernière recherche sans résultat, pour ne pas la refaire sans arrêt
 
@@ -31,7 +21,7 @@ def find_app(config: dict | None = None) -> str | None:
     candidates = []
     if config and config.get("lol_app"):
         candidates.append(config["lol_app"])
-    candidates += APP_CANDIDATES
+    candidates += LOL_APPS
     for c in candidates:
         path = os.path.expanduser(c)
         if os.path.isdir(path):
@@ -54,7 +44,7 @@ def find_game_cfg(config: dict | None = None) -> str | None:
     key = (app, (config or {}).get("game_cfg"))
     if _cfg_miss["key"] == key and time.time() < _cfg_miss["until"]:
         return None
-    roots = [os.path.join(app, "Contents")] if app else []
+    roots = [os.path.join(app, LOL_INSIDE)] if app else []
     roots += [os.path.expanduser(r) for r in CFG_SEARCH_ROOTS]
     for root in roots:
         if not os.path.isdir(root):
@@ -209,26 +199,14 @@ def games() -> list[dict]:
 
     Une vraie partie n'a pas de fichier .rofl dans sa ligne de commande ; un replay, si.
     """
-    if sys.platform not in ("darwin", "linux"):
-        return []
-    try:
-        # Deux options -o : sur macOS, « pid=,command= » en une seule serait lu comme un titre de colonne.
-        out = subprocess.run(["ps", "-axww", "-o", "pid=", "-o", "command="], capture_output=True, text=True,
-                             timeout=5).stdout
-    except (OSError, subprocess.SubprocessError):
-        return []
     found = []
-    for line in out.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        pid_s, _, cmd = line.partition(" ")
+    for pid, cmd in processes():
         low = cmd.lower()
-        is_game = "leagueoflegends.app/contents/macos/leagueoflegends" in low
+        is_game = GAME_COMMAND in low
         has_rofl = ".rofl" in low
         if not (is_game or has_rofl) or "jungledebrief" in low:
             continue
-        found.append({"pid": int(pid_s) if pid_s.isdigit() else None, "rofl": _rofl_in_command(cmd),
+        found.append({"pid": pid, "rofl": _rofl_in_command(cmd),
                       "is_game": is_game, "replay": has_rofl})
     return found
 
@@ -240,36 +218,3 @@ def running_game() -> dict | None:
         if best is None or (info["rofl"] and not best["rofl"]) or (info["is_game"] and not best["is_game"]):
             best = info
     return best
-
-
-PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG = 4, 0x1000        # sys/resource.h (os ne les nomme qu'à partir de Python 3.12)
-
-
-def set_background(on: bool) -> bool:
-    """Priorité basse (processeur, disque, réseau) pour toute l'appli, le temps d'une partie. Vrai si c'est fait.
-
-    Sur macOS seulement : c'est le seul réglage qui se reprend sans droits particuliers une fois la partie finie.
-    """
-    if sys.platform != "darwin":
-        return False
-    try:
-        os.setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG if on else 0)
-        return True
-    except (OSError, AttributeError):
-        return False
-
-
-def notify(title: str, message: str, speak: str | None = None) -> None:
-    """Notification macOS (et phrase lue à voix haute) ; ne fait rien ailleurs."""
-    if sys.platform != "darwin":
-        return
-    def esc(s: str) -> str:
-        return s.replace("\\", "\\\\").replace('"', '\\"')
-    try:
-        subprocess.Popen(["osascript", "-e",
-                          f'display notification "{esc(message)}" with title "{esc(title)}" sound name "Glass"'],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if speak:
-            subprocess.Popen(["say", speak], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except OSError:
-        pass

@@ -12,8 +12,7 @@ COPY site/config config
 COPY site/parties parties
 COPY site/static static
 COPY site/scripts/start.sh site/scripts/migrate.sh site/scripts/healthcheck.py scripts/
-# Du code de l'appli, seulement ce qui met en forme et résume : ni capture, ni reconnaissance d'images.
-COPY plugin/jungledebrief/__init__.py plugin/jungledebrief/retention.py plugin/jungledebrief/settings.py jungledebrief/
+# L'analyse et ses pages : du Python pur. Rien du plugin n'entre ici.
 COPY analyse/*.py analyse/
 COPY analyse/data analyse/data
 COPY analyse/web analyse/web

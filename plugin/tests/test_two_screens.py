@@ -8,8 +8,7 @@ import time
 import cv2
 import numpy as np
 
-from analyse import geo
-from jungledebrief import gameapi, locate, pipeline, recorder, screen, settings, sim
+from jungledebrief import gameapi, locate, pipeline, recorder, releve, screen, settings, sim, systeme
 
 
 def _record(monkeypatch, api_server, capturer_factory, toggle_known=False, **kwargs):
@@ -110,7 +109,6 @@ def test_if_the_game_ignores_the_request_the_first_minimap_is_kept_and_the_debri
     # L'image fixe a été filmée à la place du replay : l'appli s'en rend compte, elle ne bouge jamais.
     spans = _meta(rec)["still_spans"]
     assert len(spans) == 1 and spans[0][0] < 66 and spans[0][1] > 144
-    assert "a filmé une image fixe" in pipeline.still_warning(spans, 150.0)
     status = rec.status()
     assert status["state"] == "done", status["log"][-10:]
     m = _meta(rec)["minimap"]
@@ -126,16 +124,9 @@ def test_if_the_game_ignores_the_request_the_first_minimap_is_kept_and_the_debri
     assert meta["minimap"]["verified"] is True and meta["minimap"]["ambiguous"] is False
     meta["minimap"].update(m)
     settings.write_json(str(copy / "meta.json"), meta)
-    a = pipeline.process(str(copy))
-    assert any("Plusieurs minimaps étaient visibles" in w for w in a["warnings"])
-    assert not any("minimap" in w for w in settings.read_json(os.path.join(sim_run["dir"], "analysis.json"))["warnings"])
-
-
-def test_the_doubt_sentence_depends_on_what_was_on_screen():
-    assert pipeline.minimap_doubt({"candidates": 1, "verified": True, "ambiguous": False}) is None
-    assert pipeline.minimap_doubt({}) is None                               # capture d'une version précédente
-    assert "Plusieurs minimaps" in pipeline.minimap_doubt({"candidates": 2, "ambiguous": True})
-    assert "n'a pas pu vérifier que l'image filmée" in pipeline.minimap_doubt({"candidates": 1, "ambiguous": True})
+    pipeline.process(str(copy))
+    told = releve.write("session", str(copy), pipeline.game_tables, images=False)["capture"]["minimap"]
+    assert told == {"verified": False, "ambiguous": True, "candidates": 2}
 
 
 class _HiddenGame(sim.SimCapturer):
@@ -206,7 +197,6 @@ def test_if_the_replay_never_shows_up_the_capture_goes_on_and_the_debrief_says_s
     assert m["monitor"]["left"] == 0 and m["candidates"] == 1
     assert m["verified"] is False and m["ambiguous"] is True
     assert len(api.render_posts) == 4                       # deux essais, pas plus
-    assert "n'a pas pu vérifier que l'image filmée" in pipeline.minimap_doubt(m)
 
 
 def test_before_the_game_was_ever_seen_to_obey_a_lone_minimap_is_recorded_as_before(monkeypatch):
@@ -226,7 +216,6 @@ def test_before_the_game_was_ever_seen_to_obey_a_lone_minimap_is_recorded_as_bef
     assert m["monitor"]["left"] == 0 and m["candidates"] == 1
     assert m["verified"] is False and m["ambiguous"] is False       # ni preuve ni indice : pas d'alerte
     assert len(api.render_posts) == 2
-    assert pipeline.minimap_doubt(m) is None
 
 
 def test_a_minimap_that_vanishes_but_never_comes_back_is_not_taken_for_the_replay(monkeypatch):
@@ -345,13 +334,13 @@ def _rect(x, y, w, h):
 
 def test_fallback_capture_lists_every_screen_main_one_first():
     cg = _FakeCoreGraphics({7: (-1920, -180, 1920, 1080), 1: (0, 0, 1440, 900)}, main=1)
-    assert screen.display_list(cg) == [{"left": 0, "top": 0, "width": 1440, "height": 900},
+    assert systeme.displays(cg) == [{"left": 0, "top": 0, "width": 1440, "height": 900},
                                        {"left": -1920, "top": -180, "width": 1920, "height": 1080}]
 
 
 def test_fallback_capture_keeps_the_main_screen_when_the_others_cannot_be_listed():
     cg = _FakeCoreGraphics({7: (1440, 0, 1920, 1080), 1: (0, 0, 1440, 900)}, main=1, listing_fails=True)
-    assert screen.display_list(cg) == [{"left": 0, "top": 0, "width": 1440, "height": 900}]
+    assert systeme.displays(cg) == [{"left": 0, "top": 0, "width": 1440, "height": 900}]
 
 
 # ---------------------------------------------------------------- la page de débrief n'est pas une minimap
@@ -399,11 +388,8 @@ def test_a_display_that_freezes_while_the_replay_goes_on_is_reported(monkeypatch
     assert rec.status()["state"] == "done", rec.status()["log"][-10:]
     spans = _meta(rec)["still_spans"]
     assert len(spans) == 1 and 196 <= spans[0][0] <= 204 and 256 <= spans[0][1] <= 264, spans
-    text = pipeline.still_warning(spans, 330.0)
-    assert "restée figée de %s à %s" % tuple(geo.fmt_time(v) for v in spans[0]) in text and "arrière-plan" in text
     # une capture normale, d'un bout à l'autre de la partie, n'a aucun passage figé
     assert settings.read_json(os.path.join(sim_run["dir"], "meta.json"))["still_spans"] == []
-    assert pipeline.still_warning([], 420.0) is None and pipeline.still_warning(None, 420.0) is None
 
 
 # ---------------------------------------------------------------- bouton « Tester la capture »

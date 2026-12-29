@@ -5,7 +5,7 @@ il n'est ni deviné, ni ramené de force dans les clous.
 """
 from __future__ import annotations
 
-from jungledebrief import __version__
+from analyse import __version__
 
 from . import style
 from .models import CASES, KINDS, MAX_LENGTH, MAX_LEVEL, ROLES, VERDICTS, Game, Moment, PlayerStat

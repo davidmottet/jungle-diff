@@ -1,4 +1,4 @@
-"""Le bilan de fin de partie, et la façon dont l'appli te reconnaît parmi les dix joueurs."""
+"""Le bilan de fin de partie."""
 from __future__ import annotations
 
 import json
@@ -6,17 +6,16 @@ import re
 
 import pytest
 
-import longgame
+import partie
 from analyse import scoreboard
-from jungledebrief import pipeline
-from test_lineup import run, set_me
-from test_longgame import BAD_TEXT, base, strings      # noqa: F401  (base : fixture)
+from test_lineup import run
+from test_longgame import BAD_TEXT, strings
 
 
 @pytest.mark.parametrize("kw", [dict(seed=1), dict(seed=2, blue_win_rate=0.8), dict(seed=3, diver=("blue", 6)),
                                 dict(seed=4, minutes=12), dict(seed=4, client=False)])
-def test_the_report_agrees_with_the_game_and_with_itself(base, tmp_path, kw):       # noqa: F811
-    a, _game = run(base, tmp_path, **kw)
+def test_the_report_agrees_with_the_game_and_with_itself(kw):
+    a, _game = run(**kw)
     b = a["scoreboard"]
     json.dumps(b)
     assert a.get("scoreboard_error") is None and len(b["players"]) == 10
@@ -42,16 +41,16 @@ def test_the_report_agrees_with_the_game_and_with_itself(base, tmp_path, kw):   
             assert not BAD_TEXT.search(text), (path, text)
 
 
-def test_without_end_stats_nothing_is_made_up(base, tmp_path):                    # noqa: F811
-    a, _ = run(base, tmp_path, seed=4, client=False)
+def test_without_end_stats_nothing_is_made_up():
+    a, _ = run(seed=4, client=False)
     b = a["scoreboard"]
     assert b["complete"] is False and b["teams"]["blue"]["text"] is None
     assert [k["key"] for k in b["teams"]["blue"]["keys"]] == ["time_dead"] and b["teams"]["blue"]["keys"][0]["approx"]
     assert all(p.get("gold") is None and p["gpm"] is None and p["items"] == [] for p in b["players"].values())
 
 
-def test_the_report_follows_you_out_of_the_jungle(base, tmp_path):               # noqa: F811
-    a, _ = run(base, tmp_path, edit=set_me("Thresh"), seed=1)
+def test_the_report_follows_you_out_of_the_jungle():
+    a, _ = run(me="Thresh", seed=1)
     side = a["scoreboard"]["teams"]["blue"]
     assert (side["hero"], side["rival"], side["jungle"]) == ("Thresh", "Lulu", False)
     assert [k["key"] for k in side["keys"]] == scoreboard.KEYS_OTHER
@@ -66,19 +65,8 @@ def test_who_is_ahead():
     assert side("damage_taken", 30000, 10000) is None and side("gold", None, 9000) is None
 
 
-def test_a_failing_report_leaves_the_rest_of_the_debrief(base, tmp_path, monkeypatch):       # noqa: F811
-    d = str(tmp_path / "s")
-    longgame.write_session(base, d, seed=1)
+def test_a_failing_report_leaves_the_rest_of_the_debrief(monkeypatch):
     monkeypatch.setattr(scoreboard, "build", lambda *a, **k: 1 / 0)
-    a = pipeline.reanalyse(d)
+    a = partie.debrief(partie.LongGame(seed=1))
     assert a["scoreboard"] is None and a["scoreboard_error"].startswith("ZeroDivisionError")
     assert a["lineup"] and a["story"] and any("bilan" in w.lower() for w in a["warnings"])
-
-
-def test_you_are_recognised_by_your_name_with_or_without_the_tag():
-    players = [{"name": "Moi Même#EUW"}, {"name": "Autre#EUW"}, {"name": "Double#1"}, {"name": "Double#2"}, {"name": ""}]
-    find = lambda pseudo: pipeline.find_me(players, pseudo)               # noqa: E731
-    assert find("moi même") is find("MoiMême#euw") is find("Moi Même#EUW") is players[0]
-    assert find("Moi Même#NA") is None and find("Double#2") is players[3]
-    assert find("Double") is None                                         # deux possibles : on ne devine pas
-    assert find("") is None and find(None) is None and find("#EUW") is None

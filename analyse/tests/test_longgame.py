@@ -1,28 +1,13 @@
-"""Robustesse de l'analyse sur de longues parties synthétiques (voir tests/longgame.py) : rien ne casse,
+"""Robustesse de l'analyse sur de longues parties synthétiques (voir partie.py) : rien ne casse,
 tout se tient, et les phrases sont propres, quelle que soit la partie tirée au hasard."""
 from __future__ import annotations
 
 import json
-import os
 import re
 
 import pytest
 
-import longgame
-from jungledebrief import pipeline, settings, sim
-
-
-@pytest.fixture
-def base(tmp_path):
-    """Le minimum qu'une capture analysée contient : les joueurs, et de quoi situer la minimap."""
-    d = tmp_path / "base"
-    d.mkdir()
-    game = sim.SimGame()
-    players = [{"champion": p["champion"], "name": p["name"], "team": p["team"], "position": p["position"],
-                "me": p["me"]} for p in game.players]
-    settings.write_json(str(d / "analysis.json"), {"players": players, "calibration": {"quality": 0.9}})
-    settings.write_json(str(d / "meta.json"), {"created": "20261227-120000", "simulated": True})
-    return str(d)
+import partie
 
 
 def strings(obj, path=""):
@@ -96,10 +81,9 @@ def check_debrief(a: dict, game) -> None:
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3, 4, 5, 6])
-def test_long_games_with_the_client_timeline(base, tmp_path, seed):
-    d = str(tmp_path / "long")
-    game = longgame.write_session(base, d, seed=seed, minutes=24 + 3 * seed, blue_win_rate=0.2 + 0.1 * seed)
-    a = pipeline.reanalyse(d)
+def test_long_games_with_the_client_timeline(seed):
+    game = partie.LongGame(seed=seed, minutes=24 + 3 * seed, blue_win_rate=0.2 + 0.1 * seed)
+    a = partie.debrief(game)
     assert a["sources"]["client"] is True and a["exact_deaths"] is True and a["length"] == game.length
     assert len(a["story"]["moments"]) >= 5
     check_debrief(a, game)
@@ -111,10 +95,9 @@ def test_long_games_with_the_client_timeline(base, tmp_path, seed):
 
 
 @pytest.mark.parametrize("seed", [7, 8, 9])
-def test_long_games_from_the_minimap_alone(base, tmp_path, seed):
-    d = str(tmp_path / "long")
-    game = longgame.write_session(base, d, seed=seed, minutes=28, client=False)
-    a = pipeline.reanalyse(d)
+def test_long_games_from_the_minimap_alone(seed):
+    game = partie.LongGame(seed=seed, minutes=28)
+    a = partie.debrief(game, client=False)
     assert a["sources"]["client"] is False and a["exact_deaths"] is False
     assert a["sources"]["objectives"] is None and a["sources"]["gold"] is False
     check_debrief(a, None)
@@ -129,18 +112,15 @@ def test_long_games_from_the_minimap_alone(base, tmp_path, seed):
     assert set(a["economy"]["blue"]["lead"]) == {"kills"}
 
 
-def test_the_client_clock_is_put_back_on_the_replay_clock(base, tmp_path):
-    d = str(tmp_path / "long")
-    game = longgame.write_session(base, d, seed=3, minutes=26)
-    path = os.path.join(d, "client_timeline.json")
-    timeline = settings.read_json(path)
-    for frame in timeline["frames"]:
+def test_the_client_clock_is_put_back_on_the_replay_clock():
+    game = partie.LongGame(seed=3, minutes=26)
+    doc = partie.releve(game)
+    for frame in doc["client"]["frames"]:
         for e in frame.get("events") or []:
             e["timestamp"] += 9000                       # le client compte 9 secondes de plus que le replay
-    settings.write_json(path, timeline)
     logs = []
-    a = pipeline.reanalyse(d, log=logs.append)
-    facts = settings.read_json(os.path.join(d, "facts.json"))
+    out = partie.full(doc, logs.append)
+    a, facts = out["analysis"], out["facts"]
     # Le repère, ce sont les morts déduites de la minimap : l'écart est retrouvé à une seconde près.
     assert abs(facts["offset"] + 9.0) <= 1.0 and any("décalées" in line for line in logs)
     got = sorted(k["t"] for k in facts["kills"])
@@ -149,47 +129,30 @@ def test_the_client_clock_is_put_back_on_the_replay_clock(base, tmp_path):
     check_debrief(a, None)
 
 
-def test_following_a_laner_instead_of_the_jungler(base, tmp_path):
-    d = str(tmp_path / "long")
-    game = longgame.write_session(base, d, seed=2, minutes=25)
-    analysis = settings.read_json(os.path.join(d, "analysis.json"))
-    for p in analysis["players"]:
-        p["me"] = p["champion"] == "Ahri"
-    settings.write_json(os.path.join(d, "analysis.json"), analysis)
-    a = pipeline.reanalyse(d)
+def test_following_a_laner_instead_of_the_jungler():
+    game = partie.LongGame(seed=2, minutes=25)
+    out = partie.full(partie.releve(game, me="Ahri"))
+    a = out["analysis"]
     assert a["me"] == {"champion": "Ahri", "team": "blue", "source": "name"}
     assert a["story"]["heroes"] == {"blue": "Ahri", "red": "LeeSin"}
     assert a["economy"]["blue"]["hero"] == "Ahri" and a["economy"]["blue"]["rival"] == "LeeSin"
     check_debrief(a, game)
-    assert settings.read_json(os.path.join(d, "meta.json"))["summary"]["champion"] == "Ahri"
+    assert out["meta"]["summary"]["champion"] == "Ahri"
 
 
-def test_analysis_of_a_long_game_stays_fast(base, tmp_path):
+def test_analysis_of_a_long_game_stays_fast():
     import time
-    d = str(tmp_path / "long")
-    longgame.write_session(base, d, seed=11, minutes=45)
+    doc = partie.releve(partie.LongGame(seed=11, minutes=45))
     t0 = time.time()
-    a = pipeline.reanalyse(d)
+    a = partie.full(doc)["analysis"]
     assert time.time() - t0 < 8.0, "ré-analyse trop lente"
     assert a["length"] == 2700.0 and [p["label"][:3] for p in a["story"]["summary"]["blue"]["phases"]] == ["Déb", "Mil", "Fin"]
 
 
-def test_a_capture_cut_short_keeps_the_figures_of_the_whole_game(base, tmp_path):
+def test_a_capture_cut_short_keeps_the_figures_of_the_whole_game():
     """La partie d'après a commencé pendant l'enregistrement : le client, lui, connaît toute la partie."""
-    whole, cut = str(tmp_path / "entiere"), str(tmp_path / "coupee")
-    longgame.write_session(base, whole, seed=5, minutes=30, blue_win_rate=0.4)
-    longgame.write_session(base, cut, seed=5, minutes=30, blue_win_rate=0.4)
-    last = 14 * 60
-    tracks = settings.read_json(os.path.join(cut, "tracks.json"))
-    tracks["length"] = float(last)
-    for track in tracks["champions"].values():
-        for key in track:
-            track[key] = track[key][:last]
-    settings.write_json(os.path.join(cut, "tracks.json"), tracks)
-    meta = settings.read_json(os.path.join(cut, "meta.json"))
-    settings.write_json(os.path.join(cut, "meta.json"), dict(meta, length=float(last), captured_until=float(last),
-                                                             interrupted="game"))
-    a, b = pipeline.reanalyse(whole), pipeline.reanalyse(cut)
+    game, last = partie.LongGame(seed=5, minutes=30, blue_win_rate=0.4), 14 * 60
+    a, b = partie.debrief(game), partie.debrief(game, until=last)
     assert "whole" not in a and b["whole"]["length"] == 1800.0 and b["length"] == last
     assert b["whole"]["lead"]["t"][-1] == 1800.0 and b["exact_deaths"] is True
     assert b["story"]["moments"] and all(m["t0"] <= last for m in b["story"]["moments"])

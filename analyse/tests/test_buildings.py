@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from analyse import buildings
-from jungledebrief.locate import STRUCTURES
+from analyse.structures import STRUCTURES
 
 N = 30                      # 15 bâtiments par équipe
 BLUE, RED = 0, 15           # rang de la première colonne de chaque équipe
@@ -11,13 +11,13 @@ OUTER_MID, INNER_MID, BASE_MID, INHIB_MID, NEXUS_A = 1, 4, 7, 12, 9
 
 def series(length=600, step=1.0, standing=100):
     times = [i * step for i in range(int(length / step) + 1)]
-    return times, [[standing] * N for _ in times]
+    return times, [[standing] * len(times) for _ in range(N)]          # une colonne par bâtiment
 
 
 def knock(counts, times, col, t0, t1=None, value=0):
     for i, t in enumerate(times):
         if t >= t0 and (t1 is None or t < t1):
-            counts[i][col] = value
+            counts[col][i] = value
 
 
 def no_tracks():

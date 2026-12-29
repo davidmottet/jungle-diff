@@ -15,8 +15,9 @@ import sys
 
 import pytest
 
-from conftest import fake_ddragon
-from jungledebrief import __version__, pipeline, settings, sim, sync
+from simulation import fake_ddragon
+from analyse import releve as reader, run
+from jungledebrief import releve, settings, sim
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "outils"))
@@ -31,11 +32,26 @@ def rows(path) -> list[tuple[str, dict]]:
         return [(r["compte"], r["partie"]) for r in map(json.loads, f)]
 
 
+_read: dict = {}
+
+
+def told(package: dict) -> dict:
+    """Ce relevé une fois analysé, comme le fera le site : {releve, meta, analysis, tracks…}."""
+    key = (package["uid"], json.dumps(package["me"]))
+    if key not in _read:
+        _read[key] = run.analyse(reader.check(json.loads(json.dumps(package))))
+    return dict(_read[key], releve=package)
+
+
+def views_of(path) -> list[tuple[str, dict]]:
+    return [(account, told(p)) for account, p in rows(path) if p]
+
+
 def by_game(path) -> dict[str, dict[str, dict]]:
     out: dict = collections.defaultdict(dict)
     for account, package in rows(path):
         if package:
-            out[package["uid"]][account] = package
+            out[package["uid"]][account] = told(package)
     return out
 
 
@@ -43,7 +59,8 @@ def check_mirror(mine: dict, theirs: dict) -> None:
     """La même partie racontée par les deux junglers : tout ce qui dépend du point de vue est inversé."""
     a, b = mine["analysis"], theirs["analysis"]
     ta, tb = a["me"]["team"], b["me"]["team"]
-    assert mine["uid"] == theirs["uid"] and mine["created"] == theirs["created"] and mine["tracks"] == theirs["tracks"]
+    same = [{k: v for k, v in view["releve"].items() if k != "me"} for view in (mine, theirs)]
+    assert same[0] == same[1] and mine["tracks"] == theirs["tracks"]         # le même relevé, vu par deux joueurs
     assert {ta, tb} == {"blue", "red"} and b["me"]["champion"] == a["scoreboard"]["teams"][ta]["rival"]
     assert [p["champion"] for p in b["players"] if p["me"]] == [b["me"]["champion"]]
     assert a["me"]["champion"] == b["scoreboard"]["teams"][tb]["rival"] == b["scoreboard"]["teams"][ta]["hero"]
@@ -103,16 +120,16 @@ def test_made_accounts(made):
 
 
 def test_made_games_are_varied(made):
-    mine = [p for account, p in rows(made / "essai.jsonl.gz") if account == "joueur"]
+    mine = [p for account, p in views_of(made / "essai.jsonl.gz") if account == "joueur"]
     assert len({p["analysis"]["me"]["champion"] for p in mine}) >= 3
     assert {p["meta"]["summary"]["win"] for p in mine} == {True, False, None}
     assert {p["analysis"]["me"]["team"] for p in mine} == {"blue", "red"}
     assert len({p["analysis"]["length"] for p in mine}) == 8
     roles = [p["analysis"]["lineup"]["roles"][p["analysis"]["me"]["champion"]] for p in mine]
     assert collections.Counter(roles) == {"JUNGLE": 7, "MIDDLE": 1}
-    others = [p for account, p in rows(made / "essai.jsonl.gz") if account == "autre-role"]
+    others = [p for account, p in views_of(made / "essai.jsonl.gz") if account == "autre-role"]
     assert {p["analysis"]["lineup"]["roles"][p["analysis"]["me"]["champion"]] for p in others} == {"BOTTOM"}
-    assert all(p["simulated"] and p["map"] and len(p["portraits"]) == 10 for p in mine + others)
+    assert all(p["releve"]["simulated"] and p["releve"]["map"] and len(p["releve"]["portraits"]) == 10 for p in mine + others)
 
 
 def test_both_junglers_tell_opposite_stories(made):
@@ -206,13 +223,12 @@ def test_real_debriefs(app_home, tmp_path, capsys):
     assert found == {"joueur": 3, "adverse-01": 2, "adverse-02": 1}          # le même pseudo deux fois : un compte
     text = gzip.decompress(out.read_bytes()).decode("utf-8")
     assert SECRET.casefold() not in text.casefold() and "ZTAG" not in text and "Users" not in text
-    assert "Une phrase qui cite un joueur" in text              # le filtre a bien eu à travailler
+    assert "Une phrase qui cite" not in text                    # aucune phrase ne part : rien que des mesures
     # le numéro de la partie chez Riot mène aux dix joueurs : il n'y est ni en clair, ni sous une empreinte devinable
     assert not re.search(r"(?<!\d)500000000\d", text) and [p["order"] for _, p in rows(out)] == [2, 2, 4, 4, 3, 3]
-    assert not {sync.uid_for("", {"replay": {"game_id": 5000000000 + i}}) for i in range(3)} & set(by_game(out))
+    assert not {releve.uid_for("", {"replay": {"game_id": 5000000000 + i}}) for i in range(3)} & set(by_game(out))
     for views in by_game(out).values():
-        assert all(not p["simulated"] for p in views.values())
-        assert all(len(p["portraits"]) == 10 for p in views.values())
+        assert all(not p["releve"]["simulated"] and len(p["releve"]["portraits"]) == 10 for p in views.values())
         check_mirror(views["joueur"], [p for account, p in views.items() if account != "joueur"][0])
 
     said = capsys.readouterr()
@@ -233,7 +249,7 @@ def test_a_player_who_was_not_jungling(tmp_path, capsys):
     real(["20260301-200000"], [RIVAL], my_role="TOP")
     out = tmp_path / "essai"
     assert base_essai.main(["--sortie", str(out)]) == 0
-    (_, mine), (account, theirs) = rows(out)
+    (_, mine), (account, theirs) = views_of(out)
     assert mine["analysis"]["lineup"]["roles"][mine["analysis"]["me"]["champion"]] == "TOP"
     assert account == "adverse-01"
     assert theirs["analysis"]["lineup"]["roles"][theirs["analysis"]["me"]["champion"]] == "JUNGLE"
@@ -241,25 +257,25 @@ def test_a_player_who_was_not_jungling(tmp_path, capsys):
     assert "n'y était pas jungler" in capsys.readouterr().out
 
 
-def test_old_debriefs_are_refreshed_and_failures_are_told(tmp_path, monkeypatch, capsys):
+def test_old_debriefs_are_taken_and_failures_are_told(tmp_path, monkeypatch, capsys):
     root = real(["20260301-200000", "20260302-200000"], [RIVAL, OTHER_RIVAL])
     path = os.path.join(root, "20260301-200000", "analysis.json")
     old = settings.read_json(path)
     for key in ("lineup", "scoreboard", "app_version"):
-        old.pop(key)
+        old.pop(key)                                            # un débrief fait par une vieille version
     settings.write_json(path, old)
-    work = pipeline.reanalyse
+    work = releve.pack
 
-    def fails_for_the_second(d, **kwargs):
-        if "20260302" in d:
+    def fails_for_the_second(doc, names):
+        if doc["order"] == 2 and doc["me"]["source"] == "choice":
             raise KeyError(OTHER_RIVAL)                         # une erreur qui cite un pseudo
-        return work(d, **kwargs)
-    monkeypatch.setattr(pipeline, "reanalyse", fails_for_the_second)
+        return work(doc, names)
+    monkeypatch.setattr(releve, "pack", fails_for_the_second)
     out = tmp_path / "essai"
     assert base_essai.main(["--sortie", str(out)]) == 0
     assert [(account, p["order"]) for account, p in rows(out)] == [
         ("joueur", 1), ("adverse-01", 1), ("joueur", 2)]
-    assert rows(out)[0][1]["app_version"] == __version__ and rows(out)[0][1]["analysis"]["lineup"]
+    assert views_of(out)[0][1]["analysis"]["lineup"]
     said = capsys.readouterr().out
     assert "20260302-200000  adverse-02 : erreur KeyError" in said and SECRET not in said
 
@@ -267,8 +283,7 @@ def test_old_debriefs_are_refreshed_and_failures_are_told(tmp_path, monkeypatch,
 def test_nothing_leaves_if_a_name_remains(tmp_path, monkeypatch, capsys):
     """Le dernier contrôle de l'envoi au site s'applique ici aussi."""
     real(["20260301-200000"], [RIVAL])
-    monkeypatch.setattr(sync.Anonymizer, "text", lambda self, value: value)
-    monkeypatch.setattr(sync.Anonymizer, "names_in", lambda self, value: False)
+    monkeypatch.setattr(releve, "_word", lambda value, pattern=None: ME)
     out = tmp_path / "essai"
     assert base_essai.main(["--sortie", str(out)]) == base_essai.NOTHING
     assert os.listdir(str(tmp_path)) == ["home"] and "Un pseudo n'a pas pu être retiré" in capsys.readouterr().out

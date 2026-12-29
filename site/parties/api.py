@@ -11,8 +11,8 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
 
-from analyse import geo, rules
-from jungledebrief import __version__
+from analyse import __version__ as ANALYSIS, geo, rules
+from config import __version__ as SITE
 
 from . import journal, style
 from .models import EventKind, Game, Moment, Picture, PlayerStat, Portrait
@@ -28,7 +28,7 @@ def _mine(request, pk) -> Game:
 
 @require_GET
 def version(request):
-    return JsonResponse({"version": __version__, "demo": False})
+    return JsonResponse({"version": SITE, "demo": False})
 
 
 @require_GET
@@ -96,7 +96,7 @@ def session(request, pk):
     """Le débrief, dans la forme de l'appli. Les documents sont recollés tels que rangés, sans les relire."""
     game = get_object_or_404(Game.objects.only("id", "payload", "app_version"), pk=pk, user=request.user)
     head = json.dumps({"id": str(game.pk), "readonly": True, "camps": geo.load_camps(), "has_frames": False,
-                       "client": {"enabled": False, "have": False}, "version": __version__, "job": None},
+                       "client": {"enabled": False, "have": False}, "version": ANALYSIS, "job": None},
                       ensure_ascii=False).encode()
     body = head[:-1] + b"," + game.payload_bytes()[1:]
     response = HttpResponse(content_type="application/json; charset=utf-8", headers={"Vary": "Accept-Encoding, Cookie"})

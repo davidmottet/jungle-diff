@@ -10,14 +10,12 @@ et les résumés de tes parties précédentes (`style.digest`). Rien n'est lu da
 L'objectif n'est enregistré nulle part : il se recalcule en rejouant tes parties dans l'ordre, avec une règle qui
 l'empêche de changer à chaque fois. Les mêmes parties donnent donc toujours le même objectif.
 
-Bibliothèque standard et modules purs seulement : ce fichier peut aussi servir au site.
+Bibliothèque standard et modules purs seulement : ce fichier sert aussi au site.
 """
 from __future__ import annotations
 
-import os
 import re
 
-from jungledebrief import settings
 from . import style
 from .economy import UNSPENT
 from .geo import fmt_time
@@ -1259,34 +1257,19 @@ def _same_game(rows, meta: dict, sid: str) -> str | None:
     return max(found, key=lambda r: r["digest"].get("created") or 0)["id"] if found else None
 
 
-def rows(session_dirs: list[str], demo: bool = False) -> list[dict]:
-    """Les lignes {"id", "digest"} de tous les débriefs de ce Mac, lues avec le cache de la page « Style de jeu »."""
-    out = []
-    for d in session_dirs:
-        stamp = style._stamp(d)
-        if stamp is None:
-            continue
-        if d not in style._cache or style._cache[d][0] != stamp:
-            style._cache[d] = (stamp, style._read(d, stamp))
-        row = style._cache[d][1]
-        if row and row["digest"] and (demo or not row["simulated"]):
-            out.append({"id": row["id"], "digest": row["digest"]})
-    return out
-
-
-def payload(session_dir: str, history_rows: list[dict]) -> dict:
+def payload(sid: str, meta: dict | None, analysis: dict | None, history_rows: list[dict]) -> dict:
     """La réponse de GET /api/brief/<id> : {"stage", "brief", "progress"}.
+
+    `meta` et `analysis` : ceux de cette partie (None s'ils n'existent pas encore) ; `history_rows` : les lignes
+    {"id", "digest"} des autres parties.
 
     `brief["pending"]` dit si une version plus complète va suivre : la page ne redemande que dans ce cas.
     `brief["full"]` : la capture qui a le résumé complet, si celle-ci n'était que le premier jet de la même partie.
     """
-    sid = os.path.basename(os.path.normpath(session_dir))
-    meta = settings.read_json(os.path.join(session_dir, "meta.json"))
     meta = dict(meta, id=sid) if isinstance(meta, dict) else {"id": sid, "status": "recording"}
     status = meta.get("status")
     history = _before(history_rows, meta, sid)
     if status == "done":
-        analysis = settings.read_json(os.path.join(session_dir, "analysis.json"))
         b, past, d = _compose(meta, analysis if isinstance(analysis, dict) else {}, history)
         return _answer("complet", b, past, d, sid)
     pending = status in ("recording", "captured")

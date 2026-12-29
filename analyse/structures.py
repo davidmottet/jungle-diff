@@ -1,4 +1,4 @@
-"""Emplacements et couleurs des bâtiments sur la minimap. Données seules : importable sans OpenCV ni NumPy."""
+"""Emplacements des bâtiments. Le plugin a les mêmes dans carte.py ; un test à la racine vérifie qu'ils ne divergent pas."""
 from __future__ import annotations
 
 # Bâtiments de chaque équipe, en unités de jeu.
@@ -19,10 +19,4 @@ STRUCTURES = {
         (11261, 13676), (11598, 11667), (13604, 11316),
         (13142, 12964),
     ],
-}
-
-# Couleurs d'équipe, en HSV d'OpenCV (H sur 0..180) ; plus larges que pour les anneaux.
-TEAM_HSV = {
-    "blue": {"h": [(85, 120)], "s_min": 95, "v_min": 80},
-    "red": {"h": [(160, 180), (0, 10)], "s_min": 95, "v_min": 80},
 }

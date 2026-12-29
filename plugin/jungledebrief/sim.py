@@ -18,15 +18,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import cv2
 import numpy as np
 
-from analyse import geo
-from .locate import STRUCTURES
+from . import carte
+from .carte import STRUCTURES
 
 # ---------------------------------------------------------------------------
 # Partie scénarisée
 # ---------------------------------------------------------------------------
 
-BLUE_F = geo.FOUNTAIN["blue"]
-RED_F = geo.FOUNTAIN["red"]
+BLUE_F = carte.FOUNTAIN["blue"]
+RED_F = carte.FOUNTAIN["red"]
 
 #: numéro de champion utilisé par les historiques de partie
 CHAMPION_KEYS = {"Evelynn": 28, "LeeSin": 64, "Garen": 86, "Darius": 122, "Ahri": 103, "Zed": 238,
@@ -52,7 +52,7 @@ ITEMS = {
 
 
 def _camp(cid: str) -> tuple[float, float]:
-    c = geo.camp_by_id(cid)
+    c = carte.camp_by_id(cid)
     return float(c["x"]), float(c["y"])
 
 
@@ -369,7 +369,7 @@ def make_map_art(size: int = 512) -> np.ndarray:
         cv2.circle(img, c, int(rng.integers(4, 22)), (45 + shade, 62 + shade, 38 + shade), -1, cv2.LINE_AA)
 
     def P(x, y):
-        u, v = geo.game_to_px(x, y, size, size)
+        u, v = carte.game_to_px(x, y, size, size)
         return int(round(u)), int(round(v))
 
     # rivière
@@ -379,10 +379,10 @@ def make_map_art(size: int = 512) -> np.ndarray:
     cv2.polylines(img, [pts], False, (120, 82, 40), max(2, int(size * 0.045)), cv2.LINE_AA)
     # fosses
     for cid in ("dragon", "baron"):
-        c = geo.camp_by_id(cid)
+        c = carte.camp_by_id(cid)
         cv2.circle(img, P(c["x"], c["y"]), int(size * 0.035), (105, 70, 45), -1, cv2.LINE_AA)
     # lanes
-    for name, lane in geo.LANES.items():
+    for name, lane in carte.LANES.items():
         full = [(700, 700)] + list(lane) + [(14100, 14100)] if name == "mid" else list(lane)
         if name == "top":
             full = [(900, 1500)] + full + [(13200, 13700)]
@@ -394,7 +394,7 @@ def make_map_art(size: int = 512) -> np.ndarray:
     cv2.circle(img, P(1200, 1200), int(size * 0.17), (120, 104, 70), -1, cv2.LINE_AA)
     cv2.circle(img, P(13600, 13700), int(size * 0.17), (70, 80, 125), -1, cv2.LINE_AA)
     # camps (petits repères fixes)
-    for c in geo.load_camps():
+    for c in carte.load_camps():
         if c["kind"] in ("camp", "buff"):
             cv2.circle(img, P(c["x"], c["y"]), max(2, int(size * 0.012)), (60, 90, 70), -1, cv2.LINE_AA)
     noise = rng.normal(0, 3.0, img.shape)
@@ -437,13 +437,13 @@ class Renderer:
         S = self.size
         if self.clutter:
             # sbires
-            for lane in geo.LANES.values():
+            for lane in carte.LANES.values():
                 for _ in range(5):
                     i = int(rng.integers(0, len(lane) - 1))
                     k = rng.uniform()
                     x = lane[i][0] + k * (lane[i + 1][0] - lane[i][0])
                     y = lane[i][1] + k * (lane[i + 1][1] - lane[i][1])
-                    u, v = geo.game_to_px(x, y, S, S)
+                    u, v = carte.game_to_px(x, y, S, S)
                     col = (230, 170, 80) if rng.uniform() < 0.5 else (70, 70, 230)
                     cv2.circle(img, (int(u), int(v)), max(1, S // 220), col, -1, cv2.LINE_AA)
             # cadre de la caméra
@@ -456,7 +456,7 @@ class Renderer:
             for k, (x, y) in enumerate(places):
                 if (team, k) in gone:
                     continue                      # bâtiment détruit : son icône disparaît de la minimap
-                u, v = geo.game_to_px(x, y, S, S)
+                u, v = carte.game_to_px(x, y, S, S)
                 pts = np.array([[u - half, v - half], [u + half, v - half], [u + half, v + half * 0.4],
                                 [u, v + half * 1.3], [u - half, v + half * 0.4]], np.int32)
                 cv2.fillPoly(img, [pts], TEAM_RING[team], cv2.LINE_AA)
@@ -466,7 +466,7 @@ class Renderer:
             xy = pos[p["champion"]]
             if xy is None:
                 continue
-            u, v = geo.game_to_px(xy[0], xy[1], S, S)
+            u, v = carte.game_to_px(xy[0], xy[1], S, S)
             x0, y0 = int(round(u - d / 2)), int(round(v - d / 2))
             icon, mask = self._icons[p["champion"]]
             ax0, ay0 = max(0, x0), max(0, y0)
@@ -650,7 +650,7 @@ def client_timeline(game: SimGame) -> dict:
                        "victimId": ids[k["victim"]], "assistingParticipantIds": [ids[a] for a in k["assisters"]],
                        "position": {"x": int(x), "y": int(y)}})
     for o in game.OBJECTIVES:
-        pit = geo.camp_by_id("dragon" if o["type"] == "Dragon" else "baron")
+        pit = carte.camp_by_id("dragon" if o["type"] == "Dragon" else "baron")
         events.append({"type": "ELITE_MONSTER_KILL", "timestamp": int(o["t"] * 1000), "killerId": ids[o["killer"]],
                        "monsterType": {"Dragon": "DRAGON", "Baron": "BARON_NASHOR", "Herald": "RIFTHERALD"}[o["type"]],
                        "monsterSubType": (o.get("subtype", "") + "_DRAGON").upper(),
@@ -673,7 +673,7 @@ def client_timeline(game: SimGame) -> dict:
             champ = p["champion"]
             total, left = game.gold(champ, t)
             minions, jungle = game.creeps(champ, t)
-            pos = p["path"].at(float(t)) or geo.FOUNTAIN[p["team"]]
+            pos = p["path"].at(float(t)) or carte.FOUNTAIN[p["team"]]
             frame["participantFrames"][str(ids[champ])] = {
                 "participantId": ids[champ], "totalGold": total, "currentGold": left, "xp": game.xp(champ, t),
                 "level": game.level(champ, t), "minionsKilled": minions, "jungleMinionsKilled": jungle,

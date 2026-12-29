@@ -768,7 +768,7 @@ function renderHome() {
     }});
     const on = w.sent_at ? "Sur le site depuis le " + fmtDate(w.sent_at) : "";
     const body = {
-      sent: () => [w.url ? h("a", {href: w.url, target: "_blank", rel: "noopener noreferrer", text: "Sur le site"}) : "Sur le site", " · envoyé le " + fmtDate(w.sent_at) + (w.old ? ", avec son ancienne analyse : elle n'a pas pu être refaite par cette version" : "")],
+      sent: () => [w.url ? h("a", {href: w.url, target: "_blank", rel: "noopener noreferrer", text: "Sur le site"}) : "Sur le site", " · envoyé le " + fmtDate(w.sent_at)],
       changed: () => ["Modifié depuis l'envoi. ", send("Renvoyer")],
       new: () => ["Pas encore envoyé. ", send("Envoyer")],
       waiting: () => ["En attente d'envoi"],

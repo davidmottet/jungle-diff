@@ -9,15 +9,14 @@ Trois sources, de la plus riche à la plus simple ; chacune peut manquer :
 3. les statistiques de fin de partie du fichier replay.
 
 Les heures sont en secondes de jeu, les joueurs sont désignés par leur champion.
+
+Le plugin a lu ces sources, reconnu les joueurs et retiré les pseudos (docs/RELEVE.md) ; ici on les interprète.
 """
 from __future__ import annotations
 
-import json
-import os
 import re
 import statistics
 
-from jungledebrief import rofl, settings
 from . import geo
 
 MONSTERS = {"DRAGON": "Dragon", "BARON_NASHOR": "Baron", "RIFTHERALD": "Herald", "HORDE": "Horde",
@@ -37,10 +36,6 @@ FINAL_KEYS = ("kills", "deaths", "assists", "cs", "jungle_cs", "gold", "gold_spe
               "dragons", "barons", "heralds", "horde", "atakhan", "turrets")
 
 
-def _norm(s) -> str:
-    return re.sub(r"[^a-z0-9]", "", str(s or "").lower())
-
-
 def _team_id(v) -> str | None:
     return {"100": "blue", "200": "red"}.get(str(v))
 
@@ -49,30 +44,11 @@ def _team_id(v) -> str | None:
 # 1. Chronologie du client
 # ---------------------------------------------------------------------------
 
-def client_participants(game: dict, players: list[dict], champion_keys: dict[int, str]) -> dict[int, str] | None:
-    """Numéro de participant → champion, d'après le numéro de champion puis, à défaut, le pseudo."""
-    known = {p["champion"] for p in players}
-    by_name = {_norm(p.get("name")): p["champion"] for p in players if p.get("name")}
-    names = {}
-    for ident in game.get("participantIdentities") or []:
-        player = ident.get("player") or {}
-        names[ident.get("participantId")] = _norm(player.get("gameName") or player.get("summonerName"))
-    out: dict[int, str] = {}
-    for part in game.get("participants") or []:
-        pid = part.get("participantId")
-        champ = champion_keys.get(part.get("championId"))
-        if champ not in known:
-            champ = by_name.get(names.get(pid) or "")
-        if champ and pid is not None:
-            out[int(pid)] = champ
-    if len(out) != len(known) or len(set(out.values())) != len(known):
-        return None
-    return out
+def from_client(client: dict, players: list[dict]) -> dict | None:
+    """Séries par minute, éliminations, objectifs, bâtiments et achats lus dans la chronologie du client.
 
-
-def from_client(game: dict, timeline: dict, players: list[dict], champion_keys: dict[int, str]) -> dict | None:
-    """Séries par minute, éliminations, objectifs, bâtiments et achats lus dans la chronologie du client."""
-    ids = client_participants(game, players, champion_keys)
+    None si le plugin n'a pas pu rattacher les dix participants aux champions de la partie."""
+    ids = client["champions"]
     if not ids:
         return None
     team_of = {p["champion"]: p["team"] for p in players}
@@ -82,9 +58,7 @@ def from_client(game: dict, timeline: dict, players: list[dict], champion_keys: 
                "cs": {c: [] for c in champs}, "jungle_cs": {c: [] for c in champs}}
     kills, objectives, buildings = [], [], []
     purchases: dict[str, list[dict]] = {c: [] for c in champs}
-    for frame in timeline.get("frames") or []:
-        if not isinstance(frame, dict) or not isinstance(frame.get("timestamp"), (int, float)):
-            continue
+    for frame in client["frames"]:
         frames = frame.get("participantFrames") or {}
         by_id = {}
         for key, pf in frames.items():
@@ -147,7 +121,7 @@ def from_client(game: dict, timeline: dict, players: list[dict], champion_keys: 
     if len(minutes["t"]) < 2:
         return None
     final = {}
-    for part in game.get("participants") or []:
+    for part in client["participants"]:
         champ = ids.get(part.get("participantId"))
         st = part.get("stats") if isinstance(part.get("stats"), dict) else None
         if not champ or st is None:
@@ -183,27 +157,6 @@ def from_client(game: dict, timeline: dict, players: list[dict], champion_keys: 
 # 2. Données servies par le jeu pendant le replay
 # ---------------------------------------------------------------------------
 
-def _live_names(live: dict, players: list[dict]) -> dict[str, str]:
-    """Pseudo (en minuscules) → champion."""
-    known = {_norm(p["champion"]): p["champion"] for p in players}
-    by_name: dict[str, str] = {}
-    for p in live.get("allPlayers") or []:
-        if not isinstance(p, dict):
-            continue
-        raw = str(p.get("rawChampionName") or p.get("championName") or "").rsplit("_", 1)[-1]
-        champ = known.get(_norm(raw))
-        if not champ:
-            continue
-        riot = str(p.get("riotId") or "")
-        for n in (p.get("riotIdGameName"), p.get("summonerName"), riot, riot.split("#")[0]):
-            if n:
-                by_name[str(n).lower()] = champ
-    for p in players:
-        if p.get("name"):
-            by_name.setdefault(str(p["name"]).lower(), p["champion"])
-    return by_name
-
-
 def parse_turret(name: str) -> dict | None:
     m = TURRET_RE.search(str(name or ""))
     if m:
@@ -219,111 +172,60 @@ def parse_turret(name: str) -> dict | None:
     return None
 
 
-def events_from_live(live: dict, players: list[dict]) -> dict | None:
+def events_from_live(events: list[dict], players: list[dict]) -> dict:
     """Éliminations, objectifs et bâtiments annoncés par le jeu."""
-    events = (live.get("events") or {}).get("Events") if isinstance(live, dict) else None
-    if not isinstance(events, list):
-        return None
-    by_name = _live_names(live, players)
     team_of = {p["champion"]: p["team"] for p in players}
-
-    def who(name) -> str | None:
-        return by_name.get(str(name or "").lower())
-
     kills, objectives, buildings = [], [], []
     for e in events:
-        if not isinstance(e, dict) or not isinstance(e.get("EventTime"), (int, float)):
-            continue
-        name, t = str(e.get("EventName") or ""), float(e["EventTime"])
-        killer = who(e.get("KillerName"))
-        assisters = [a for a in (who(x) for x in e.get("Assisters") or []) if a]
+        name, t, killer, assisters = e["name"], float(e["t"]), e["killer"], list(e["assisters"])
         if name == "ChampionKill":
-            victim = who(e.get("VictimName"))
-            if victim:
-                kills.append({"t": t, "victim": victim, "killer": killer, "assisters": assisters,
+            if e.get("victim"):
+                kills.append({"t": t, "victim": e["victim"], "killer": killer, "assisters": assisters,
                               "x": None, "y": None, "source": "live"})
         elif name in ("TurretKilled", "InhibKilled"):
-            b = parse_turret(e.get(name))
+            b = parse_turret(e.get("target"))
             if b:
                 b.update({"t": t, "killer": killer, "assisters": assisters, "x": None, "y": None, "source": "live"})
                 buildings.append(b)
         elif name.endswith("Kill") and name != "Multikill":
-            objectives.append({"t": t, "type": name[:-4], "subtype": e.get("DragonType") or None,
+            objectives.append({"t": t, "type": name[:-4], "subtype": e.get("dragon"),
                                "team": team_of.get(killer) if killer else None, "killer": killer,
-                               "assisters": assisters, "stolen": str(e.get("Stolen", "")).lower() == "true",
+                               "assisters": assisters, "stolen": bool(e.get("stolen")),
                                "x": None, "y": None, "source": "live"})
     return {"kills": kills, "objectives": objectives, "buildings": buildings}
 
 
-def samples_from_live(path: str, players: list[dict], item_table: dict[int, dict]) -> dict | None:
+def samples_from_live(samples: dict | None, players: list[dict], item_table: dict[int, dict]) -> dict | None:
     """Niveau, sbires, score et valeur des objets de chaque joueur, relevés toutes les 5 secondes."""
-    if not os.path.exists(path):
+    if not samples or len(samples["t"]) < 3:
         return None
-    known = {_norm(p["champion"]): p["champion"] for p in players}
-    by_name: dict[str, str] = {}
-    for p in players:
-        if p.get("name"):                      # « Pseudo#TAG » dans le fichier du replay, « Pseudo » dans le jeu
-            by_name[str(p["name"]).lower()] = p["champion"]
-            by_name.setdefault(str(p["name"]).split("#")[0].lower(), p["champion"])
     champs = [p["champion"] for p in players]
-    out = {"t": [], "level": {c: [] for c in champs}, "cs": {c: [] for c in champs},
-           "kda": {c: [] for c in champs}, "dead": {c: [] for c in champs},
-           "items_value": {c: [] for c in champs}, "items": {c: [] for c in champs}}
-    has_items = False
-    approx_value = False
-    with open(path, encoding="utf-8", errors="replace") as f:
-        for line in f:
-            try:
-                row = json.loads(line)
-            except ValueError:
-                continue
-            seen = {}
-            for p in row.get("players") or []:
-                champ = known.get(_norm(p.get("champion"))) or by_name.get(str(p.get("name") or "").lower())
-                if champ:
-                    seen[champ] = p
-            # Un champion non reconnu (nom inattendu) ne doit pas faire perdre le relevé des neuf autres.
-            if len(seen) < max(2, (len(champs) + 1) // 2) or not isinstance(row.get("t"), (int, float)):
-                continue
-            if out["t"] and row["t"] <= out["t"][-1]:
-                continue                       # retour en arrière du replay : on garde le premier passage
-            out["t"].append(float(row["t"]))
-            for champ in champs:
-                p = seen.get(champ)
-                if p is None:
-                    out["level"][champ].append(None)
-                    out["cs"][champ].append(None)
-                    out["kda"][champ].append([None, None, None])
-                    out["dead"][champ].append(0)
-                    out["items_value"][champ].append(None)
-                    out["items"][champ].append(None)
-                    continue
-                sc = p.get("scores") or {}
-                out["level"][champ].append(p.get("level"))
-                out["cs"][champ].append(sc.get("creepScore"))
-                out["kda"][champ].append([sc.get("kills"), sc.get("deaths"), sc.get("assists")])
-                out["dead"][champ].append(1 if p.get("dead") else 0)
-                items = p.get("items")
-                if not isinstance(items, list):
-                    out["items_value"][champ].append(None)
-                    out["items"][champ].append(None)
-                    continue
-                has_items = True
-                value, held = 0, {}
-                for it in items:
-                    item_id, count = it[0], (it[1] or 1)
-                    info = item_table.get(item_id)
-                    if info is None:
-                        approx_value = True        # table des objets absente : on n'a que le prix donné par le jeu
-                        value += int(it[2] or 0) * count if len(it) > 2 else 0
-                    elif not info["trinket"]:
-                        value += info["total"] * count
-                    if item_id:
-                        held[int(item_id)] = held.get(int(item_id), 0) + count
-                out["items_value"][champ].append(value)
-                out["items"][champ].append(held)
-    if len(out["t"]) < 3:
-        return None
+    out = {"t": [float(t) for t in samples["t"]], "level": {}, "cs": {}, "kda": {}, "dead": {}, "items_value": {}, "items": {}}
+    has_items = approx_value = False
+    for champ in champs:
+        row = samples["champions"][champ]
+        out["level"][champ], out["cs"][champ], out["dead"][champ] = list(row["level"]), list(row["cs"]), list(row["dead"])
+        out["kda"][champ] = [list(v) for v in zip(row["kills"], row["deaths"], row["assists"])]
+        values, series, changes = [], [], dict((at, items) for at, items in row["items"])
+        value = held = None
+        for i in range(len(out["t"])):
+            if i in changes:
+                value, held = None, None
+                if changes[i] is not None:
+                    has_items = True
+                    value, held = 0, {}
+                    for item_id, count, price in changes[i]:
+                        info = item_table.get(item_id)
+                        if info is None:
+                            approx_value = True    # objet inconnu : on n'a que le prix donné par le jeu
+                            value += int(price or 0) * count
+                        elif not info["trinket"]:
+                            value += info["total"] * count
+                        if item_id:
+                            held[item_id] = held.get(item_id, 0) + count
+            values.append(value)
+            series.append(held)
+        out["items_value"][champ], out["items"][champ] = values, series
     out["has_items"] = has_items
     out["approx_value"] = approx_value
     return out
@@ -353,40 +255,6 @@ def purchases_from_samples(samples: dict, item_table: dict[int, dict]) -> dict[s
 
 def _final_from_players(players: list[dict]) -> dict[str, dict]:
     return {p["champion"]: {k: p[k] for k in FINAL_KEYS if p.get(k) is not None} for p in players}
-
-
-def _final_from_rofl(path: str, players: list[dict]) -> dict[str, dict]:
-    """Relit le fichier replay (utile pour une capture faite avec une version plus ancienne de l'appli)."""
-    try:
-        raw = rofl.read(path)
-    except Exception:
-        return {}
-    by_norm = {_norm(p["champion"]): p["champion"] for p in players}
-    by_norm.update({_norm(p.get("champion_name")): p["champion"] for p in players if p.get("champion_name")})
-    by_name = {_norm(p.get("name")): p["champion"] for p in players if p.get("name")}
-    out = {}
-    for rp in raw.get("players") or []:
-        champ = by_norm.get(_norm(rp.get("champion"))) or by_name.get(_norm(rp.get("name")))
-        if champ:
-            out[champ] = {k: rp[k] for k in FINAL_KEYS if rp.get(k) is not None}
-    return out
-
-
-def _final_from_live(live: dict, players: list[dict]) -> dict[str, dict]:
-    known = {_norm(p["champion"]): p["champion"] for p in players}
-    out = {}
-    for p in (live.get("allPlayers") or []) if isinstance(live, dict) else []:
-        if not isinstance(p, dict):
-            continue
-        champ = known.get(_norm(str(p.get("rawChampionName") or p.get("championName") or "").rsplit("_", 1)[-1]))
-        if not champ:
-            continue
-        sc = p.get("scores") or {}
-        row = {"kills": sc.get("kills"), "deaths": sc.get("deaths"), "assists": sc.get("assists"),
-               "cs": sc.get("creepScore"), "level": p.get("level"),
-               "items": [int(i["itemID"]) for i in p.get("items") or [] if isinstance(i, dict) and i.get("itemID")]}
-        out[champ] = {k: v for k, v in row.items() if v is not None}
-    return out
 
 
 # ---------------------------------------------------------------------------
@@ -438,7 +306,7 @@ def empty(item_table: dict | None = None, players: list[dict] | None = None) -> 
             final = _final_from_players(players)
         except Exception:
             final = {}
-    return {"sources": {"client": False, "live": False, "live_items": False, "rofl": False, "items": bool(item_table)},
+    return {"sources": {"client": False, "live": False, "live_items": False, "rofl": False, "items": item_table is not None},
             "kills": None, "objectives": None, "buildings": None, "minutes": None, "samples": None,
             "purchases": None, "final": final, "offset": 0.0, "notes": []}
 
@@ -471,31 +339,25 @@ def trim(facts: dict, teams: dict[str, str], last: float, whole: float | None) -
     return lead
 
 
-def collect(session_dir: str, meta: dict, players: list[dict], item_table: dict[int, dict],
-            champion_keys: dict[int, str], probable: dict[str, list[float]] | None = None,
-            log=lambda m: None) -> dict:
-    """Rassemble les trois sources. Voir en tête de fichier la forme de ce qui est renvoyé."""
-    facts = empty(item_table)
+def collect(releve: dict, probable: dict[str, list[float]] | None = None, log=lambda m: None) -> dict:
+    """Rassemble les trois sources du relevé. Voir en tête de fichier la forme de ce qui est renvoyé."""
+    players, item_table = releve["players"], releve["items"] or {}
+    facts = empty(releve["items"])
     final = _final_from_players(players)
-    # « damage_total » n'est lu que depuis la 0.4 : une capture plus ancienne est complétée si son replay est encore là.
-    if not any("items" in v or "gold_spent" in v for v in final.values()) or \
-            not any("damage_total" in p for p in players):
-        path = (meta.get("replay") or {}).get("path")
-        if path and os.path.exists(path):
-            for champ, row in _final_from_rofl(path, players).items():
-                final.setdefault(champ, {}).update(row)
+    for champ, row in (releve["end"] or {}).items():        # relu dans le replay, pour une capture ancienne
+        final.setdefault(champ, {}).update({k: v for k, v in row.items() if k in FINAL_KEYS and v is not None})
     facts["sources"]["rofl"] = any(v.get("gold") is not None for v in final.values())
 
-    live = settings.read_json(os.path.join(session_dir, "live_final.json"))
-    live_events = events_from_live(live, players) if isinstance(live, dict) else None
+    live = releve["live"] or {"events": None, "final": None, "samples": None}
+    live_events = events_from_live(live["events"], players) if live["events"] is not None else None
     if live_events is not None:
         facts["sources"]["live"] = True
         facts.update({k: live_events[k] for k in ("kills", "objectives", "buildings")})
-        for champ, row in _final_from_live(live, players).items():
-            merged = dict(row)
+        for champ, row in (live["final"] or {}).items():
+            merged = {k: v for k, v in row.items() if v is not None}
             merged.update(final.get(champ, {}))
             final[champ] = merged
-    samples = samples_from_live(os.path.join(session_dir, "live.jsonl"), players, item_table)
+    samples = samples_from_live(live["samples"], players, item_table)
     if samples:
         facts["sources"]["live"] = True
         facts["sources"]["live_items"] = bool(samples.pop("has_items"))
@@ -503,11 +365,9 @@ def collect(session_dir: str, meta: dict, players: list[dict], item_table: dict[
         if facts["sources"]["live_items"]:
             facts["purchases"] = purchases_from_samples(samples, item_table)
 
-    game = settings.read_json(os.path.join(session_dir, "client_game.json"))
-    timeline = settings.read_json(os.path.join(session_dir, "client_timeline.json"))
-    if isinstance(game, dict) and isinstance(timeline, dict):
+    if releve["client"]:
         try:
-            client = from_client(game, timeline, players, champion_keys)
+            client = from_client(releve["client"], players)
         except Exception as e:                 # forme inattendue : on s'en passe plutôt que d'échouer
             client = None
             log("Chronologie du client illisible (%s) : on s'en passe." % type(e).__name__)

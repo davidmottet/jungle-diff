@@ -2,19 +2,13 @@
 from __future__ import annotations
 
 import json
-import os
 import random
-import subprocess
-import sys
 
 import pytest
 
-import longgame
+import partie
 from analyse import style
-from jungledebrief import pipeline, settings, sim
 from test_longgame import BAD_TEXT, strings
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 # ---------------------------------------------------------------- parties écrites à la main
@@ -208,8 +202,8 @@ def test_a_hostile_digest_never_breaks_the_profile():
     assert all(style.digest(a, b) is None for a in junk for b in junk)
 
 
-def test_a_mangled_analysis_gives_no_digest(session):
-    meta, a = settings.read_json(session + "/meta.json"), settings.read_json(session + "/analysis.json")
+def test_a_mangled_analysis_gives_no_digest(games):
+    meta, a = games[0]["meta"], games[0]["analysis"]
     assert style.digest(meta, a)
     rnd = random.Random(5)
     for key in ("lineup", "story", "scoreboard", "teams", "economy", "me", "final_stats", "sources", "length"):
@@ -228,71 +222,38 @@ def test_a_mangled_analysis_gives_no_digest(session):
         style.build([style.digest(meta, broken)] * 6)
 
 
-def test_works_without_numpy_or_opencv():
-    code = ("import sys\nsys.path.append('plugin')\nsys.modules['numpy'] = sys.modules['cv2'] = None\n"
-            "from analyse import style, rules\nassert rules.build() and style.build([])['games'] == 0\n"
-            "assert not {'mss', 'certifi'} & set(sys.modules)")
-    subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, check=True)
-
-
 # ---------------------------------------------------------------- parties analysées
-def make_base(d) -> str:
-    os.makedirs(str(d))
-    players = [{k: p[k] for k in ("champion", "name", "team", "position", "me")} for p in sim.SimGame().players]
-    settings.write_json(str(d / "analysis.json"), {"players": players, "calibration": {"quality": 0.9}})
-    settings.write_json(str(d / "meta.json"), {"created": 1.8e9, "simulated": True})
-    return str(d)
-
-
-def set_me(d: str, champion: str, created: float) -> None:
-    for name in ("meta.json", "analysis.json"):
-        x = settings.read_json(os.path.join(d, name))
-        for p in x["players"]:
-            p["me"] = p["champion"] == champion
-        if name == "meta.json":
-            x["created"] = created
-        settings.write_json(os.path.join(d, name), x)
-
-
 @pytest.fixture(scope="module")
-def sessions(tmp_path_factory):
+def games():
     """Douze longues parties fabriquées, dont deux jouées au mid."""
-    root = tmp_path_factory.mktemp("style")
-    os.environ["JUNGLEDEBRIEF_HOME"] = str(root / "home")
-    base, dirs = make_base(root / "base"), []
+    out = []
     for i in range(12):
-        d = str(root / ("s%02d" % i))
-        longgame.write_session(base, d, seed=60 + i, minutes=20 + 2 * (i % 7), blue_win_rate=0.3 + 0.1 * (i % 5), client=i != 5)
-        set_me(d, "Ahri" if i in (3, 8) else "LeeSin" if i % 4 == 1 else "Evelynn", 1.8e9 + 1000 * i)
-        pipeline.reanalyse(d)
-        dirs.append(d)
-    return dirs
+        game = partie.LongGame(seed=60 + i, minutes=20 + 2 * (i % 7), blue_win_rate=0.3 + 0.1 * (i % 5))
+        me = "Ahri" if i in (3, 8) else "LeeSin" if i % 4 == 1 else "Evelynn"
+        doc = partie.releve(game, client=i != 5, me=me, created=1.8e9 + 1000 * i)
+        # un passage par le JSON, comme une analyse rangée puis relue
+        out.append(dict(json.loads(json.dumps(partie.full(doc))), id="s%02d" % i, raw=doc["client"], champion=me))
+    return out
 
 
-@pytest.fixture
-def session(sessions):
-    return sessions[0]
+def rows_of(games, **meta) -> list[dict]:
+    return [style.row(g["id"], dict(g["meta"], **meta), g["analysis"]) for g in games]
 
 
-def test_the_profile_matches_a_recount_of_the_raw_files(sessions):
-    """Recompte à part, à partir des fichiers bruts (chronologie et bilan du client), sans passer par style.py."""
-    r = style.from_dirs(sessions, demo=True)
+def test_the_profile_matches_a_recount_of_the_raw_numbers(games):
+    """Recompte à part, à partir des chiffres bruts du client, sans passer par style.py."""
+    r = style.from_rows(rows_of(games))
     p, ids = r["style"], [g["id"] for g in r["games"]]
     assert ids == ["s%02d" % i for i in range(12) if i not in (3, 8)] and p["wins"] + p["losses"] == 9
-    champion_of = {v: k for k, v in sim.CHAMPION_KEYS.items()}
     farm = {"ahead": 0, "behind": 0, "even": 0}
     dying = {"ahead": 0, "behind": 0, "even": 0}
-    wins = mine_total = 0
-    for d in sessions:
-        path = os.path.join(d, "client_game.json")
-        if os.path.basename(d) not in ids or not os.path.exists(path):
+    wins = 0
+    for g in games:
+        if g["id"] not in ids or not g["raw"]:
             continue
-        me = next(q["champion"] for q in settings.read_json(d + "/meta.json")["players"] if q["me"])
-        raw = {champion_of[q["championId"]]: q for q in settings.read_json(path)["participants"]}
-        foe = raw["LeeSin" if me == "Evelynn" else "Evelynn"]["stats"]
-        us = raw[me]["stats"]
+        raw = {g["raw"]["champions"][str(q["participantId"])]: q["stats"] for q in g["raw"]["participants"]}
+        us, foe = raw[g["champion"]], raw["LeeSin" if g["champion"] == "Evelynn" else "Evelynn"]
         wins += us["win"]
-        mine_total += us["deaths"]
         for box, a, b in ((farm, us["neutralMinionsKilled"], foe["neutralMinionsKilled"]), (dying, foe["deaths"], us["deaths"])):
             close = abs(a - b) <= 0.05 * max(a, b)
             box["even" if close else "ahead" if a > b else "behind"] += 1
@@ -301,36 +262,23 @@ def test_the_profile_matches_a_recount_of_the_raw_files(sessions):
     assert sum(r["count"] for r in p["lost"]["rows"]) == p["lost"]["total"]
 
 
-def test_digests_survive_json_and_sentences_are_clean(sessions):
+def test_digests_survive_json_and_sentences_are_clean(games):
     for role in ("jungle", "all"):
-        r = style.from_dirs(sessions, role=role, demo=True)
+        r = style.from_rows(rows_of(games), role=role)
         assert len(r["games"]) == (10 if role == "jungle" else 12) and r["style"]["enough"]
         for path, text in strings(r["style"]):
             assert not BAD_TEXT.search(text), (path, text)
-    for d in sessions:
-        meta, a = settings.read_json(d + "/meta.json"), settings.read_json(d + "/analysis.json")
-        one = style.digest(meta, a)
+    for g in games:
+        one = style.digest(g["meta"], g["analysis"])
         assert one == json.loads(json.dumps(one)) == style._clean(one) and len(json.dumps(one)) < style.MAX_BYTES
         assert "#" not in json.dumps(one)                                  # aucun pseudo
 
 
-def test_reading_the_folders(sessions, tmp_path):
-    import shutil
-    assert style.from_dirs(sessions)["games"] == []                        # parties simulées : seulement en mode test
-    real = []
-    for i, d in enumerate(sessions[:3]):
-        copy = str(tmp_path / ("r%d" % i))
-        shutil.copytree(d, copy)
-        meta = settings.read_json(copy + "/meta.json")
-        meta.update(simulated=False, replay={"game_id": 7000000001 if i < 2 else 7000000002})
-        settings.write_json(copy + "/meta.json", meta)
-        real.append(copy)
-    assert [g["id"] for g in style.from_dirs(real)["games"]] == ["r1", "r2"]       # r0 et r1 : la même partie
-    a = settings.read_json(real[2] + "/analysis.json")
-    del a["scoreboard"]
-    settings.write_json(real[2] + "/analysis.json", a)
-    empty = tmp_path / "vide"
-    empty.mkdir()
-    r = style.from_dirs(real + [str(empty), str(tmp_path / "absent")])
-    assert [g["id"] for g in r["games"]] == ["r1"]
-    assert [(k["id"], k["reason"]) for k in r["skipped"]] == [("r2", "old")] and r["skipped"][0]["text"]
+def test_a_game_captured_twice_counts_once(games):
+    rows = rows_of(games[:2], simulated=False, replay={"game_id": 7000000001})
+    rows += rows_of(games[2:3], simulated=False, replay={"game_id": 7000000002})
+    assert [g["id"] for g in style.from_rows(rows)["games"]] == ["s01", "s02"]
+    old = dict(games[2], analysis={k: v for k, v in games[2]["analysis"].items() if k != "scoreboard"})
+    r = style.from_rows(rows[:2] + rows_of([old], simulated=False, replay={"game_id": 7000000002}))
+    assert [g["id"] for g in r["games"]] == ["s01"]
+    assert [(k["id"], k["reason"]) for k in r["skipped"]] == [("s02", "old")] and r["skipped"][0]["text"]

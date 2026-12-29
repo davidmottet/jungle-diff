@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import threading
 import time
+
+from . import systeme
 
 APP_NAME = "JungleDebrief"      # nom d'origine, gardé pour que les débriefs déjà faits restent en place
 
@@ -30,13 +31,7 @@ _lock = threading.Lock()
 
 
 def app_dir() -> str:
-    override = os.environ.get("JUNGLEDEBRIEF_HOME")
-    if override:
-        path = override
-    elif sys.platform == "darwin":
-        path = os.path.expanduser(f"~/Library/Application Support/{APP_NAME}")
-    else:
-        path = os.path.expanduser("~/.jungledebrief")
+    path = os.environ.get("JUNGLEDEBRIEF_HOME") or systeme.data_dir(APP_NAME)
     os.makedirs(path, exist_ok=True)
     return path
 

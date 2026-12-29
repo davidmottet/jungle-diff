@@ -100,7 +100,7 @@ class Game(models.Model):
     app_version = models.CharField(max_length=20)              # version de l'appli qui a fait l'analyse
     win = models.BooleanField(null=True)                       # nul : résultat inconnu
     length = models.FloatField()                               # secondes de jeu
-    digest = models.JSONField(null=True)                       # résumé de jungledebrief.style, calculé ici
+    digest = models.JSONField(null=True)                       # résumé de analyse.style, calculé ici
     skipped = models.CharField(max_length=20, blank=True)      # pourquoi elle ne compte pas dans le style de jeu
     computed_version = models.CharField(max_length=20, blank=True)     # version du site qui a fait les calculs
     payload = models.BinaryField()                             # {"meta", "analysis", "tracks"} compressé

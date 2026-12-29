@@ -1,38 +1,28 @@
-"""Envoi des débriefs vers ton site.
+"""Envoi des parties vers ton site.
 
-Le Mac analyse, le site garde et affiche. Ce qui part : le débrief, les trajets, le fond de carte et les portraits des
-champions. Ce qui ne part jamais : les images filmées, la capture d'écran et les pseudos (ni le tien, ni les autres).
+Le plugin mesure, le site analyse, garde et affiche. Ce qui part : le relevé (docs/RELEVE.md), c'est-à-dire les trajets,
+les événements, les chiffres de la partie, le fond de carte et les portraits des champions. Ce qui ne part jamais : les images filmées, la capture d'écran et les pseudos (ni le tien, ni les autres).
 Le code de connexion est rangé dans site.json, lisible par toi seul ; il n'est repris ni dans l'état de l'appli,
 ni dans le journal, ni dans le fichier de diagnostic, ni dans un message d'erreur.
 """
 from __future__ import annotations
 
-import base64
-import gzip
 import hashlib
 import http.client
 import json
-import math
 import os
 import re
 import socket
 import ssl
 import threading
 import time
-import unicodedata
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
-from analyse import rules
-from . import __version__, ddragon, rofl, settings
+from . import __version__, ddragon, pipeline, releve, settings
+from .releve import uid_for
 
-FORMAT = 1
-MAX_GZIP = 4_000_000                    # limites du site : au-delà, il refuserait la partie
-MAX_JSON = 24_000_000
-MAX_MAP = 400_000
-MAX_PORTRAIT = 100_000
-MAX_PORTRAITS = 10
 PING_TIMEOUT = 10.0
 SEND_TIMEOUT = 90.0
 MAX_ANSWER = 4_000_000
@@ -43,7 +33,6 @@ LOCAL_HOSTS = ("localhost", "127.0.0.1")
 TOKEN_RE = re.compile(r"^jd_[A-Za-z0-9_-]{43}$")
 ANY_TOKEN_RE = re.compile(r"jd_[A-Za-z0-9_-]{8,}")
 HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$")
-CHAMPION_RE = re.compile(r"^[A-Za-z0-9]{1,30}$")
 UUID_RE = re.compile(r"^[0-9a-fA-F-]{32,36}$")
 
 
@@ -245,303 +234,16 @@ def ping(site: dict) -> dict:
     return data
 
 
-# ------------------------------------------------------------------ pseudos
-#: champs qui désignent une personne (minuscules, sans « _ ») : ils ne partent jamais
-IDENTITY = {"riotid", "riotidgamename", "riotidtagline", "gamename", "tagline", "tag", "summonername", "summonerid",
-            "puuid", "accountid", "currentaccountid", "playername", "killername", "victimname", "recipient", "acer",
-            "pseudo", "nickname", "username", "email", "path", "file"}
-CHAMPION_FIELDS = {"killer", "victim"}
-#: noms de champs et valeurs fixes du débrief. Un pseudo identique à l'un de ces mots ne peut pas être reconnu dans un
-#: texte ; il reste retiré de tous les champs faits pour un pseudo.
-WORDS = frozenset("""
-a absent_far absent_near adc adc_deaths against agency alive allies allies_near alone always answer app_version approx
-assisters assists atakhan avant away b bad baron barons base base_blue base_red best better blue blue_blue blue_gromp
-blue_krugs blue_raptors blue_red blue_wolves boots boots_done bot bottom buff building buildings calibration camp
-camp_team camps case cc cc_time chain chains champion champion_name champions checkpoints choice clear client closest
-comeback complete completed conclusion confidence consumable control_wards cost count counter counts cs csm damage
-damage_champions damage_magic damage_objectives damage_physical damage_share damage_taken damage_total damage_true
-damage_turrets dead dead_approx dead_s dead_share death deaths deaths_alone deaths_exact deaths_first deaths_list
-deaths_tower detection_warnings diameter died died_first dist dpm dragon dragons duel duels duos dur early economy
-elder empty end end_side enemies enemies_near enemy epic epics even events evidence exact exact_deaths facts farm fight
-final final_stats findings first first_clear first_item focus for frames full gain gank ganks gold gold_14 gold_end
-gold_series gold_share gold_spent good gpm groups headline heal_team herald hero heroes horde id inconnu inf info
-inhibiteurs invade item items items_value jungle jungle_blue_bot jungle_blue_top jungle_cs jungle_cs_enemy
-jungle_cs_own jungle_red_bot jungle_red_top junglers kda key keys killer kills kind kp label lane lanes lead length
-level limits lines lineup live live_items looking lost marks me mid middle milestones minimap minions mirror mitigated
-moment moments multikill name near never next nom none notes objective objectives objectives_stolen other own own_bot
-own_top partie peu phases pistes place players po points position present protect purchases quality question recalls
-red red_blue red_gromp red_krugs red_raptors red_red red_wolves ref ring_radius ring_seen rival river river_bot
-river_top rofl role role_label roles route rows s scenario scoreboard scuttle scuttle_bot scuttle_top second
-second_item seconds sector sectors seen share shared shield_team side side_share sides simulation source sources
-start_side step stolen story sub subtype summary support support_away support_dead support_there swing t t0 t1 t_end
-t_in t_out t_start tags taken tally team team_gold team_kills team_of teams text texte them throw time_dead times
-times_a times_b title toi took_part top total totals tourelles tower towers tried trinket trips turn type typical unit
-unknown unspent until us utility v verdict views vision visits vpm waits wards wards_killed wards_placed warnings whole
-why win won worst x y you zone zone_ids zone_seq zones_8 zones_all zones_early zoom
-format uid order meta analysis tracks map portraits jungler cancelled captured done
-depends low low_t peak peak_t respawn xp auto manual created captured_until game_version sample_dt speed mode
-simulated still_spans verified ambiguous joueur
-""".split())
-_words: frozenset | None = None
-
-
-def _vocabulary() -> frozenset:
-    """Les mots de l'appli : ceux ci-dessus et tous ceux de la page des règles."""
-    global _words
-    if _words is None:
-        found = set(WORDS)
-        for sentence in _strings(rules.build()):
-            found.update(w.casefold() for w in re.findall(r"\w+", sentence))
-        _words = frozenset(found)
-    return _words
-
-
-def _strings(obj):
-    if isinstance(obj, dict):
-        for v in obj.values():
-            yield from _strings(v)
-    elif isinstance(obj, list):
-        for v in obj:
-            yield from _strings(v)
-    elif isinstance(obj, str):
-        yield obj
-
-
-def _nfc(text: str) -> str:
-    return unicodedata.normalize("NFC", text)
-
-
-def _flat(key) -> str:
-    return str(key).replace("_", "").lower()
-
-
-def _is_player(obj: dict) -> bool:
-    return any(_flat(k) in ("champion", "championname", "championid", "team", "teamid", "position", "riotid")
-               for k in obj)
-
-
-def collect_names(*docs) -> set[str]:
-    """Tous les pseudos cités dans ces fichiers, d'après les champs qui servent à ça."""
-    out: set[str] = set()
-
-    def add(value) -> None:
-        if isinstance(value, str) and value.strip():
-            out.add(_nfc(value.strip()))
-
-    def walk(obj) -> None:
-        if isinstance(obj, dict):
-            player = _is_player(obj)
-            flat = {_flat(k): v for k, v in obj.items()}
-            for name, tag in (("gamename", "tagline"), ("riotidgamename", "riotidtagline")):
-                if isinstance(flat.get(name), str) and isinstance(flat.get(tag), str) and flat[tag].strip():
-                    add("%s#%s" % (flat[name].strip(), flat[tag].strip()))
-            for k, v in obj.items():
-                key = _flat(k)
-                if key in ("riotid", "riotidgamename", "gamename", "summonername", "playername", "killername",
-                           "victimname", "recipient", "acer", "pseudo", "nickname", "me") or (key == "name" and player):
-                    add(v)
-                elif key == "assisters" and isinstance(v, list):
-                    for n in v:
-                        add(n)
-                walk(v)
-        elif isinstance(obj, list):
-            for v in obj:
-                walk(v)
-    for doc in docs:
-        walk(doc)
-    return out
-
-
-class Anonymizer:
-    """Retire les pseudos d'un débrief : les champs faits pour ça disparaissent, le reste est relu mot à mot."""
-
-    def __init__(self, names, champions):
-        self.champions = {str(c) for c in champions if c}
-        safe = {c.casefold() for c in self.champions} | _vocabulary()
-        self.exact, free = set(), set()
-        for full in names:
-            full = _nfc(str(full)).strip()
-            short = full.split("#")[0].strip()
-            for n in {full, short, "".join(full.split()), "".join(short.split())}:
-                if not n or n.casefold() in safe:
-                    continue
-                self.exact.add(n.casefold())
-                # Trois lettres toutes simples (« Moi ») : dans une phrase, ce serait aussi un mot ordinaire.
-                if "#" in n or len(n) >= 4 or any(ord(c) > 127 or c.isdigit() for c in n):
-                    free.add(n)
-        ordered = sorted(free, key=lambda n: (-len(n), n))
-        # « Nom#TAG » est reconnu même collé à autre chose ; un nom seul, en mot entier.
-        self.pattern = re.compile("|".join(re.escape(n) if "#" in n else r"(?<!\w)%s(?!\w)" % re.escape(n)
-                                           for n in ordered), re.IGNORECASE) if ordered else None
-
-    def text(self, value: str) -> str:
-        value = _nfc(value)
-        if value.strip().casefold() in self.exact:
-            return "un joueur"
-        return self.pattern.sub("un joueur", value) if self.pattern else value
-
-    def names_in(self, value: str) -> bool:
-        return self.text(value) != _nfc(value)
-
-    def walk(self, obj, in_items: bool = False):
-        if isinstance(obj, dict):
-            out = {}
-            for k, v in obj.items():
-                key, flat = str(k), _flat(k)
-                if flat in IDENTITY or self.names_in(key) or (flat == "me" and isinstance(v, str)):
-                    continue
-                if flat == "name" and not (in_items and not _is_player(obj)):
-                    continue                    # seul un objet du jeu garde son nom
-                if flat in CHAMPION_FIELDS and v is not None and v not in self.champions:
-                    v = None
-                if flat == "assisters":
-                    v = [a for a in v if a in self.champions] if isinstance(v, list) else []
-                out[key] = self.walk(v, in_items or flat == "items")
-            return out
-        if isinstance(obj, (list, tuple)):
-            return [self.walk(v, in_items) for v in obj]
-        if isinstance(obj, str):
-            return self.text(obj)
-        if isinstance(obj, float) and not math.isfinite(obj):
-            return None
-        return obj if obj is None or isinstance(obj, (bool, int, float)) else None
-
-
-# ------------------------------------------------------------------- paquet
-META_FIELDS = ("created", "app_version", "length", "captured_until", "game_version", "sample_dt", "speed", "mode",
-               "simulated")
-SUMMARY_FIELDS = ("length", "team", "jungler", "quality", "champion", "champion_name", "win", "kills", "deaths",
-                  "assists")
-ANALYSIS_FIELDS = ("app_version", "calibration", "deaths", "detection_warnings", "economy", "economy_error",
-                   "exact_deaths", "final_stats", "frames", "id", "junglers", "length", "lineup", "lineup_error", "me",
-                   "objectives", "players", "scoreboard", "scoreboard_error", "seen", "sources", "story", "story_error",
-                   "team_of", "teams", "warnings", "zone_ids")
-
-
-def game_number(meta: dict) -> int | None:
-    """Numéro de la partie chez Riot ; aucun pour une partie simulée (le sien est inventé)."""
-    if meta.get("simulated"):
-        return None
-    replay = meta.get("replay") if isinstance(meta.get("replay"), dict) else {}
-    number = replay.get("game_id") or rofl.game_id_from_name(str(replay.get("file") or ""))
-    try:
-        return int(number) if number else None
-    except (TypeError, ValueError):
-        return None
-
-
-def uid_for(sid: str, meta: dict) -> str:
-    return hashlib.sha256(("jungle-diff:%s" % (game_number(meta) or sid)).encode("utf-8")).hexdigest()
-
-
+# ----------------------------------------------------------------- empreinte
 def content_key(meta: dict) -> str:
-    """Change dès que le débrief est refait ou raconté du point de vue d'un autre joueur."""
+    """Change dès que la partie est relue, complétée, ou racontée du point de vue d'un autre joueur."""
     summary = meta.get("summary") or {}
-    raw = json.dumps([meta.get("processed"), summary.get("champion"), summary.get("team")])
+    raw = json.dumps([releve.FORMAT, meta.get("processed"), summary.get("champion"), summary.get("team")])
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
 def me_known(meta: dict) -> bool:
     return any(isinstance(p, dict) and p.get("me") for p in meta.get("players") or [])
-
-
-def _number(v):
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
-
-
-def _numbers(values) -> list:
-    return [_number(v) for v in values] if isinstance(values, list) else []
-
-
-def _file(path: str, limit: int, magic: bytes) -> bytes | None:
-    try:
-        with open(path, "rb") as f:
-            data = f.read(limit + 1)
-    except OSError:
-        return None
-    return data if data.startswith(magic) and len(data) <= limit else None
-
-
-def _all_names(session_dir: str, meta: dict, analysis: dict, my_name) -> set[str]:
-    docs = [meta, analysis, {"pseudo": my_name}]
-    for name in ("client_game.json", "live_final.json"):
-        docs.append(settings.read_json(os.path.join(session_dir, name)))
-    return collect_names(*docs)
-
-
-def build(sid: str, session_dir: str, portrait=None, my_name=None) -> tuple[dict, str, Anonymizer]:
-    """(paquet pour le site, empreinte du débrief, filtre à pseudos). SyncError si la partie ne peut pas partir."""
-    meta = settings.read_json(os.path.join(session_dir, "meta.json"))
-    analysis = settings.read_json(os.path.join(session_dir, "analysis.json"))
-    tracks = settings.read_json(os.path.join(session_dir, "tracks.json"))
-    if not isinstance(meta, dict) or not isinstance(analysis, dict) or not isinstance(tracks, dict) \
-            or not isinstance(tracks.get("champions"), dict) or not isinstance(analysis.get("players"), list):
-        raise SyncError("Cette capture n'a pas de débrief complet à envoyer.")
-    if not isinstance(analysis.get("me"), dict):
-        raise SyncError("Choisis d'abord ton joueur dans ce débrief.", kind="no_me")
-    players = [p for p in analysis["players"] if isinstance(p, dict)]
-    champions = [p.get("champion") for p in players if CHAMPION_RE.match(str(p.get("champion") or ""))]
-    labels = [str(p.get("champion_name") or "") for p in players]
-    scrub = Anonymizer(_all_names(session_dir, meta, analysis, my_name), champions + labels)
-
-    body = scrub.walk({k: analysis[k] for k in ANALYSIS_FIELDS if k in analysis})
-    for key in ("lineup_error", "economy_error", "scoreboard_error", "story_error"):
-        if body.get(key):                       # le détail d'une erreur peut citer n'importe quelle donnée
-            kind = re.match(r"\w{1,40}", str(analysis[key]))
-            body[key] = scrub.text(kind.group(0) if kind else "erreur")
-    summary = meta.get("summary") if isinstance(meta.get("summary"), dict) else {}
-    located = meta.get("minimap") if isinstance(meta.get("minimap"), dict) else {}
-    sent_meta = scrub.walk({k: meta.get(k) for k in META_FIELDS})
-    sent_meta.update({
-        "simulated": bool(meta.get("simulated")),
-        "summary": scrub.walk({k: summary.get(k) for k in SUMMARY_FIELDS}),
-        "still_spans": [_numbers(list(q)) for q in meta.get("still_spans") or [] if isinstance(q, (list, tuple))],
-        "minimap": {k: bool(located.get(k)) for k in ("verified", "ambiguous")}})
-    paths = {}
-    for champion in champions:
-        track = tracks["champions"].get(champion)
-        if isinstance(track, dict):
-            paths[champion] = {k: _numbers(track.get(k)) for k in ("x", "y", "inf")}
-    background = _file(os.path.join(session_dir, "map.jpg"), MAX_MAP, b"\xff\xd8\xff")
-    portraits = {}
-    for champion in champions[:MAX_PORTRAITS]:
-        data = portrait(champion) if portrait else None
-        if data and len(data) <= MAX_PORTRAIT and data.startswith(b"\x89PNG\r\n\x1a\n"):
-            portraits[champion] = base64.b64encode(data).decode("ascii")
-    created = _number(meta.get("created"))
-    package = {
-        "format": FORMAT, "app_version": str(analysis.get("app_version") or __version__), "uid": uid_for(sid, meta),
-        "created": float(created if created is not None else os.path.getmtime(session_dir)),
-        "order": game_number(meta), "simulated": bool(meta.get("simulated")), "meta": sent_meta, "analysis": body,
-        "tracks": {"step": _number(tracks.get("step")) or 1.0, "length": _number(tracks.get("length")),
-                   "champions": paths},
-        "map": base64.b64encode(background).decode("ascii") if background else None, "portraits": portraits}
-    return package, content_key(meta), scrub
-
-
-def _texts(obj):
-    """Tous les textes, noms de champs compris. Pas les nombres : « 12345 » y serait un chiffre de jeu, pas un pseudo."""
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            yield str(k)
-            yield from _texts(v)
-    elif isinstance(obj, list):
-        for v in obj:
-            yield from _texts(v)
-    elif isinstance(obj, str):
-        yield obj
-
-
-def pack(package: dict, scrub: Anonymizer) -> bytes:
-    """Le corps compressé. Dernière relecture avant l'envoi : s'il reste un pseudo, rien ne part."""
-    light = {k: v for k, v in package.items() if k not in ("map", "portraits")}
-    if scrub.pattern and any(scrub.pattern.search(text) for text in _texts(light)):
-        raise SyncError("Un pseudo n'a pas pu être retiré de ce débrief : rien n'a été envoyé.")
-    raw = json.dumps(package, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
-    body = gzip.compress(raw, 6)
-    if len(raw) > MAX_JSON or len(body) > MAX_GZIP:
-        raise SyncError("Cette partie est trop lourde pour le site.")
-    return body
 
 
 # ------------------------------------------------------------ file d'attente
@@ -553,7 +255,7 @@ class Outbox:
     """Les débriefs à envoyer, l'un après l'autre, en tâche de fond.
 
     `host` fournit ce que l'appli sait faire : session_dir(sid), portrait(sid, champion), busy(sid) (capture ou
-    analyse en cours), refresh(sid) (refait l'analyse depuis les trajets ; renvoie une erreur ou None).
+    analyse en cours).
     """
 
     def __init__(self, host, demo: bool = False):
@@ -676,7 +378,7 @@ class Outbox:
             rec = self._record(sid)
             rec = rec if rec.get("site") in (None, site["url"]) else {}
             uid = uid_for(sid, meta)
-            info = {"sent_at": rec.get("sent_at"), "error": rec.get("error"), "old": bool(rec.get("old")),
+            info = {"sent_at": rec.get("sent_at"), "error": rec.get("error"),
                     "url": site["url"] + "/#/d/" + rec["id"] if UUID_RE.match(str(rec.get("id") or "")) else None}
             if sid == current:
                 info["state"] = "sending"
@@ -744,10 +446,7 @@ class Outbox:
         return {"ok": True, "queued": 1}
 
     def send_all(self) -> dict:
-        """Tout ce qui manque au site, ce qui a changé, et ce qu'une ancienne version de l'appli avait analysé.
-
-        Si une ancienne analyse n'a pas pu être refaite avec cette version, on n'insiste pas : elle est déjà partie.
-        """
+        """Tout ce qui manque au site et ce qui a changé, y compris ce qui était parti dans un ancien format."""
         site = load_site()
         if not site:
             return {"ok": False, "error": "Aucun site n'est connecté : colle ton code de connexion sur l'accueil."}
@@ -761,8 +460,7 @@ class Outbox:
         for sid, info in view.items():
             if info["state"] == "no_me":
                 no_me += 1
-            elif info["state"] in TO_SEND or (info["state"] == "sent" and self._stale(sid)
-                                              and self._record(sid).get("old") != __version__):
+            elif info["state"] in TO_SEND:
                 todo.append(sid)
         self._enqueue(sorted(todo), now=True)
         return {"ok": True, "queued": len(todo), "no_me": no_me}
@@ -781,6 +479,11 @@ class Outbox:
         meta = settings.read_json(os.path.join(d, "meta.json"))
         if isinstance(meta, dict) and self.allowed(meta, site) and me_known(meta) and not self._superseded(sid, meta):
             self._enqueue([sid])
+
+    def on_its_way(self, sid: str) -> bool:
+        """Cette partie attend son tour, est en train de partir, ou est déjà arrivée."""
+        site, rec = load_site(), self._record(sid)
+        return bool(site and rec.get("site") == site["url"] and (rec.get("pending") or rec.get("sent_at")))
 
     def resume(self) -> None:
         """Au démarrage : reprend les envois interrompus par la fermeture de l'appli."""
@@ -835,27 +538,23 @@ class Outbox:
                 error = SyncError("Ce débrief n'a pas pu être préparé pour l'envoi (%s)." % type(e).__name__)
             self._settle(sid, error)
 
-    def _stale(self, sid: str) -> bool:
-        d = self.host.session_dir(sid)
-        analysis = settings.read_json(os.path.join(d, "analysis.json")) if d else None
-        return isinstance(analysis, dict) and analysis.get("app_version") != __version__
-
     def _deliver(self, sid: str) -> SyncError | None:
         while self.host.busy(sid):              # une analyse est en cours : on enverra son résultat
             time.sleep(0.2)
         site, d = self._wanted(sid), self.host.session_dir(sid)
         if not site or not d:
             return None
-        old = None
-        if self._stale(sid) and self.host.refresh(sid):
-            # Le débrief d'avant est intact : il part tel quel, plutôt que de manquer sur le site.
-            old = __version__
-        package, key, scrub = build(sid, d, lambda champion: self.host.portrait(sid, champion),
-                                    settings.load_config().get("me"))
-        if package["simulated"] and not self.allowed({"simulated": True}, site):
+        # L'empreinte est prise avant de lire : si la partie change pendant l'envoi, elle repartira.
+        key = content_key(settings.read_json(os.path.join(d, "meta.json"), {}) or {})
+        try:
+            doc = releve.write(sid, d, pipeline.game_tables, lambda champion: self.host.portrait(sid, champion))
+            body = releve.pack(doc, releve.names_of(d, settings.load_config().get("me")))
+        except releve.ReleveError as e:
+            raise SyncError(str(e)) from None
+        if doc["simulated"] and not self.allowed({"simulated": True}, site):
             raise SyncError("Une partie simulée ne part pas sur le site.")
         try:
-            answer = request(site, "POST", "/api/v1/games", pack(package, scrub), SEND_TIMEOUT)
+            answer = request(site, "POST", "/api/v1/games", body, SEND_TIMEOUT)
         except SyncError as e:
             if e.retry and e.status is None:    # un refus donné avant la fin de l'envoi ressemble à une coupure
                 ping(site)                      # le site répond-il, et reconnaît-il le code ?
@@ -864,8 +563,8 @@ class Outbox:
             raise SyncError("Cette adresse ne répond pas comme un site Jungle Diff. Vérifie l'adresse, ou crée un "
                             "nouveau code.")
         now = time.time()
-        self._note(sid, site=site["url"], uid=package["uid"], id=str(answer["id"]), key=key, sent_at=now, error=None,
-                   pending=False, old=old)
+        self._note(sid, site=site["url"], uid=doc["uid"], id=str(answer["id"]), key=key, sent_at=now, error=None,
+                   pending=False)
         self._update_site(last_sent=now)
         settings.session_log(d)("Débrief envoyé au site.")
         return None

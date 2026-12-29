@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from analyse import economy
-from jungledebrief import sim
 
+from partie import ITEMS
 from test_story import BLUE, JUNGLERS, LENGTH, MID, PLAYERS, RED, death, deaths, world
 
 CHAMPS = BLUE + RED
@@ -26,7 +26,7 @@ def minutes(step=60.0, upto=LENGTH, lee_bonus=10.0, eve_pocket=None):
 
 
 def purchase(t, item_id, approx=False):
-    info = sim.ITEMS[item_id]
+    info = ITEMS[item_id]
     return {"t": float(t), "id": item_id, "approx": approx, "name": info["name"], "total": info["total"],
             "completed": info["completed"], "boots_done": info["boots_done"],
             "minor": info["trinket"] or info["consumable"]}

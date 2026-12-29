@@ -19,7 +19,7 @@ import traceback
 import cv2
 import numpy as np
 
-from . import __version__, gameapi, lcu, locate, lol, rofl, screen, settings
+from . import __version__, gameapi, lcu, locate, lol, pont, rofl, screen, settings
 from .gameapi import ApiError
 
 STATE_LABELS = {
@@ -45,6 +45,8 @@ PICK_RETRY_S = 15.0          # délai avant de retester une image déjà écart�
 STILL_FROM_S = 60.0          # avant, la minimap peut vraiment rester immobile (tout le monde attend)
 STILL_MIN_S = 20.0           # image identique pendant ce temps de jeu : ce qu'on filme n'est plus le replay en direct
 MIN_PARTIAL_S = settings.MIN_PARTIAL_S
+CLOSE_IT, SOON = "Enregistré : tu peux fermer le replay. ", "Ton résumé arrive."
+READING = "Je lis les images, puis la partie est prête à partir."          # sans l'analyse : le résumé se lit sur le site
 MIN_ROWS = 20                # nombre d'images en dessous duquel l'analyse n'est pas possible (voir pipeline)
 REFUSED_MAX = 8              # appels refusés de suite (plus personne n'écoute) : le replay est fermé
 ERRORS_MAX = 25              # appels sans réponse de suite, quelle que soit la raison
@@ -278,7 +280,7 @@ class Recorder:
                 self._record_manual()
             self._write_frames()
             self._save_meta(status="captured", frames=len(self._rows), captured_until=self.game_time)
-            self.notify("Jungle Diff", "Enregistré : tu peux fermer le replay. Ton résumé arrive." if self.chain
+            self.notify("Jungle Diff", (CLOSE_IT + (SOON if pont.present() else READING)) if self.chain
                         else "Capture terminée. Tu peux revenir dans l'appli.", "Capture terminée")
             if self.process_after:
                 self._retry_client_data()
@@ -350,7 +352,7 @@ class Recorder:
             try:
                 from . import pipeline
                 _players, _portraits, version = pipeline._resolve_players(meta, lambda m: None)
-                pipeline._game_tables(meta, version, lambda m: None)
+                pipeline.game_tables(meta, version=version)
             except Exception as e:              # l'analyse refera la demande et dira ce qui ne va pas
                 self._log(f"Portraits et tables non préparés à l'avance ({type(e).__name__}).")
         self._warm = threading.Thread(target=run, name="recorder-warm", daemon=True)

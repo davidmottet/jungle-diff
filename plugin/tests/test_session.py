@@ -8,8 +8,8 @@ import time
 
 import pytest
 
-from conftest import fake_ddragon, make_rofl
-from jungledebrief import ddragon, gameapi, lol, recorder, screen, server, session, settings, sim
+from simulation import fake_ddragon, make_rofl
+from jungledebrief import ddragon, gameapi, lol, pipeline, recorder, releve, screen, server, session, settings, sim, systeme
 
 GAME = "/Applications/League of Legends.app/Contents/LoL/Game/LeagueofLegends.app/Contents/MacOS/LeagueofLegends"
 
@@ -127,20 +127,17 @@ def test_two_games_in_a_row(world):
     first = w.download(7000000101)
     w.ready(7000000101)
     assert w.opened("premier") == "r-7000000101"
-    draft = w.app.brief("r-7000000101")
-    assert draft["stage"] == "premier" and draft["brief"]["pending"] is True
     w.nothing_starts(0.6)                                   # téléchargé, pas encore lancé
     w.watch(first)
     rec = w.filming()
     st = w.app.chain.status()
     assert st["phase"] == "busy" and st["eta"] > 0 and st["session"] == rec.session_id
-    assert w.app.brief("r-7000000101")["brief"]["id"] == rec.session_id          # la capture prend la suite
     sid = w.opened()
     assert sid == rec.session_id and rec.status()["state"] == "done"
     assert w.app.chain.open["draft"] == "r-7000000101"      # la page ouverte se complète sur place
-    assert w.app.brief(sid)["stage"] == "complet" and w.app.brief("r-7000000101")["brief"]["id"] == sid
-    assert [s[1] for s in w.said] == ["Enregistré : tu peux fermer le replay. Ton résumé arrive.",
-                                      "Ton résumé est prêt : à lire pendant la file ou la draft."]
+    assert [s[1] for s in w.said] == [
+        "Enregistré : tu peux fermer le replay. Je lis les images, puis la partie est prête à partir.",
+        "Partie enregistrée. Envoie-la sur ton site depuis l'appli pour lire ton débrief."]
     meta = settings.read_json(os.path.join(rec.session_dir, "meta.json"))
     assert meta["replay"]["game_id"] == 7000000101 and meta["timing"]["images"] > 100 and meta["interrupted"] is None
     w.nothing_starts()                                      # le même replay est encore ouvert, en pause à la fin
@@ -251,7 +248,8 @@ def test_switch_turned_off_during_a_capture(world):
     assert w.app.update_config({"chain": False})["config"]["chain"] is False
     w.until(lambda: not rec.alive(), 240, "fin de la capture")
     assert rec.status()["state"] == "done" and w.app.chain.open == seen
-    assert [s[1] for s in w.said] == ["Enregistré : tu peux fermer le replay. Ton résumé arrive."]
+    assert [s[1] for s in w.said] == [
+        "Enregistré : tu peux fermer le replay. Je lis les images, puis la partie est prête à partir."]
     w.watch(w.download(7000000108))
     w.nothing_starts()
     assert w.app.update_config({"chain": True})["ok"] and w.app.chain.status()["open"] is None       # rien à rouvrir
@@ -278,8 +276,8 @@ def test_replay_closed_halfway_keeps_what_was_filmed(world):
     meta = settings.read_json(os.path.join(rec.session_dir, "meta.json"))
     assert sid == rec.session_id and meta["status"] == "done" and meta["interrupted"] == "closed"
     assert 195 < meta["captured_until"] < 300 and abs(meta["length"] - meta["captured_until"]) < 2
-    analysis = settings.read_json(os.path.join(rec.session_dir, "analysis.json"))
-    assert any("Seul le début de la partie" in text for text in analysis["warnings"])
+    told = releve.write(sid, rec.session_dir, pipeline.game_tables)["capture"]
+    assert told["length"] < 300 and told["replay_length"] == 420.0          # de quoi dire que seul le début est filmé
 
 
 def test_replay_closed_at_once_can_be_watched_again(world):
@@ -365,32 +363,8 @@ def test_a_download_nobody_watched_gets_old(world, monkeypatch):
     w.until(lambda: path in w.app.chain.old, 10)
     w.watch(path)
     w.nothing_starts()
-    assert w.app.brief("r-7000000115")["brief"]["pending"] is False
-
-
-def test_brief_uses_earlier_games_only(world, sim_run):
-    """L'historique d'un résumé : les parties d'avant, jamais celle-ci, les suivantes, ni les simulées."""
-    from analyse import brief
-    seen = []
-    real = brief.payload
-    root = settings.sessions_dir()
-    for i, (number, simulated) in enumerate([(7000000201, False), (7000000202, False), (7000000203, True)]):
-        d = os.path.join(root, "20261201-10000%d" % i)
-        shutil.copytree(sim_run["dir"], d, ignore=shutil.ignore_patterns("frames"))
-        meta = settings.read_json(os.path.join(d, "meta.json"))
-        meta["replay"] = dict(meta["replay"], game_id=number)
-        settings.write_json(os.path.join(d, "meta.json"), dict(meta, simulated=simulated, created=1000.0 + i))
-    brief.payload = lambda d, rows: seen.append([r["id"] for r in rows]) or real(d, rows)
-    try:
-        out = world.app.brief("20261201-100001")
-        world.app.demo = True
-        world.app.brief("20261201-100001")
-    finally:
-        brief.payload = real
-        world.app.demo = False
-    assert out["stage"] == "complet"
-    assert not any("100002" in sid for sid in seen[0])
-    assert all(world.app.brief(sid) is None for sid in ("../secret", "r-1", "inconnu"))
+    draft = settings.read_json(os.path.join(settings.app_dir(), "drafts", "r-7000000115", "meta.json"))
+    assert draft["status"] == "cancelled"                   # le premier jet n'annonce plus de suite
 
 
 def test_time_left_is_measured_not_promised():
@@ -420,7 +394,6 @@ def test_time_left_learns_from_this_mac(app_home):
 
 def test_preparing_during_the_capture_does_not_change_the_result(sim_run, tmp_path, monkeypatch):
     """Portraits et tables lus à l'avance ou pendant l'analyse : le débrief est le même, au chiffre près."""
-    from jungledebrief import pipeline
     out, calls = [], []
     for warm in (False, True):
         monkeypatch.setenv("JUNGLEDEBRIEF_HOME", str(tmp_path / ("chaud" if warm else "froid")))
@@ -449,20 +422,20 @@ def test_preparing_during_the_capture_does_not_change_the_result(sim_run, tmp_pa
             rec._warm_up()
             rec._warm.join(30)
             before = len(calls)
-        analysis = pipeline.process(d)
+        pipeline.process(d)
         if warm:
             assert len(calls) == before                     # plus rien à télécharger pendant l'analyse
-        out.append((json.dumps(analysis, sort_keys=True),
-                    open(os.path.join(d, "tracks.json"), "rb").read()))
+        out.append((json.dumps(releve.write("session", d, pipeline.game_tables), sort_keys=True),
+                    open(os.path.join(d, "positions.json"), "rb").read()))
     assert calls and out[0] == out[1]
 
 
 def test_background_priority_is_only_asked_on_a_mac(monkeypatch):
     calls = []
     monkeypatch.setattr(os, "setpriority", lambda *a: calls.append(a))
-    monkeypatch.setattr(lol.sys, "platform", "linux")
+    monkeypatch.setattr(systeme.sys, "platform", "linux")
     assert lol.set_background(True) is False and calls == []
-    monkeypatch.setattr(lol.sys, "platform", "darwin")
+    monkeypatch.setattr(systeme.sys, "platform", "darwin")
     assert lol.set_background(True) is True and lol.set_background(False) is True
     assert calls == [(4, 0, 0x1000), (4, 0, 0)]
 
@@ -472,7 +445,7 @@ def test_replays_and_real_games_are_told_apart(tmp_path, monkeypatch):
     rofl.write_bytes(b"x")
     lines = ("  11 %s %s -Locale=fr_FR\n  12 %s 127.0.0.1 5110 cle 42\n"
              "  13 /Applications/LeagueClient\n") % (GAME, rofl, GAME)
-    monkeypatch.setattr(lol.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": lines})())
+    monkeypatch.setattr(systeme.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": lines})())
     assert lol.games() == [{"pid": 11, "rofl": str(rofl), "is_game": True, "replay": True},
                            {"pid": 12, "rofl": None, "is_game": True, "replay": False}]
     assert lol.running_game()["pid"] == 11

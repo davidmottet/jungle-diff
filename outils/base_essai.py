@@ -4,17 +4,17 @@
     python outils/base_essai.py --fabriquees 20     aucun débrief réel : des parties inventées, toujours les mêmes
     python outils/base_essai.py --debriefs DOSSIER  un autre dossier que celui de l'appli
 
-Chaque partie est racontée deux fois : de ton point de vue, puis de celui du jungler d'en face, avec l'analyse refaite
-comme par « Changer de joueur ». Le même adversaire croisé deux fois donne le même compte (« adverse-01 »,
+Chaque partie part deux fois : de ton point de vue, puis de celui du jungler d'en face (le même relevé, où seul le joueur
+choisi change). Le même adversaire croisé deux fois donne le même compte (« adverse-01 »,
 « adverse-02 »…).
 
 Les débriefs d'origine sont seulement lus : tout se passe sur une copie temporaire, sans les images. Le fichier produit
-passe par le même filtre que l'envoi au site (plugin/jungledebrief/sync.py) : aucun pseudo dedans. Le numéro de la partie chez
+passe par le même filtre que l'envoi au site (plugin/jungledebrief/releve.py) : aucun pseudo dedans. Le numéro de la partie chez
 Riot, qui mènerait aux dix joueurs, est remplacé par un simple rang. Le fichier vient quand même de vraies parties : il
 est lisible par toi seul, et l'outil refuse de l'écrire à un endroit que git pourrait envoyer.
 
-Le fichier : du JSON compressé, une ligne par partie, {"compte":"joueur","partie":{…}}, où « partie » a la forme de ce
-que l'appli envoie au site. « partie » vaut null pour un compte sans partie. Il se charge avec la commande
+Le fichier : du JSON compressé, une ligne par partie, {"compte":"joueur","partie":{…}}, où « partie » est un relevé
+(docs/RELEVE.md), comme le plugin les envoie au site : c'est le site qui en fait l'analyse. « partie » vaut null pour un compte sans partie. Il se charge avec la commande
 `charger_essai` du site.
 """
 from __future__ import annotations
@@ -36,7 +36,8 @@ import unicodedata
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "plugin")]
 
-from jungledebrief import __version__, pipeline, settings, sync      # noqa: E402
+from analyse import __version__ as ANALYSIS, releve as reader, run      # noqa: E402
+from jungledebrief import pipeline, releve, settings, sync      # noqa: E402
 
 OUTPUT = os.path.join(ROOT, "base-essai.jsonl.gz")
 LAST = 40                       # les parties les plus récentes suffisent pour développer
@@ -110,12 +111,12 @@ def sources(root: str, last: int, simulated: bool = False) -> tuple[list[str], l
             why = "partie simulée"
         elif not sync.me_known(meta):
             why = "personne n'est choisi : dis dans l'appli quel joueur tu es"
-        elif sync.uid_for(sid, meta) in seen:
+        elif releve.uid_for(sid, meta) in seen:
             why = "même partie capturée à nouveau depuis"
         elif len(kept) >= last:
             why = "plus ancienne que les %d dernières (--dernieres)" % last
         else:
-            seen.add(sync.uid_for(sid, meta))
+            seen.add(releve.uid_for(sid, meta))
             kept.append(sid)
         if why:
             skipped.append((sid, why))
@@ -124,7 +125,7 @@ def sources(root: str, last: int, simulated: bool = False) -> tuple[list[str], l
 
 def ranks(root: str, sids: list[str]) -> dict[str, int]:
     """La place de chaque partie dans l'ordre où elles ont été jouées, pour ne pas donner son numéro chez Riot."""
-    numbers = {sid: sync.game_number(settings.read_json(os.path.join(root, sid, "meta.json"))) for sid in sids}
+    numbers = {sid: releve.game_number(settings.read_json(os.path.join(root, sid, "meta.json"))) for sid in sids}
     return {sid: i for i, sid in enumerate(sorted((s for s in sids if numbers[s]), key=numbers.get), 1)}
 
 
@@ -150,21 +151,6 @@ class Opponents:
         return account
 
 
-def point_of_view(d: str, champion: str) -> dict:
-    """Refait le débrief `d` vu de ce joueur, comme « Changer de joueur », sans toucher aux réglages de l'appli."""
-    analysis = settings.read_json(os.path.join(d, "analysis.json"))
-    meta = settings.read_json(os.path.join(d, "meta.json"))
-    for p in analysis["players"]:
-        p["me"] = p["champion"] == champion
-    meta.update(me_source="choice", me=None, players=analysis["players"])
-    settings.write_json(os.path.join(d, "analysis.json"), analysis)
-    settings.write_json(os.path.join(d, "meta.json"), meta)
-    done = pipeline.reanalyse(d, keep_better=True)
-    if (done.get("me") or {}).get("champion") != champion:
-        raise pipeline.PipelineError("Le changement de joueur n'a pas été pris en compte.")
-    return done
-
-
 def portraits_of(meta: dict):
     """La fonction qui donne le portrait d'un champion, dessiné pour une partie simulée, sinon pris chez Data Dragon."""
     if meta.get("simulated"):
@@ -184,7 +170,7 @@ def portraits_of(meta: dict):
 
 def _why(e: Exception) -> str:
     """La raison d'un échec. Hors des messages de l'appli, le type seulement : le reste pourrait citer un pseudo."""
-    return str(e) if isinstance(e, (sync.SyncError, pipeline.PipelineError)) else "erreur %s" % type(e).__name__
+    return str(e) if isinstance(e, (releve.ReleveError, reader.Refused, pipeline.PipelineError)) else "erreur %s" % type(e).__name__
 
 
 class Builder:
@@ -203,21 +189,21 @@ class Builder:
         d = os.path.join(self.work, sid)
         try:
             shutil.copytree(src, d, ignore=LEFT)
-            views = self._views(sid, d, others)
+            meta = settings.read_json(os.path.join(d, "meta.json"))
+            doc = releve.write(sid, d, pipeline.game_tables, portraits_of(meta))
+            if not meta.get("simulated"):
+                # L'empreinte d'un numéro de partie se retrouve en les essayant tous ; avec une clé jetée, non.
+                doc["uid"] = hmac.new(self.key, sid.encode("utf-8"), hashlib.sha256).hexdigest()
+                doc["order"] = self.order.get(sid)
+            names = releve.names_of(d, self.my_name)
+            views = self._views(sid, meta, doc, others)
         except Exception as e:                  # un débrief abîmé n'empêche pas de préparer les autres
             self.skipped.append((sid, "débrief illisible (%s)" % _why(e)))
             views = []
         for account, champion in views:
             try:
-                if champion:
-                    point_of_view(d, champion)
-                meta = settings.read_json(os.path.join(d, "meta.json"))
-                package, _key, scrub = sync.build(sid, d, portraits_of(meta), self.my_name)
-                if not meta.get("simulated"):
-                    # L'empreinte d'un numéro de partie se retrouve en les essayant tous ; avec une clé jetée, non.
-                    package["uid"] = hmac.new(self.key, sid.encode("utf-8"), hashlib.sha256).hexdigest()
-                    package["order"] = self.order.get(sid)
-                raw = gzip.decompress(sync.pack(package, scrub))                    # refuse s'il reste un pseudo
+                seen_by = dict(doc, me={"champion": champion, "source": "choice"}) if champion else doc
+                raw = gzip.decompress(releve.pack(seen_by, names))                  # refuse s'il reste un pseudo
             except Exception as e:
                 self.skipped.append((sid, "%s : %s" % (account, _why(e))))
                 continue
@@ -225,25 +211,22 @@ class Builder:
             self.games[account] = self.games.get(account, 0) + 1
         shutil.rmtree(d, ignore_errors=True)
 
-    def _views(self, sid: str, d: str, others) -> list[tuple[str, str | None]]:
+    def _views(self, sid: str, meta: dict, doc: dict, others) -> list[tuple[str, str | None]]:
         """Les points de vue à raconter : (compte, champion), ou None pour le joueur déjà choisi."""
-        analysis = settings.read_json(os.path.join(d, "analysis.json"))
-        if analysis.get("app_version") != __version__:
-            try:
-                analysis = pipeline.reanalyse(d, keep_better=True)
-            except Exception as e:
-                self.notes.append((sid, "analyse d'une ancienne version gardée telle quelle (%s)" % _why(e)))
+        analysis = run.analyse(reader.check(doc))["analysis"]           # comme le fera le site : qui était jungler ?
+        if not analysis["me"]:
+            raise releve.ReleveError("Personne n'est choisi dans cette partie.")
         mine, foe = analysis["me"]["team"], "red" if analysis["me"]["team"] == "blue" else "blue"
         junglers = {t: ((analysis.get("teams") or {}).get(t) or {}).get("champion") for t in (mine, foe)}
-        players = {p["champion"]: p for p in analysis["players"]}
+        named = {p["champion"]: p for p in meta.get("players") or []}               # les pseudos ne sont que là
         if analysis["me"]["champion"] != junglers[mine]:
             self.notes.append((sid, "« %s » n'y était pas jungler : gardée, et le jungler d'en face aussi" % BASE))
         views: list[tuple[str, str | None]] = [(BASE, None)]
-        if junglers[foe] in players:
-            views.append((self.opponents.account(players[junglers[foe]]), junglers[foe]))
+        if junglers[foe]:
+            views.append((self.opponents.account(named.get(junglers[foe]) or {}), junglers[foe]))
         else:
             self.skipped.append((sid, "jungler d'en face inconnu"))
-        return views + [(account, p["champion"]) for account, role in others for p in analysis["players"]
+        return views + [(account, p["champion"]) for account, role in others for p in doc["players"]
                         if p["team"] == mine and p.get("position") == role]
 
 
@@ -300,7 +283,7 @@ def fabricate(root: str, count: int) -> dict[str, list[tuple[str, str]]]:
         settings.write_json(os.path.join(base, "analysis.json"), {
             "players": _made_players(rnd, i), "calibration": {"quality": round(rnd.uniform(0.75, 0.95), 2)}})
         settings.write_json(os.path.join(base, "meta.json"), {
-            "created": float(created), "app_version": __version__, "game_version": "16.24.1", "sample_dt": 1.0,
+            "created": float(created), "app_version": ANALYSIS, "game_version": "16.24.1", "sample_dt": 1.0,
             "speed": 8, "mode": "auto", "minimap": {"verified": True}, "players_source": "simulation"})
         d = os.path.join(root, sid)
         longgame.write_session(base, d, seed=100 + i, minutes=9 if i == MADE_SHORT else rnd.uniform(19, 41),
