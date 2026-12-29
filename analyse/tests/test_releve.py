@@ -116,6 +116,17 @@ def test_what_is_out_of_bounds_is_refused(doc, where, value):
     assert e.message.endswith(".") and "Zorglub" not in e.message
 
 
+def test_a_word_in_the_place_of_a_figure_costs_nothing_else(doc):
+    """Un chiffre du client donné en toutes lettres est laissé de côté : le reste du débrief n'en souffre pas."""
+    odd = copy.deepcopy(doc)
+    odd["client"]["participants"][0]["stats"].update(visionScore="beaucoup", goldEarned=[1], kills={"x": 1, "y": 2})
+    odd["client"]["frames"][3]["participantFrames"]["1"].update(totalGold="riche", position=None)
+    clean = releve.check(odd)
+    assert not {"visionScore", "goldEarned", "kills"} & set(clean["client"]["participants"][0]["stats"])
+    assert clean["client"]["frames"][3]["participantFrames"]["1"]["position"] is None
+    assert run.missing(run.analyse(clean)["analysis"]) == []
+
+
 def test_a_hostile_body_is_stopped_early(doc):
     with pytest.raises(releve.Refused):
         releve.read(b"")
