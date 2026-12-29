@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from django.core.management import CommandError, call_command
-from django.db import connection, transaction
+from django.db import OperationalError, connection, transaction
 from django.test import SimpleTestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
@@ -232,6 +232,33 @@ class Failures(SiteTest):
         self.assertEqual((Releve.objects.get().state, Releve.objects.get().tries), ("waiting", 0))
 
 
+    def test_a_base_that_goes_away_is_not_the_fault_of_the_game(self):
+        """La base s'arrête au moment de ranger le débrief : la partie reprend sa place, sans jamais tourner sans fin."""
+        self.sent(analysed=False)
+        command = travailler.Command()
+        command.last_user, command.dropped, command.next_round = None, None, time.monotonic() + 3600
+        down = mock.patch.object(analyses, "_keep", side_effect=OperationalError)
+        with mock.patch.object(analyses, "compute", here):
+            for tries in (1, 2):
+                with down, self.assertRaises(OperationalError):
+                    command._turn()
+                self.assertEqual((Releve.objects.get().state, Releve.objects.get().tries), ("running", tries))
+            self.assertTrue(command._turn())
+        job = Releve.objects.get()
+        self.assertEqual((job.state, job.error, job.tries), ("done", "", 3))
+
+    def test_a_round_cut_short_is_done_again(self):
+        """Après un redémarrage de la machine, la base peut arriver après le service : le tri des parties n'attend pas une heure."""
+        self.sent()
+        command = travailler.Command()
+        command.last_user, command.dropped = None, None
+        with mock.patch.object(analyses, "refresh", side_effect=OperationalError), self.assertRaises(OperationalError):
+            command._round()
+        self.assertLessEqual(command.next_round - time.monotonic(), travailler.AGAIN_S)
+        command._round()
+        self.assertGreater(command.next_round - time.monotonic(), 3000)
+
+
 class Again(SiteTest):
     """Une règle change : tout se refait, et le plugin n'y est pour rien."""
 
@@ -266,9 +293,11 @@ class Again(SiteTest):
         Game.objects.update(computed_version="0.6.0")
         self.assertEqual(analyses.refresh()[0], 1)
 
-    def test_people_go_first_then_each_account_in_turn(self):
-        for n in (1, 2, 3):
+    def test_each_account_in_turn_and_people_before_the_rest(self):
+        """Un compte qui envoie sans arrêt ne bloque ni les envois des autres, ni leurs analyses de fond."""
+        for n in (1, 2):
             self.sent(releve(n))
+        self.sent(releve(3), self.other_token)
         analyses.ask(Releve.objects.all(), background=True)
         self.sent(releve(4), analysed=False)
         self.sent(releve(5), analysed=False)
@@ -278,8 +307,8 @@ class Again(SiteTest):
             last = job.game.user_id
             order.append((job.background, job.game.uid))
         uid = lambda n: releve(n)["uid"]                                                        # noqa: E731
-        self.assertEqual(order[:3], [(False, uid(4)), (False, uid(6)), (False, uid(5))])
-        self.assertEqual([b for b, _uid in order[3:]], [True] * 3)
+        self.assertEqual(order[:4], [(False, uid(4)), (False, uid(6)), (False, uid(5)), (True, uid(3))])
+        self.assertEqual({u for _b, u in order[4:]}, {uid(1), uid(2)})
 
     def test_command(self):
         self.sent(releve(1))

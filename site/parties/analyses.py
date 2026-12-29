@@ -16,7 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from django.conf import settings
-from django.db import transaction
+from django.db import InterfaceError, OperationalError, transaction
 from django.db.models import Case, F, Q, Value, When
 from django.utils import timezone
 
@@ -74,16 +74,19 @@ def outdated():
         ~Q(version=version()) | Q(state=State.DONE) & ~Q(game__computed_version=F("version")))
 
 
-def refresh() -> tuple[int, int]:
+def refresh(alive=lambda: None) -> tuple[int, int]:
     """Après une mise à jour : (analyses redemandées, parties sans relevé dont les tables ont été refaites)."""
     asked = ask(outdated(), background=True)
-    return asked, refill(Game.objects.filter(releve=None).exclude(computed_version=version()))
+    return asked, refill(Game.objects.filter(releve=None).exclude(computed_version=version()), alive)
 
 
-def refill(games) -> int:
-    """Refait les tables de ces parties reçues avant la version 0.7, à partir de leur débrief, seul gardé."""
+def refill(games, alive=lambda: None) -> int:
+    """Refait les tables de ces parties reçues avant la version 0.7, à partir de leur débrief, seul gardé.
+
+    `alive` est appelée à chaque partie : des milliers de parties prennent plus d'une minute."""
     done = 0
     for pk in list(games.values_list("pk", flat=True)):
+        alive()
         try:
             with transaction.atomic():
                 game = Game.objects.select_for_update().filter(pk=pk).first()     # un renvoi peut arriver en même temps
@@ -158,13 +161,14 @@ def _wall() -> int:
 def claim(last_user: int | None = None) -> Releve | None:
     """Prend la prochaine analyse, ou rien. Plusieurs services peuvent la lancer ensemble : chacun a la sienne.
 
-    `last_user` : le compte servi juste avant. Un autre passe d'abord, pour qu'un gros envoi ne bloque pas tout le monde.
+    `last_user` : le compte servi juste avant. Un autre passe d'abord, pour qu'un gros envoi ne bloque pas tout le monde,
+    pas même les analyses que personne n'attend. Dans un même compte, ce qui est attendu passe devant.
     """
     now = timezone.now()
     dropped = Q(state=State.RUNNING, started__lt=now - timedelta(seconds=_wall() + SPARE_S))
     job = Releve.objects.select_for_update(skip_locked=True, of=("self",)).select_related("game").defer(
         "game__payload", "game__digest").filter(Q(state=State.WAITING) | dropped).order_by(
-        "background", Case(When(game__user=last_user, then=Value(1)), default=Value(0)), "asked", "pk").first()
+        Case(When(game__user=last_user, then=Value(1)), default=Value(0)), "background", "asked", "pk").first()
     if job is None:
         return None
     if job.tries >= MAX_TRIES:
@@ -175,14 +179,17 @@ def claim(last_user: int | None = None) -> Releve | None:
     return job
 
 
-def release(job: Releve) -> None:
-    """Rend une analyse interrompue : le service s'arrête, une autre fois sera la bonne."""
-    Releve.objects.filter(pk=job.pk, ticket=job.ticket, state=State.RUNNING).update(
-        state=State.WAITING, started=None, tries=max(0, job.tries - 1))
+def release(job: Releve, counted: bool = False) -> None:
+    """Rend une analyse interrompue : le service s'arrête, une autre fois sera la bonne.
+
+    `counted` : l'essai compte. Une partie qui ferait échouer la base à chaque fois ne tourne donc pas sans fin."""
+    _mine(job).update(state=State.WAITING, started=None, tries=job.tries if counted else max(0, job.tries - 1))
 
 
 def work(job: Releve) -> bool:
-    """Fait l'analyse prise par `claim` et range le résultat. Rend faux si elle a échoué. Ne lève rien."""
+    """Fait l'analyse prise par `claim` et range le résultat. Rend faux si elle a échoué.
+
+    Lève seulement l'erreur d'une base qui ne répond plus : la partie n'y est pour rien, elle est à reprendre (`release`)."""
     if job.state == State.FAILED:
         return False
     try:
@@ -190,6 +197,8 @@ def work(job: Releve) -> bool:
         return _keep(job, docs)
     except Failed as e:
         code, detail = e.code, e.detail
+    except (OperationalError, InterfaceError):
+        raise
     except Exception as e:                      # l'enregistrement a échoué : le type suffit, le message citerait la partie
         code, detail = "failed", type(e).__name__
     log.error("Partie %s : analyse en échec (%s%s).", job.pk, code, detail and " ; " + detail)

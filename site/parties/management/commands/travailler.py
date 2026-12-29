@@ -19,6 +19,7 @@ from parties import analyses, journal, limits
 log = logging.getLogger("parties.travailler")
 EVERY_S = 1.0                       # entre deux regards sur une file vide
 AWAY_S = 10.0                       # entre deux essais quand la base ne répond pas
+AGAIN_S = 60.0                      # avant de refaire un tour de ménage que la base a interrompu
 ROUND = timedelta(hours=1)          # entre deux tours de ménage
 ALIVE = Path("/tmp/vivant")         # touché dès que la base a répondu : scripts/healthcheck.py regarde sa date
 
@@ -37,7 +38,7 @@ class Command(BaseCommand):
         def stop(*_):
             raise Stop
         signal.signal(signal.SIGTERM, stop)
-        self.last_user, self.next_round = None, 0.0
+        self.last_user, self.next_round, self.dropped = None, 0.0, None
         log.info("Service d'analyse prêt (analyse %s).", analyses.version())
         try:
             while True:
@@ -60,6 +61,9 @@ class Command(BaseCommand):
     def _turn(self) -> bool:
         if time.monotonic() >= self.next_round:
             self._round()
+        if self.dropped:                        # la base est revenue : la partie en cours à ce moment-là reprend sa place
+            analyses.release(self.dropped, counted=True)
+            self.dropped = None
         job = analyses.claim(self.last_user)
         ALIVE.touch()
         if job is None:
@@ -71,12 +75,16 @@ class Command(BaseCommand):
         except (Stop, KeyboardInterrupt):
             analyses.release(job)
             raise
+        except DatabaseError:
+            self.dropped = job
+            raise
         return True
 
     def _round(self) -> None:
-        self.next_round = time.monotonic() + ROUND.total_seconds()
+        self.next_round = time.monotonic() + AGAIN_S
         journal.purge()
         limits.purge()
-        asked, done = analyses.refresh()
+        asked, done = analyses.refresh(alive=ALIVE.touch)
+        self.next_round = time.monotonic() + ROUND.total_seconds()
         if asked or done:
             log.info("Analyse à refaire : %d parties. Tables refaites pour %d parties d'avant la version 0.7.", asked, done)
