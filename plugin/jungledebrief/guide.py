@@ -37,8 +37,9 @@ class Guide(session.Chain):
 
     def __init__(self, app, demo: bool = False):
         super().__init__(app, demo)
-        self.pairing = appairage.Pairing(app.outbox, linked=lambda: self._check(now=True))
+        self.pairing = appairage.Pairing(app.outbox, linked=self._linked)
         self.link: str | None = None            # adresse arrivée par un lien, à confirmer
+        self.target: str | None = None          # le site auquel on est en train de se relier
         self.typing = False                     # tu veux donner une autre adresse
         self.asked = False                      # l'autorisation de l'écran vient d'être demandée
         self.allowed: bool | None = None
@@ -49,6 +50,7 @@ class Guide(session.Chain):
         self.replay: dict | None = None         # le replay ouvert : {"key", "path", "state", "at", …}
         self.last: dict | None = None           # ce que la dernière capture est devenue
         self._followed: str | None = None
+        self._told: str | None = None           # ce que le site attend de toi, déjà dit pour les parties gardées
         self._missed = 0
         self._checked = 0.0
         self._resent = time.monotonic()
@@ -85,6 +87,7 @@ class Guide(session.Chain):
         if busy and rec.state != "processing" and not rec.interrupted:
             return
         self._resend()
+        self._remind()
         seen = self._look(busy)
         with self._lock:
             if not self.on or self._note_game(seen["in_game"]):
@@ -117,11 +120,21 @@ class Guide(session.Chain):
                 settings.save_config({"old_offered": True})
 
     def _resend(self) -> None:
-        """Le site était muet : les parties gardées repartent toutes seules, sans attendre un redémarrage."""
-        if not self.in_game and self.app.outbox.trouble() not in sync.STOPS and self.app.outbox.idle() \
+        """Le site était muet, ou attendait quelque chose de toi : les parties gardées repartent toutes seules."""
+        if not self.in_game and self.app.outbox.trouble() not in ("refused", sync.OLD_APP) and self.app.outbox.idle() \
                 and time.monotonic() - self._resent > RESEND_S:
             self._resent = time.monotonic()
             self.app.outbox.resume()
+
+    def _remind(self) -> None:
+        """Des parties gardées attendent, et le site attend quelque chose de toi : dit une fois, même après une réouverture."""
+        trouble = self.app.outbox.trouble()
+        if trouble not in ("account", sync.OLD_APP):
+            self._told = None
+        elif trouble != self._told and self.last is None and self.replay is None:
+            left = self.app.outbox.left()
+            if left:
+                self._told, self.last = trouble, {"state": "done", "sid": left[0], "reminder": True}
 
     # ---------------------------------------------------------------- le replay ouvert
     def _home(self) -> bool:
@@ -202,7 +215,7 @@ class Guide(session.Chain):
             self._note_end(rec, busy)
 
     def _note_end(self, rec, busy: bool) -> None:
-        if rec is None or rec.session_id == self._followed:
+        if rec is None or rec.session_id == self._followed or rec.state == "idle":     # « idle » : pas encore partie
             return
         if busy:
             if rec.status()["hint"] == "screen_permission":        # inutile d'attendre : il faut ton accord
@@ -242,9 +255,11 @@ class Guide(session.Chain):
         return None
 
     def _address(self) -> str | None:
-        """Le site auquel se relier : celui que tu as donné, sinon celui du paquet."""
+        """Le site auquel se relier : celui que tu viens de donner, sinon celui où tu l'es déjà, sinon celui du paquet.
+
+        Un site essayé puis abandonné ne prend jamais la place de celui auquel cet ordinateur est relié."""
         site = sync.load_site()
-        return self.app.config().get("site_address") or (site or {}).get("url") or appairage.default_site()
+        return self.target or (site or {}).get("url") or self.app.config().get("site_address") or appairage.default_site()
 
     def _filming(self, st: dict) -> tuple[str, dict]:
         eta = session.remaining(st, self.model())
@@ -276,15 +291,10 @@ class Guide(session.Chain):
         trouble = box.trouble()
         name = {"down": "site_muet", "account": "compte", sync.OLD_APP: "appli_ancienne", "other": "refusee"}.get(trouble)
         if name and (info["state"] == "error" or trouble in ("down", *sync.STOPS)):
-            return name, {"raison": info["error"] or box.message(), "hote": self._host()}
+            return name, {"raison": info["error"] or box.message(), "rappel": bool(last.get("reminder"))}
         if info["state"] == "error":
             return "refusee", {"raison": info["error"]}
         return "envoi", more
-
-    @staticmethod
-    def _host() -> str | None:
-        site = sync.load_site()
-        return sync.host_of(site["url"]) if site else None
 
     def _sent(self, last: dict) -> dict | None:
         meta = settings.read_json(os.path.join(settings.sessions_dir(), last["sid"], "meta.json"))
@@ -372,7 +382,7 @@ class Guide(session.Chain):
             if not out["ok"]:
                 return {"ok": False, "error": out["error"]}
             settings.save_config({"site_address": out["site"]["url"]})
-            self.typing = False
+            self.typing, self.target = False, None
             self._check(now=True)
             return None
         try:
@@ -386,13 +396,14 @@ class Guide(session.Chain):
 
     def _do_revenir(self, body: dict) -> None:
         self.pairing.cancel()
-        self.typing = False
-        site = sync.load_site()
-        if site:                                # toujours relié à l'ancien : on y reste
-            settings.save_config({"site_address": site["url"]})
+        self.typing, self.target = False, None
 
     def _do_relier(self, body: dict) -> dict | None:
         return self._pair(self._address())
+
+    def _linked(self) -> None:
+        self.target = None
+        self._check(now=True)
 
     def _pair(self, url: str | None) -> dict | None:
         if not url:
@@ -400,8 +411,9 @@ class Guide(session.Chain):
         out = self.pairing.start(url)
         if not out["ok"]:
             return out
-        self.typing = False
-        settings.save_config({"site_address": url})
+        self.typing, self.target = False, url
+        if not sync.load_site():                # retenue pour la prochaine ouverture ; sinon, seulement après ton accord
+            settings.save_config({"site_address": url})
         return self._open(self.pairing.page)
 
     def _do_lien(self, body: dict) -> dict | None:
@@ -420,16 +432,21 @@ class Guide(session.Chain):
         return None
 
     def _do_confirmer(self, body: dict) -> dict | None:
-        url = self.link
-        out = self._pair(url) if body.get("oui") is True and url else None
+        url, yes = self.link, body.get("oui") is True
+        if yes and url and body.get("hote") != sync.host_of(url):       # un autre lien est arrivé juste avant ton clic
+            return {"ok": False, "error": "L'adresse vient de changer. Relis-la avant de répondre."}
+        out = self._pair(url) if yes and url else None
         if not out:                             # sinon l'écran reste, avec ce qui n'a pas marché
             self.link = None
         return out
 
     def _do_delier(self, body: dict) -> None:
         self.pairing.cancel()
-        self.last = None
-        settings.save_config({"site_address": self._address()})        # pour le relier à nouveau sans rien retaper
+        self.last = self.target = None
+        keep = {"site_address": self._address()}                        # pour le relier à nouveau sans rien retaper
+        if self.app.outbox.left():
+            keep["old_offered"] = False         # des parties n'étaient pas encore parties : elles seront proposées
+        settings.save_config(keep)
         self.app.outbox.disconnect()
 
     # -- préparer

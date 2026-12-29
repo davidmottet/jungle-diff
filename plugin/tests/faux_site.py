@@ -25,6 +25,7 @@ class FakeSite:
         self.posts, self.requests, self.answers, self.games, self.alive = [], [], [], {}, True
         self.asked: list[dict] = []             # demandes pour relier un ordinateur : ce que la page montrerait
         self.token = TOKEN                      # révoqué ou remplacé par un test
+        self.cut = 0                            # nombre de réponses à couper au milieu, comme une ligne qui lâche
         self.every = 0.05                       # intervalle demandé à l'appli entre deux questions
         site = self
 
@@ -40,6 +41,9 @@ class FakeSite:
                 for k, v in (headers or {}).items():
                     self.send_header(k, v)
                 self.end_headers()
+                if site.cut:
+                    site.cut -= 1
+                    body = body[:len(body) // 2]
                 self.wfile.write(body)
 
             def handle_any(self):

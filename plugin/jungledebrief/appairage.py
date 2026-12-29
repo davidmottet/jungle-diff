@@ -26,9 +26,9 @@ SLOWER_S = 5.0                             # le site nous trouve trop pressés s
 CONNECT_TRIES = 5                          # le code de connexion n'est donné qu'une fois : on insiste s'il y a une coupure
 
 #: ni 0 ni O, ni 1 ni I ni L : le code se compare d'un coup d'œil
-CODE_RE = re.compile(r"^[2-9A-HJKMNP-Z]{2,5}(?:-[2-9A-HJKMNP-Z]{2,5}){1,2}$")
-SECRET_RE = re.compile(r"^[A-Za-z0-9_.~-]{20,300}$")
-PAGE_RE = re.compile(r"^/(?!/)[A-Za-z0-9/._~?=&%-]{0,200}$")
+CODE_RE = re.compile(r"^[2-9A-HJKMNP-Z]{2,5}(?:-[2-9A-HJKMNP-Z]{2,5}){1,2}\Z")
+SECRET_RE = re.compile(r"^[A-Za-z0-9_.~-]{20,300}\Z")
+PAGE_RE = re.compile(r"^/(?!/)[A-Za-z0-9/._~?=&%-]{0,200}\Z")
 LINK_SCHEME = "jungle-diff"
 
 
@@ -124,6 +124,12 @@ class Pairing:
                     "créé sur sa page « Appareils ».")
         if e.status == 429:
             return "Trop de demandes d'affilée. Attends une minute, puis réessaie."
+        if e.kind == sync.OLD_APP:
+            return "Ton site demande une version plus récente de l'appli. Mets-la à jour, puis recommence."
+        if e.status and 300 <= e.status < 400:
+            return "Ce site a changé d'adresse. Ouvre-le dans ton navigateur, puis donne-moi l'adresse qui s'affiche."
+        if e.status in (400, 401, 415, 422):    # les phrases de sync.py parlent d'une partie envoyée, pas de ceci
+            return "Ce site n'a pas voulu relier cet ordinateur. Vérifie l'adresse, puis réessaie."
         return str(e)
 
     def _end(self, turn: int, state: str, error: str | None = None) -> None:
@@ -141,7 +147,7 @@ class Pairing:
                 got = self._ask(url, WAIT, {"demande": secret})
             except SyncError as e:
                 if not e.retry:
-                    return self._end(turn, "expired" if e.status in (404, 410) else "failed", str(e))
+                    return self._end(turn, "expired" if e.status in (404, 410) else "failed", self._words(e))
                 if e.status == 429:
                     pause = max(every, e.after or every + SLOWER_S)
                 else:
@@ -171,7 +177,7 @@ class Pairing:
             with self._lock:
                 if turn != self._turn:          # abandonné entre-temps : on ne relie rien
                     return None
-            out = self.outbox.connect(code)
+            out = self.outbox.connect(code, still=lambda: turn == self._turn)
             if out["ok"] or not out.get("retry"):
                 break
             wake.wait(every)

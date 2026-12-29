@@ -56,8 +56,8 @@ jobs:
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 40
     env:
-      # Vrai seulement le jour où un certificat existe, et seulement à la main : une demande de fusion n'y touche jamais.
-      SIGNER: ${{ github.event_name == 'workflow_dispatch' && secrets.MAC_CERTIFICAT != '' }}
+      # Vrai seulement le jour où un certificat existe, à la main et sur « main » : rien d'autre n'y touche jamais.
+      SIGNER: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && secrets.MAC_CERTIFICAT != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1        # v7.0.1
         with:
@@ -90,8 +90,8 @@ jobs:
       - name: Fabriquer l'image disque
         run: |
           version="$(python -c 'import sys; sys.path.insert(0, "plugin"); import jungledebrief; print(jungledebrief.__version__)')"
-          # Une demande de fusion peut contenir du code que personne n'a relu : son fichier le dit dans son nom.
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then version="$version-essai"; fi
+          # Hors de « main », le code n'a peut-être été relu par personne : le fichier le dit dans son nom.
+          if [ "$GITHUB_REF" != refs/heads/main ]; then version="$version-essai"; fi
           image="Jungle-Diff-$version-${{ matrix.puce }}.dmg"
           python -m dmgbuild -s plugin/paquet/image_disque.py -D app="dist/Jungle Diff.app" "Jungle Diff" "$image"
           echo "IMAGE=$image" >> "$GITHUB_ENV"

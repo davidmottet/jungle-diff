@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 
 import pytest
 
@@ -78,6 +79,18 @@ def test_a_silent_site_is_told_and_the_wait_goes_on(site, pairing):      # noqa:
     ended(pairing, "done")
 
 
+def test_an_answer_cut_in_the_middle_is_only_a_cut(site, pairing):      # noqa: F811
+    """Une demi-réponse n'est pas la réponse d'un autre site : on attend, on ne renonce pas."""
+    site.cut = 1
+    assert "joindre" in pairing.start(site.url)["error"]
+    pairing.start(site.url)
+    site.cut = 2
+    wait_for(lambda: not site.cut)
+    assert pairing.view()["state"] == "waiting"
+    site.decide("accepte")
+    ended(pairing, "done")
+
+
 def test_the_connection_code_is_not_lost_in_a_cut(site, pairing):      # noqa: F811
     """Le site ne le donne qu'une fois : si la vérification qui suit échoue, on la refait."""
     pairing.start(site.url)
@@ -97,7 +110,7 @@ def test_the_token_only_serves_the_chosen_site(site, pairing):      # noqa: F811
 
 @pytest.mark.parametrize("change", [
     {"page": "https://ailleurs.example/relier/"}, {"page": "//ailleurs.example/"}, {"page": "/\\ailleurs.example"}, {"page": ""},
-    {"page": "/relier/ x"}, {"page": "@ailleurs.example/"}, {"code": "O0I1-LL"}, {"code": "<b>K7</b>"}, {"code": None}, {"demande": "court"},
+    {"page": "/relier/ x"}, {"page": "/relier/\n"}, {"page": "@ailleurs.example/"}, {"code": "O0I1-LL"}, {"code": "<b>K7</b>"}, {"code": None}, {"demande": "court"},
     {"demande": None}])
 def test_a_strange_answer_opens_nothing(site, pairing, change):      # noqa: F811
     good = {"demande": "s" * 40, "code": "K7M4-QX", "page": "/relier/?code=K7M4-QX", "expire": 600, "intervalle": 3}
@@ -120,6 +133,32 @@ def test_giving_up_links_nothing_later(site, pairing):      # noqa: F811
     site.decide("accepte")
     wait_for(lambda: pairing.view()["state"] is None)
     assert sync.load_site() is None and pairing.view()["code"] is None
+
+
+def test_giving_up_during_the_last_check_links_nothing(site, pairing, monkeypatch):      # noqa: F811
+    """Tu cliques sur « Annuler » pendant que l'appli vérifie le code qu'elle vient de recevoir."""
+    real, seen = sync.ping, []
+
+    def slow(asked):
+        out = real(asked)
+        pairing.cancel()
+        seen.append(1)
+        return out
+    monkeypatch.setattr(sync, "ping", slow)
+    pairing.start(site.url)
+    site.decide("accepte")
+    wait_for(lambda: seen)
+    time.sleep(0.3)
+    assert sync.load_site() is None and pairing.view()["state"] is None and settings.load_config()["site_address"] is None
+
+
+@pytest.mark.parametrize("status,headers", [(301, {"Location": "https://ailleurs.example/"}), (400, None), (401, None), (426, None)])
+def test_a_refusal_never_talks_about_a_game(site, pairing, status, headers):      # noqa: F811
+    """À ce moment-là, aucune partie n'est en jeu, et « colle un code ici » n'a pas de sens."""
+    site.answers.append(("PAIR", status, {"error": "non"}, headers))
+    said = pairing.start(site.url)["error"]
+    assert "partie" not in said and "colle" not in said and "ailleurs.example" not in said
+    assert sum(1 for _m, path, _h in site.requests if path.startswith("/api/")) == 1          # et rien n'a suivi ailleurs
 
 
 def test_addresses_and_links():

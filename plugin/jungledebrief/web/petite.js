@@ -3,7 +3,8 @@
 // La petite appli. L'ordinateur décide de l'écran (guide.py) ; ici, seulement les mots, les dessins et les clics.
 // Un écran = une idée = un bouton au plus, et un lien discret. Aucun chiffre de la partie n'arrive jusqu'ici.
 const EVERY = 1000, LOST = 3;
-let shown = null, state = null, local = null, trouble = "", note = "", missed = 0, working = false, options = null, said = "";
+const CALM = 500;      // un bouton tout juste apparu ne prend pas le deuxième clic d'un double-clic, ni un clic parti avant lui
+let shown = null, state = null, local = null, trouble = "", note = "", missed = 0, working = false, options = null, said = "", since = 0, buttons = "", told = "", sure = false;
 
 // ---------------------------------------------------------------- dessins
 function svg(tag, attrs, ...kids) {
@@ -73,8 +74,8 @@ const SCREENS = {
   confirmer: d => ({art: "joueurs", title: "Relier cet ordinateur à ce site ?", strong: d.hote,
     text: d.remplace ? `Tes parties iront là, et plus sur ${d.remplace}. Dis oui seulement si c'est bien ton site.`
       : "Tes parties iront là. Dis oui seulement si c'est bien ton site.",
-    button: ask("Oui, c'est mon site", "confirmer", {oui: true}), link: ask("Non", "confirmer", {oui: false})}),
-  connexion: d => ({art: "joueurs", title: "Relie cet ordinateur à ton compte", text: "Le site s'ouvre, tu te connectes, et c'est tout.",
+    button: ask("Oui, c'est mon site", "confirmer", {oui: true, hote: d.hote}), link: ask("Non", "confirmer", {oui: false})}),
+  connexion: d => ({art: "joueurs", title: "Relie cet ordinateur à ton compte", strong: d.hote, text: "Le site s'ouvre, tu te connectes, et c'est tout.",
     error: d.erreur, button: ask("Me connecter", "relier"),
     link: d.annuler ? ask("Annuler", "revenir") : ask("Utiliser un autre site ou un code", "autre_adresse")}),
   code: d => ({code: d.code, title: "Vérifie que le site montre ce code",
@@ -84,7 +85,7 @@ const SCREENS = {
     button: ask("Recommencer", "relier"), link: ask("Annuler", "revenir")}),
   expire: () => ({art: "garde", title: "Le code n'est plus valable", text: "Il ne sert que quelques minutes. Je peux en demander un nouveau.",
     button: ask("Recommencer", "relier"), link: ask("Annuler", "revenir")}),
-  delie: d => ({art: "croix", title: "Cet ordinateur n'est plus relié", text: "L'accès a été retiré sur le site. Tes parties sont gardées ici et partiront dès que tu l'auras relié.",
+  delie: d => ({art: "croix", title: "Cet ordinateur n'est plus relié", strong: d.hote, text: "L'accès a été retiré sur le site. Tes parties sont gardées ici et partiront dès que tu l'auras relié.",
     error: d.erreur, button: ask("Relier à nouveau", "relier"), link: ask("Utiliser un autre site ou un code", "autre_adresse")}),
   // --- préparer
   autorisation: d => d.demandee
@@ -147,7 +148,7 @@ const SCREENS = {
   site_muet: () => ({art: "garde", title: "Ton site ne répond pas", text: "Ta partie est gardée ici. Elle partira toute seule dès qu'il répondra : rien n'est à refaire.",
     button: ask("Réessayer maintenant", "renvoyer"), link: home}),
   compte: d => ({art: "garde", title: "Ton compte t'attend", text: reason(d) || "Le site a besoin que tu termines quelque chose. Ta partie est gardée ici.",
-    button: ask("Ouvrir le site", "ouvrir_site"), link: ask("C'est fait, envoyer", "renvoyer")}),
+    button: ask("Ouvrir le site", "ouvrir_site"), link: d.rappel ? ask("Plus tard", "accueil") : ask("C'est fait, envoyer", "renvoyer")}),
   appli_ancienne: () => ({art: "garde", title: "Mets l'appli à jour", text: "Ton site demande une version plus récente. Ta partie est gardée ici et partira ensuite.",
     button: ask("Ouvrir le site", "ouvrir_site"), link: home}),
   refusee: d => ({art: "croix", title: "Le site n'a pas pris cette partie", text: reason(d) || "Il n'a pas dit pourquoi. Elle est gardée ici.",
@@ -166,10 +167,15 @@ const LOCAL = {
 const KEEPS = {stop: ["prepare", "capture", "pause"], options: ["attente"]};
 
 // ---------------------------------------------------------------- à l'écran
+const tooSoon = () => performance.now() - since < CALM;
+function fresh(...words) {                            // ce qui est écrit sur les boutons, et à propos de quoi
+  const now = JSON.stringify(words);
+  if (now !== buttons) { buttons = now; since = performance.now(); }
+}
 function control(what, cls) {
   if (!what) return null;
   return h("button", {type: cls ? "button" : "submit", class: cls, disabled: working,
-    onclick: e => { e.preventDefault(); if (what.go) what.go(); else act(what); }, text: what.words});
+    onclick: e => { e.preventDefault(); if (tooSoon()) return; if (what.go) what.go(); else act(what); }, text: what.words});
 }
 function live(d, s) {
   const pct = Math.round(100 * (d.avance || 0));
@@ -182,10 +188,11 @@ function draw() {
   if (local === "options") return drawOptions();
   const name = local || state.ecran, s = (LOCAL[local] || SCREENS[state.ecran] || SCREENS.arret)(state);
   const error = trouble || s.error || "";
-  const key = JSON.stringify([name, s.title, s.text, s.code, s.wait, s.button && s.button.words, s.link && s.link.words, error, note, working]);
+  const key = JSON.stringify([name, s.title, s.strong, s.text, s.code, s.wait, s.button && s.button.words, s.link && s.link.words, error, note, working]);
   if (key !== shown) {
-    const changed = said !== name, typed = $app.querySelector("input"), value = typed && !changed ? typed.value : "";
+    const place = name + (s.strong || ""), changed = said !== place, typed = $app.querySelector("input"), value = typed && !changed ? typed.value : "";
     shown = key;
+    fresh(name, s.strong, s.button && s.button.words, s.link && s.link.words);
     put($app, h("div", {class: "dessin"}, s.code ? h("div", {class: "code", text: s.code, "aria-label": s.code.split("").join(" ")}) : DRAW[s.art]()),
       h("h1", {tabindex: -1, text: tidy(s.title)}), s.strong && h("p", {class: "hote"}, h("strong", {text: s.strong})), h("p", {text: tidy(s.text)}),
       s.field && h("label", {class: "champ"}, s.field.label, h("input", {type: "text", value, placeholder: s.field.hint, autocomplete: "off", autocapitalize: "off",
@@ -193,9 +200,9 @@ function draw() {
       error && h("p", {class: "erreur", role: "alert", text: tidy(error)}), note && h("p", {class: "petit note", role: "status", text: note}),
       h("div", {class: "bas"}, h("div", {class: "vif"}), s.wait && h("div", {class: "attente", text: s.wait}), control(s.button), control(s.link, "lien")));
     if (changed) {                                    // un lecteur d'écran entend le nouvel écran, une fois
-      said = name;
+      said = place;
       document.title = s.title + " · Jungle Diff";
-      document.getElementById("annonce").textContent = (s.code ? "Code : " + s.code.split("").join(" ") + ". " : "") + s.text;
+      document.getElementById("annonce").textContent = (s.code ? "Code : " + s.code.split("").join(" ") + ". " : "") + (s.strong ? s.strong + ". " : "") + s.text;
     }
     // Le titre d'abord : il est lu à voix haute, et une touche frappée par erreur n'appuie sur rien.
     $app.querySelector(s.field ? "input" : "h1").focus({preventScroll: true});
@@ -210,19 +217,21 @@ function points(step) {
 }
 
 // ---------------------------------------------------------------- réglages
-function openOptions() { local = "options"; options = null; shown = null; drawOptions(); refreshOptions(); }
-function refreshOptions(told) {
-  return api("/api/petite/reglages").then(o => { options = o; if (local === "options") drawOptions(told); });
+function openOptions() { local = "options"; options = null; shown = null; told = ""; sure = false; drawOptions(); refreshOptions(); }
+function refreshOptions(words) {
+  return api("/api/petite/reglages").then(o => { options = o; told = words || ""; if (local === "options") drawOptions(); });
 }
 function back() { local = null; trouble = ""; shown = null; draw(); }
 function change(body) {
   return api("/api/petite/reglages", body).then(out => refreshOptions(out.ok ? "" : out.error));
 }
-function drawOptions(told, sure) {
+// « told » et « sure » restent d'une nouvelle à l'autre : cette page est redessinée à chaque seconde.
+function drawOptions() {
   const o = options, key = JSON.stringify(["options", o, told, sure]);
   if (key === shown) return;
   const was = document.activeElement && document.activeElement.id;
   shown = key;
+  fresh("options", sure);
   const row = (title, text, el) => h("li", {}, h("div", {}, h("strong", {text: title}), text && h("small", {text})), el);
   put($app, h("h1", {tabindex: -1, text: "Réglages"}), o && h("ul", {class: "lignes"},
     row("Enchaîner les parties", "Après une partie, je filme le replay suivant sans que tu reviennes ici.",
@@ -233,7 +242,7 @@ function drawOptions(told, sure) {
     o.relie && row(sure ? "Délier cet ordinateur ?" : "Ordinateur relié",
       sure ? "Tes parties restent sur le site et ici." : [o.relie.user, o.relie.device, o.relie.host].filter(Boolean).join(" · "),
       h("button", {type: "button", id: "o-delier", text: sure ? "Oui, délier" : "Délier",
-        onclick: () => sure ? act(ask("", "delier")).then(back) : drawOptions(told, true)})),
+        onclick: () => tooSoon() ? null : sure ? act(ask("", "delier")).then(back) : (sure = true, drawOptions())})),
     row("Fichier de diagnostic", o.capture ? "Pour demander de l'aide. Regarde-le avant de le donner : il contient une image de ton écran." : "Pour demander de l'aide.",
       h("button", {type: "button", id: "o-diagnostic", text: "Enregistrer", onclick: diagnostic})),
     row("Version", o.version)), told && h("p", {class: "petit", role: "status", text: told}),
@@ -246,7 +255,7 @@ function drawOptions(told, sure) {
 async function diagnostic() {
   const out = await api("/api/petite/diagnostic", {}).catch(() => ({ok: false, error: "Le fichier n'a pas pu être enregistré."}));
   const words = out.ok ? "Enregistré dans tes Téléchargements : " + out.fichier : out.error;
-  if (local === "options") return drawOptions(words);
+  if (local === "options") { told = words; return drawOptions(); }
   [trouble, note] = out.ok ? ["", words] : [words, ""];
   draw();
 }

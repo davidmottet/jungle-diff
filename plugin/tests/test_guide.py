@@ -14,7 +14,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from faux_site import TOKEN, add_game, site, wait_for      # noqa: F401  (site : fixture)
+from faux_site import TOKEN, FakeSite, add_game, site, wait_for      # noqa: F401  (site : fixture)
 from local import POST, call
 from test_session import World
 from jungledebrief import guide, lol, pont, releve, screen, server, session, settings, sync, systeme
@@ -171,6 +171,20 @@ def test_a_real_game_is_left_alone(small, site):      # noqa: F811
     w.close()
     w.see("attente")
     assert w.priority == [True, False]
+
+
+def test_a_look_at_the_very_start_does_not_lose_the_end(small, site, monkeypatch):      # noqa: F811
+    """La fenêtre demande des nouvelles juste avant que la capture démarre : elle ne doit pas la croire déjà finie."""
+    from jungledebrief import recorder
+    w = small
+    w.ready_to_film(site)
+    real = recorder.Recorder.start
+    monkeypatch.setattr(recorder.Recorder, "start", lambda self: (w.view(), real(self)))
+    w.watch(w.download(NUMBER))
+    w.see("capture", 30)
+    assert w.app.chain.replay["state"] == "filmed"
+    w.app.recorder.cancel()
+    w.see("laisse")                                                            # la vraie fin, elle, est bien vue
 
 
 def test_chaining_does_not_wait_for_a_click(small, site):      # noqa: F811
@@ -438,7 +452,7 @@ def test_a_link_asks_first(small, site):      # noqa: F811
     w.do("confirmer", oui=False)
     assert w.view()["ecran"] == "adresse" and site.requests == []
     w.do("lien", lien="jungle-diff://relier?site=" + site.url)
-    assert w.do("confirmer", oui=True)["ok"] and w.see("code")
+    assert w.do("confirmer", oui=True, hote=view["hote"])["ok"] and w.see("code")
     site.decide("accepte")
     w.see("preparation")
     assert w.do("lien", lien="jungle-diff://relier?site=" + site.url)["ok"] and w.view()["ecran"] == "preparation"   # déjà fait
@@ -447,6 +461,79 @@ def test_a_link_asks_first(small, site):      # noqa: F811
     w.do("confirmer", oui=False)
     assert sync.load_site()["url"] == site.url
     assert w.do("lien", lien="https://autre.example")["ok"] is False and w.view()["ecran"] == "preparation"
+
+
+def test_a_link_that_slips_in_before_the_click_is_not_accepted(small, site):      # noqa: F811
+    """Une page ouvre un autre lien pendant que tu lis le premier : ton « oui » ne vaut que pour l'adresse que tu as lue."""
+    w = small
+    w.do("lien", lien="jungle-diff://relier?site=" + site.url)
+    read = w.view()["hote"]
+    w.do("lien", lien="jungle-diff://relier?site=https://pirate.example")
+    for body in ({"oui": True, "hote": read}, {"oui": True}):
+        out = w.do("confirmer", **body)
+        assert out["ok"] is False and "Relis" in out["error"]
+        assert w.view()["ecran"] == "confirmer" and w.view()["hote"] == "pirate.example"
+    assert site.requests == [] and w.pages == [] and w.app.chain.pairing.view()["state"] is None
+
+
+def test_a_site_tried_then_dropped_never_takes_the_place(small, site):      # noqa: F811
+    """Un « oui » de trop à un autre site, puis l'appli se ferme : rien ne doit y mener plus tard."""
+    other = FakeSite()
+    try:
+        w = small
+        w.ready_to_film(site)
+        w.do("lien", lien="jungle-diff://relier?site=" + other.url)
+        assert w.do("confirmer", oui=True, hote=sync.host_of(other.url))["ok"]
+        assert w.view()["hote"] == sync.host_of(other.url) and w.see("code")
+        assert settings.load_config()["site_address"] != other.url and sync.load_site()["url"] == site.url
+        w.do("relier")                                                          # « Recommencer » : toujours celui-là
+        assert len(other.asked) == 2 and site.asked == []
+        w.do("revenir")
+        assert w.view()["ecran"] == "attente"
+        w.do("delier")
+        assert w.view()["ecran"] == "connexion" and w.view()["hote"] == sync.host_of(site.url)
+    finally:
+        other.stop()
+
+
+def test_games_still_waiting_are_offered_after_an_unlink(small, site, monkeypatch):      # noqa: F811
+    """Délier efface la file d'attente. Relié à nouveau, ce qui n'était pas parti est proposé, pas oublié."""
+    w = small
+    monkeypatch.setattr(sync, "RETRY_S", (600.0,))
+    sid = "20260101-100000"
+    add_game(sid)
+    settings.save_config({"old_offered": True})
+    w.ready_to_film(site)
+    site.alive = False
+    w.app.outbox.send(sid)
+    wait_for(lambda: w.app.outbox.trouble() == "down")
+    w.do("delier")
+    site.alive = True
+    w.app.outbox.connect(site.code)
+    assert w.see("anciennes")["combien"] == 1
+    w.do("anciennes", oui=True)
+    wait_for(lambda: len(site.posts) == 1)
+
+
+@pytest.mark.parametrize("answer,name", [((403, {"error": "Change d'abord ton mot de passe."}), "compte"), ((426, {}), "appli_ancienne")])
+def test_what_the_site_wants_is_told_after_a_restart(small, site, monkeypatch, answer, name):      # noqa: F811
+    """La partie gardée repart à l'ouverture. Si le site attend toujours quelque chose, l'appli le dit, une fois."""
+    w = small
+    add_game("20260101-100000")
+    settings.save_config({"old_offered": True})
+    w.ready_to_film(site)
+    site.answers.append(("POST", *answer, None))
+    w.app.outbox.send("20260101-100000")
+    assert w.see(name)["rappel"] is True
+    w.do("accueil")                                                            # « Plus tard » : les réglages restent à portée
+    time.sleep(0.5)
+    assert w.view()["ecran"] == "attente" and w.view()["attendent"] == 1 and site.posts == []
+    monkeypatch.setattr(guide, "RESEND_S", 0.2)
+    if name == "appli_ancienne":                                               # inutile d'insister avec la même version
+        time.sleep(0.6)
+        assert site.posts == []
+        w.do("renvoyer")
+    wait_for(lambda: len(site.posts) == 1)                                     # réglé sur le site : elle part sans un clic
 
 
 def test_refused_expired_and_the_pasted_code(small, site):      # noqa: F811
@@ -526,6 +613,15 @@ def test_every_screen_has_its_words():
     assert len(asked) > 25 and asked <= known and known - asked <= {"arret"}, asked ^ known
     actions = set(re.findall(r'ask\([^"]*"[^"]*", "(\w+)"', script)) | set(re.findall(r'"(\w+)", \{oui', script))
     assert actions and actions <= guide.ACTIONS, actions - guide.ACTIONS
+
+
+def test_a_button_only_answers_for_what_you_read():
+    """Vérifié à l'écran avec un vrai navigateur ; ici, on garde seulement que rien ne l'enlève."""
+    with open(os.path.join(os.path.dirname(guide.__file__), "web", "petite.js"), encoding="utf-8") as f:
+        script = f.read()
+    assert "{oui: true, hote: d.hote}" in script                               # l'adresse lue part avec le « oui »
+    assert "JSON.stringify([name, s.title, s.strong," in script                # et une autre adresse redessine l'écran
+    assert script.count("if (tooSoon()) return;") == 1 and "tooSoon() ? null : sure" in script     # ni double-clic, ni surprise
 
 
 def test_the_test_mode_opens_its_own_replay(fake_install, monkeypatch, site):      # noqa: F811

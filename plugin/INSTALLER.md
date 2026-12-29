@@ -15,8 +15,8 @@ Menu Pomme, puis « À propos de ce Mac » :
 
 Pour l'instant, le fichier se prend sur GitHub, avec un compte : onglet « Actions » du projet, « Appli Mac », puis « Artifacts » en bas de la
 page choisie. Prends la dernière ligne avec une coche verte, **lancée à la main** (« Manually run ») **sur la branche `main`**. Laisse les autres, dont
-les fichiers contiennent le mot `essai` : elles viennent d'une demande de fusion, donc parfois du code d'un inconnu que personne n'a relu. Le
-fichier reste là 30 jours. Aucune version n'est publiée ailleurs.
+les fichiers contiennent le mot `essai` : elles viennent d'un travail en cours, parfois du code d'un inconnu que personne n'a relu. Le fichier
+reste là 30 jours. Aucune version n'est publiée ailleurs.
 
 ## 2. L'installer
 

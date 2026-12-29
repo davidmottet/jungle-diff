@@ -162,6 +162,8 @@ def _read(resp, limit: int, deadline: float) -> bytes:
             raise socket.timeout("trop long")
         chunk = resp.read1(65536) if hasattr(resp, "read1") else resp.read(65536)
         if not chunk:
+            if getattr(resp, "length", None):    # la ligne s'est coupée au milieu de la réponse : ce n'est pas un refus
+                raise http.client.IncompleteRead(b"", resp.length)
             return b"".join(out)
         size += len(chunk)
         if size > limit:
@@ -188,8 +190,8 @@ def _http_error(e: urllib.error.HTTPError, token: str) -> SyncError:
         return SyncError("Le site demande une version plus récente de l'appli. Mets-la à jour, puis renvoie la partie.",
                          status, kind=OLD_APP)
     if 300 <= status < 400:
-        return SyncError("Le site renvoie vers une autre adresse. Crée un nouveau code de connexion depuis son adresse "
-                         "définitive et colle-le ici.", status)
+        return SyncError("Le site renvoie vers une autre adresse. Ouvre-le dans ton navigateur, puis relie cet ordinateur "
+                         "à nouveau avec l'adresse qui s'affiche.", status)
     if status == 401:
         return SyncError("Le site ne reconnaît plus ton code de connexion (il a peut-être été révoqué). Crée un "
                          "nouveau code sur le site et colle-le ici.", status, kind="refused")
@@ -301,13 +303,16 @@ class Outbox:
         self._site_lock = threading.Lock()
 
     # -- connexion
-    def connect(self, code: str) -> dict:
+    def connect(self, code: str, still=lambda: True) -> dict:
+        """`still` : est-ce toujours voulu ? Demandé une fois que le site a répondu, ce qui peut prendre du temps."""
         try:
             url, token = parse_code(code)
             site = {"url": url, "token": token}
             who = ping(site)
         except SyncError as e:
             return {"ok": False, "error": str(e), "retry": e.retry}
+        if not still():
+            return {"ok": False, "error": "Abandonné : rien n'est relié."}
         site.update({"user": clean_text(who.get("user"), token, 60), "device": clean_text(who.get("device"), token, 60),
                      "auto": True, "connected_at": time.time(), "last_sent": None})
         with self._site_lock:
