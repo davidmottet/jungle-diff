@@ -17,6 +17,15 @@ L'analyse se fait sur ton Mac si tu as pris le projet entier, comme expliqué ic
 - le site de données de Riot (Data Dragon), pour télécharger les portraits des champions et la liste des objets ;
 - ton propre site Jungle Diff, si tu en installes un et que tu le relies à l'appli. Sans ça, aucun débrief ne part (voir « Ton site »).
 
+## Deux façons de l'utiliser
+
+- **La petite appli** (`bash ~/jungle-diff/lancer.sh`) filme et envoie, sans rien montrer de la partie : tout se lit sur ton site. Elle te guide
+  écran par écran, et elle est décrite dans [plugin/README.md](plugin/README.md#la-petite-appli).
+- **L'interface complète** (`bash ~/jungle-diff/lancer.sh --complet`) montre aussi les débriefs sur ton Mac, sans site. La suite de cette page parle
+  d'elle.
+
+Les deux se partagent les mêmes parties et les mêmes réglages, mais une seule s'ouvre à la fois.
+
 ## Lancer l'appli
 
 1. Ouvre l'application **Terminal** et récupère le programme, par exemple dans ton dossier personnel :
@@ -28,7 +37,7 @@ L'analyse se fait sur ton Mac si tu as pris le projet entier, comme expliqué ic
 2. Lance-le, en adaptant le chemin à l'endroit où tu as rangé le dossier :
 
    ```
-   bash ~/jungle-diff/lancer.sh
+   bash ~/jungle-diff/lancer.sh --complet
    ```
 
 3. Le premier lancement installe ce qu'il faut dans le dossier `jungle-diff/.venv` (une à deux minutes, avec Internet). Ensuite ton navigateur s'ouvre sur l'appli, à l'adresse `http://127.0.0.1:8765`.
@@ -36,7 +45,7 @@ L'analyse se fait sur ton Mac si tu as pris le projet entier, comme expliqué ic
 
 Il faut Python 3.9 ou plus récent. Si macOS propose d'installer les « outils de ligne de commande », accepte, attends la fin, puis relance la commande.
 
-Tu peux aussi double-cliquer sur `Lancer.command`. Au premier essai, macOS refuse en général d'ouvrir un fichier téléchargé : clic droit → Ouvrir, ou Réglages Système → Confidentialité et sécurité → « Ouvrir quand même ».
+Tu peux aussi double-cliquer sur `Lancer.command`, qui ouvre la petite appli. Au premier essai, macOS refuse en général d'ouvrir un fichier téléchargé : clic droit → Ouvrir, ou Réglages Système → Confidentialité et sécurité → « Ouvrir quand même ».
 
 ## Mettre à jour depuis une version précédente
 
@@ -204,7 +213,7 @@ Le débrief n'est jamais effacé avec elles. Sans images, l'analyse se relance t
 
 Tu peux héberger un site qui range tes débriefs et ton style de jeu, pour les relire ailleurs que sur ton Mac. Tout est dans le dossier `site/` ; l'installation est expliquée dans [site/README.md](site/README.md).
 
-Pour relier ton Mac :
+Pour relier ton Mac avec la petite appli, il suffit de cliquer sur « Autoriser » sur le site. Avec l'interface complète :
 
 1. Sur le site, page « Appareils », crée un code de connexion.
 2. Dans l'appli, sur l'accueil, colle-le dans « Ton site ». L'appli te dit combien de parties tu as déjà.
@@ -215,7 +224,7 @@ Pour relier ton Mac :
 **Ce qui ne part jamais :** les images filmées, la capture de ton écran, les pseudos (le tien et les autres), les chemins de ton Mac.
 
 - Les parties déjà envoyées par une version précédente repartent une fois avec « Tout envoyer », dans la nouvelle forme. Celles d'une ancienne version de l'appli aussi : le site leur fait un débrief complet.
-- Tant que tu n'as pas dit qui tu étais dans une partie, elle ne part pas.
+- Tant que tu n'as pas dit qui tu étais dans une partie, l'interface complète ne l'envoie pas. La petite appli l'envoie : ça se choisit sur le site.
 - Une partie capturée deux fois ne compte qu'une fois : c'est le débrief le plus récent qui part.
 - Les parties simulées ne partent que vers un site ouvert sur ce Mac.
 - Si le site ne répond pas, l'appli réessaie plus tard, même après un redémarrage.
@@ -323,7 +332,7 @@ Dans tous les cas, le bouton **« Télécharger le fichier de diagnostic »** (o
 ## Essayer sans le jeu
 
 ```
-bash ~/jungle-diff/lancer.sh --demo
+bash ~/jungle-diff/lancer.sh --demo --complet
 ```
 
 League of Legends est remplacé par un replay simulé de 7 minutes. Deux cases permettent d'essayer les trois situations : « simuler les données du jeu pendant le replay » et « simuler la chronologie du client ». Tout ce qui s'affiche alors est marqué « partie simulée » : les champions et les résultats sont fictifs.
@@ -336,7 +345,7 @@ League of Legends est remplacé par un replay simulé de 7 minutes. Deux cases p
 
 ## Pour les curieux
 
-- Options : `bash lancer.sh --port 9000`, `--no-browser`, `--demo`.
+- Options : `bash lancer.sh --port 9000`, `--no-browser`, `--demo`, `--complet`.
 - Tests : `.venv/bin/python -m pip install pytest` puis `.venv/bin/python -m pytest` (une vingtaine de minutes ; voir aussi [CONTRIBUTING.md](CONTRIBUTING.md)). Ils n'ont besoin ni du jeu ni d'Internet.
 - L'API de replay et les données du jeu pendant un replay sont celles que Riot documente pour ses outils (adresse locale `https://127.0.0.1:2999`). Les portraits et la liste des objets viennent de Data Dragon.
 - Règles de Riot à lire avant d'activer la chronologie du client : `https://developer.riotgames.com/league-client-apis.html` et `https://developer.riotgames.com/policies/general`.

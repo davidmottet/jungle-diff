@@ -5,12 +5,13 @@ qu'est-ce que tu pouvais y faire, et qu'est-ce qui revient d'une partie à l'aut
 
 Le projet a deux parties :
 
-- **[Le plugin](plugin/README.md)** tourne sur ton Mac. Il rejoue le replay en accéléré, suit les dix champions sur la minimap, lit les
-  statistiques de fin, puis envoie ces mesures. Il ne juge rien.
+- **[Le plugin](plugin/README.md)** est une petite appli sur ton Mac. Tu lances un replay, elle le rejoue en accéléré, suit les dix champions
+  sur la minimap, lit les statistiques de fin, puis envoie ces mesures. Elle ne juge rien et ne montre aucun résultat.
 - **[Le site](site/README.md)**, à héberger chez toi, en fait le débrief avec [l'analyse](analyse/README.md), range tes parties et décrit ton
   style de jeu.
 
-Pas envie d'un site ? Avec le projet entier, le plugin affiche aussi les débriefs sur ton Mac, avec la même analyse et les mêmes pages.
+Pas envie d'un site ? Avec le projet entier et l'option `--complet`, le plugin affiche aussi les débriefs sur ton Mac, avec la même analyse et
+les mêmes pages.
 
 Tout se passe **après** la partie, sur le replay. Aucune consigne en jeu, aucune lecture de la mémoire du jeu.
 
@@ -38,10 +39,12 @@ Il faut un Mac et Python 3.9 ou plus récent. Dans le Terminal :
 ```sh
 git clone https://github.com/davidmottet/jungle-diff.git
 cd jungle-diff
-bash lancer.sh            # ou, sans le jeu, avec une partie simulée : bash lancer.sh --demo
+bash lancer.sh            # la petite appli ; sans le jeu, avec un replay simulé : bash lancer.sh --demo
+bash lancer.sh --complet  # l'interface complète, avec les débriefs sur ton Mac
 ```
 
-Réglages, autorisations macOS et dépannage : [LISEZMOI.md](LISEZMOI.md).
+La petite appli : [plugin/README.md](plugin/README.md#la-petite-appli). L'interface complète, les autorisations macOS et le dépannage :
+[LISEZMOI.md](LISEZMOI.md).
 
 ## Lancer le site
 
@@ -78,7 +81,8 @@ flowchart LR
 | reconnaissance | Retrouve les dix champions et leurs trajets | `detect.py`, `track.py`, `locate.py` |
 | lecture du replay | Statistiques de fin, joueurs | `rofl.py` |
 | relevé et envoi | Range ce qui a été mesuré, sans aucun pseudo, puis l'envoie au site | `releve.py`, `sync.py` |
-| accueil, enchaînement des parties | Préparation, capture, « J'enchaîne », envoi | `web/`, `session.py` |
+| petite appli | Relier l'ordinateur, attendre le replay, dire ce qui se passe | `guide.py`, `appairage.py`, `web/petite.js` |
+| interface complète, enchaînement des parties | Préparation, capture, « J'enchaîne », envoi | `web/accueil.js`, `session.py` |
 | **Analyse** | Jungle, moments clés, or, duels, bilan, style de jeu | `analyse/run.py`, `jungle.py`, `story.py`, `economy.py`, `lineup.py`, `scoreboard.py`, `style.py` |
 | résumé court | Le texte, les habitudes, l'objectif | `brief.py` |
 | règles | Le texte du barème, tiré des seuils du code | `rules.py`, [docs/REGLES.md](docs/REGLES.md) |
