@@ -39,6 +39,9 @@ Dans la PR, explique :
 Une règle doit pouvoir s'expliquer en une phrase à la personne qui joue. Après un changement, mets à jour `rules.py` si le
 texte ne suit plus, puis lance `python outils/regles_en_markdown.py`.
 
+Pour voir l'effet de ta règle sur des dizaines de parties : change-la, puis relance ton site d'essai (`docker compose up -d --build` dans
+`site/`). Il refait toutes ses analyses tout seul, à partir des mêmes mesures.
+
 ## Idées ouvertes
 
 Rien de ce qui suit n'existe encore. Si tu en prends une, ouvre d'abord une issue pour dire comment tu comptes t'y prendre.

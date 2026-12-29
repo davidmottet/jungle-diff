@@ -40,5 +40,5 @@ Moins d'une minute, sans le plugin ni le site.
 | Le texte du barème | `rules.py`, puis `python outils/regles_en_markdown.py` à la racine |
 | Les pages | `web/` |
 
-`__version__` (dans `__init__.py`) change dès qu'un même relevé peut donner un autre résultat : c'est ce qui dit au site quelles parties
-recalculer.
+`__version__` (dans `__init__.py`) change dès qu'un même relevé peut donner un autre résultat. Le site regarde ce numéro et le contenu des
+fichiers pour savoir quelles parties recalculer.

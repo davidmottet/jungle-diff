@@ -144,7 +144,8 @@ pèse environ 150 Ko compressée.
 Le plugin et le site ont chacun leur numéro de version. Ils n'ont pas à être les mêmes : seul le numéro du format les relie.
 
 Avant la version 0.7, le plugin envoyait le débrief déjà fait (format 1). Ces envois ne contiennent pas de quoi refaire
-l'analyse : un site peut continuer à les afficher, mais pas les recalculer.
+l'analyse. Le site affiche toujours ceux qu'il a déjà reçus, mais ne peut pas les recalculer. Il refuse les nouveaux (code 403),
+avec un message qui dit à la personne de mettre son appli à jour : la partie reste en attente sur son ordinateur.
 
 Pour ajouter un champ : l'écrire dans `plugin/jungledebrief/releve.py`, le contrôler dans `analyse/releve.py`, le décrire
 ici, et lancer `tests/test_ensemble.py`, qui vérifie que les deux moitiés parlent bien la même langue.

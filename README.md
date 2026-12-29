@@ -65,9 +65,9 @@ flowchart LR
     releve -.->|si l'analyse est là| page["Débrief sur ton Mac"]
   end
   subgraph serveur["Ton serveur"]
-    proxy["Reverse proxy HTTPS"] --> site["Site Django"]
-    site --> analyse["Analyse"]
-    site --> base[("PostgreSQL")]
+    proxy["Reverse proxy HTTPS"] --> site["Site : comptes, parties, pages"]
+    site -->|range le relevé| base[("PostgreSQL")]
+    base <-->|une partie à la fois| analyse["Service d'analyse"]
   end
   releve -->|HTTPS| proxy
 ```
@@ -84,16 +84,19 @@ flowchart LR
 | règles | Le texte du barème, tiré des seuils du code | `rules.py`, [docs/REGLES.md](docs/REGLES.md) |
 | pages du débrief | Les mêmes sur le site et sur le Mac, sans bibliothèque externe | `analyse/web/` |
 | **Site** | Comptes, appareils, parties, limites | `site/` (Django 5.2, PostgreSQL 17, Docker) |
+| service d'analyse | Fait le débrief des parties reçues, à part des pages | `site/parties/analyses.py`, `calcul.py` |
 
 Le plugin et l'analyse ne se connaissent que par [le relevé](docs/RELEVE.md), un format décrit champ par champ. Les tables du site sont décrites
 dans [site/README.md](site/README.md#la-base-de-données).
+
+Le site garde le relevé à côté du débrief. Quand une règle change, il refait donc toutes les analyses tout seul, sans le plugin.
 
 ### Où vont tes données
 
 - **Les images filmées** restent sur ton Mac et s'effacent après 7 jours (réglable), avec 2 débriefs illustrés au plus. Ensuite, tu peux encore
   relancer l'analyse ; pour refaire la reconnaissance des champions, il faut rejouer le replay.
-- **Le site** reçoit les mesures (trajets, événements, chiffres), un fond de carte et les portraits. Jamais les images filmées ni les pseudos. Il
-  reçoit le numéro de la partie, qui permet de retrouver les joueurs chez Riot.
+- **Le site** reçoit et garde les mesures (trajets, événements, chiffres), un fond de carte et les portraits. Jamais les images filmées ni les
+  pseudos. Il reçoit le numéro de la partie, qui permet de retrouver les joueurs chez Riot.
 - **Sans site**, aucun débrief ne quitte le Mac.
 
 ## Le système de notation
