@@ -341,7 +341,8 @@ def test_an_adc_who_aims_at_solid_champions_gets_a_context_not_a_verdict(monkeyp
     assert items["aim"]["sign"] and text.startswith("Selon nos profils") and "peuvent être plus difficiles" in text
     assert "ne voit pas les sorts ratés" in text and side["duo"]["cause"] == "open"
     c = side["conclusion"]
-    assert c["focus"] == ["Jinx"] and any(a["text"].startswith("Son rôle était peut-être plus difficile") for a in c["against"])
+    assert set(c["focus"]) == {"Jinx", "Thresh"} and "Jinx" not in c["headline"]
+    assert any(a["text"].startswith("Le rôle de l'ADC (Jinx) était peut-être plus difficile") for a in c["against"])
 
 
 def test_no_draft_sentence_sounds_certain():
@@ -379,6 +380,22 @@ def test_the_conclusion_names_nobody_when_the_lane_says_otherwise(base, tmp_path
     b, _ = run(base, tmp_path, seed=3, diver=("blue", 6), name="t")
     c = b["lineup"]["teams"]["blue"]["conclusion"]
     assert c["sector"] == "bot" and set(c["focus"]) == {"Jinx", "Thresh"} and "support" not in c["headline"]
+
+
+def test_the_conclusion_names_nobody_when_the_lane_cannot_tell(base, tmp_path, monkeypatch):       # noqa: F811
+    a, _ = run(base, tmp_path, seed=3, diver=("blue", 6))
+    named = a["lineup"]["teams"]["blue"]["conclusion"]
+    monkeypatch.setattr(duo, "judge", lambda *a: "open")
+    b, _ = run(base, tmp_path, seed=3, diver=("blue", 6), name="t")
+    side = b["lineup"]["teams"]["blue"]
+    c = side["conclusion"]
+    assert named["focus"] == ["Thresh"] and side["duo"]["cause"] == "open"
+    assert set(c["focus"]) == {"Jinx", "Thresh"}
+    for text in (c["headline"], c["sub"]):
+        assert not re.search("Thresh|Jinx|support|ADC", text)
+    # les chiffres, eux, restent
+    assert any("Thresh meurt 6 fois sous une tourelle adverse" in e["text"] for e in c["evidence"])
+    assert "rien ne permet de trancher" in c["against"][0]["text"] and side["duo"].get("note") is None
 
 
 # ------------------------------------------------------------------ aucune cause : aucune accusation

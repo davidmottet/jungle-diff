@@ -93,6 +93,8 @@ Quand son duel lui coûte au moins 1 point, 1,5 fois plus que celui de l'autre, 
 
 Si la lecture de la lane montre une autre cause (ganks, l'autre joueur, le duo entier, l'assemblage des champions), elle parle aussi du duo, sans désigner quelqu'un. Pareil pour quelqu'un qui tombe au moins 2 fois en lane en tenant pendant que l'autre recule.
 
+En cas de défaite, si la lane ne permet pas de trancher, elle ne désigne personne non plus. Les chiffres des deux joueurs restent affichés dessous.
+
 ### Comment sont comptées tes venues sur le poste qui a pesé ?
 
 Avant 14:00 : un passage en lane au contact d'un adversaire, ou une élimination où tu tombes, tues ou assistes avec un joueur de cette lane, à moins de 3 000 unités d'elle, rivière et jungle comprises. Deux actions à moins de 30 s font une seule venue. La même règle sert pour l'autre jungler. L'onglet « Ta jungle », lui, ne compte que les passages sur la lane.
