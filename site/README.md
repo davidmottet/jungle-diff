@@ -1,10 +1,11 @@
 # Jungle Diff : le site
 
-Un site à héberger chez toi. Il range les débriefs envoyés par l'appli Mac et en tire ton style de jeu.
+Un site à héberger chez toi. Il reçoit les parties envoyées par [le plugin](../plugin/README.md), en fait le débrief avec
+[l'analyse](../analyse/README.md) et décrit ton style de jeu.
 Chaque compte ne voit que ses parties.
 
-L'appli envoie le débrief, les trajets, le fond de carte et les portraits des champions.
-Elle n'envoie ni les images filmées, ni les pseudos. Elle envoie aussi le numéro de la partie : avec lui, on peut retrouver
+L'appli envoie ce qu'elle a mesuré (trajets, événements, chiffres), le fond de carte et les portraits des champions : c'est
+[le relevé](../docs/RELEVE.md). Elle n'envoie ni les images filmées, ni les pseudos. Elle envoie aussi le numéro de la partie : avec lui, on peut retrouver
 les pseudos des dix joueurs chez Riot. Ne partage donc ni la base, ni une copie, ni un export avec n'importe qui.
 
 Il te faut Docker avec Compose. Toutes les commandes se lancent depuis le dossier `site/`.
@@ -296,3 +297,17 @@ qu'aux comptes d'essai. `outils/atelier.sh nouveau` fait tout ça à ta place.
 docker compose --profile tests run --rm --build tests
 docker compose --profile tests down
 ```
+
+Ces tests n'ont besoin que des dossiers `site/` et `analyse/`. Ceux de l'analyse se lancent à part : [analyse/README.md](../analyse/README.md).
+
+## Y participer
+
+| Ce que tu cherches | Où |
+|---|---|
+| Recevoir et contrôler une partie envoyée | `parties/package.py`, `parties/api.py` |
+| Les tables | `parties/tables.py` |
+| Les pages de comptes et d'appareils | `parties/templates/`, `static/` |
+| Les pages du débrief | `../analyse/web/` |
+| Les réglages, le numéro de version du site | `config/` |
+
+Le numéro de version du site est dans `config/__init__.py`. Celui de l'analyse est à part, dans `analyse/__init__.py`.

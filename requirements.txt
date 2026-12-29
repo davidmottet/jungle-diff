@@ -1,0 +1,2 @@
+# Ce qu'il faut pour lancer l'appli depuis la racine du projet.
+-r plugin/requirements.txt

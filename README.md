@@ -3,10 +3,16 @@
 Un débrief d'après-partie pour League of Legends, pensé pour les junglers. Il répond à trois questions : où la partie s'est jouée,
 qu'est-ce que tu pouvais y faire, et qu'est-ce qui revient d'une partie à l'autre.
 
-L'appli tourne sur ton Mac. Elle rejoue le replay en accéléré, suit les dix champions sur la minimap, lit les statistiques de fin et en tire
-une analyse. Un site, facultatif, range tes parties et ton style de jeu pour les relire de partout.
+Le projet a deux parties :
 
-Elle travaille **après** la partie, sur le replay. Elle ne donne aucune consigne en jeu et ne lit pas la mémoire du jeu.
+- **[Le plugin](plugin/README.md)** tourne sur ton Mac. Il rejoue le replay en accéléré, suit les dix champions sur la minimap, lit les
+  statistiques de fin, puis envoie ces mesures. Il ne juge rien.
+- **[Le site](site/README.md)**, à héberger chez toi, en fait le débrief avec [l'analyse](analyse/README.md), range tes parties et décrit ton
+  style de jeu.
+
+Pas envie d'un site ? Avec le projet entier, le plugin affiche aussi les débriefs sur ton Mac, avec la même analyse et les mêmes pages.
+
+Tout se passe **après** la partie, sur le replay. Aucune consigne en jeu, aucune lecture de la mémoire du jeu.
 
 ![La page « Ton style de jeu », avec des parties fabriquées](docs/images/style-de-jeu.png)
 
@@ -25,7 +31,7 @@ Elle travaille **après** la partie, sur le replay. Elle ne donne aucune consign
 - **Ton style de jeu** : ce qui revient sur toutes tes parties, et un seul point à travailler en premier.
 - **Les règles** : tout le barème est écrit dans l'appli, avec ses limites.
 
-## Lancer l'appli
+## Lancer le plugin
 
 Il faut un Mac et Python 3.9 ou plus récent. Dans le Terminal :
 
@@ -53,38 +59,40 @@ Créer un compte, relier le Mac, installer sur un serveur, sauvegarder : [site/R
 ```mermaid
 flowchart LR
   subgraph mac["Ton Mac"]
-    lol["Replay dans League of Legends"] -->|minimap filmée| capture["Capture"]
-    rofl["Fichier .rofl"] -->|statistiques de fin| analyse
-    capture --> analyse["Analyse"]
-    analyse --> page["Débrief dans le navigateur"]
+    lol["Replay dans League of Legends"] -->|minimap filmée| capture["Plugin"]
+    rofl["Fichier .rofl"] -->|statistiques de fin| capture
+    capture --> releve["Relevé : des mesures, sans pseudo ni image filmée"]
+    releve -.->|si l'analyse est là| page["Débrief sur ton Mac"]
   end
-  subgraph serveur["Ton serveur, facultatif"]
+  subgraph serveur["Ton serveur"]
     proxy["Reverse proxy HTTPS"] --> site["Site Django"]
+    site --> analyse["Analyse"]
     site --> base[("PostgreSQL")]
   end
-  analyse -->|résultats, sans image ni pseudo| proxy
+  releve -->|HTTPS| proxy
 ```
 
 | Partie | Rôle | Où |
 |---|---|---|
-| Capture | Pilote la lecture du replay et filme la minimap | `plugin/jungledebrief/recorder.py`, `screen.py`, `gameapi.py` |
-| Reconnaissance | Retrouve les dix champions et leurs trajets | `detect.py`, `track.py`, `locate.py` |
-| Lecture du replay | Statistiques de fin, joueurs | `rofl.py` |
-| Analyse | Jungle, moments clés, or, duels, bilan, style de jeu | `jungle.py`, `story.py`, `economy.py`, `lineup.py`, `scoreboard.py`, `style.py` |
-| Résumé court | Le texte, les habitudes, l'objectif ; l'enchaînement des parties | `brief.py`, `session.py` |
-| Règles | Le texte du barème, tiré des seuils du code | `rules.py`, [docs/REGLES.md](docs/REGLES.md) |
-| Interface | La même pour l'appli et le site, sans bibliothèque externe | `analyse/web/` |
-| Relevé et envoi | Range ce qui a été mesuré, sans aucun pseudo, puis l'envoie au site | `releve.py`, `sync.py` |
-| Site | Comptes, appareils, parties, limites | `site/` (Django 5.2, PostgreSQL 17, Docker) |
+| **Plugin** : capture | Pilote la lecture du replay et filme la minimap | `plugin/jungledebrief/recorder.py`, `screen.py`, `gameapi.py` |
+| reconnaissance | Retrouve les dix champions et leurs trajets | `detect.py`, `track.py`, `locate.py` |
+| lecture du replay | Statistiques de fin, joueurs | `rofl.py` |
+| relevé et envoi | Range ce qui a été mesuré, sans aucun pseudo, puis l'envoie au site | `releve.py`, `sync.py` |
+| accueil, enchaînement des parties | Préparation, capture, « J'enchaîne », envoi | `web/`, `session.py` |
+| **Analyse** | Jungle, moments clés, or, duels, bilan, style de jeu | `analyse/run.py`, `jungle.py`, `story.py`, `economy.py`, `lineup.py`, `scoreboard.py`, `style.py` |
+| résumé court | Le texte, les habitudes, l'objectif | `brief.py` |
+| règles | Le texte du barème, tiré des seuils du code | `rules.py`, [docs/REGLES.md](docs/REGLES.md) |
+| pages du débrief | Les mêmes sur le site et sur le Mac, sans bibliothèque externe | `analyse/web/` |
+| **Site** | Comptes, appareils, parties, limites | `site/` (Django 5.2, PostgreSQL 17, Docker) |
 
-L'analyse se fait toujours sur le Mac, parce qu'il a le jeu. Le site range et affiche. Ses tables sont décrites dans
-[site/README.md](site/README.md#la-base-de-données).
+Le plugin et l'analyse ne se connaissent que par [le relevé](docs/RELEVE.md), un format décrit champ par champ. Les tables du site sont décrites
+dans [site/README.md](site/README.md#la-base-de-données).
 
 ### Où vont tes données
 
 - **Les images filmées** restent sur ton Mac et s'effacent après 7 jours (réglable), avec 2 débriefs illustrés au plus. Ensuite, tu peux encore
   relancer l'analyse ; pour refaire la reconnaissance des champions, il faut rejouer le replay.
-- **Le site** reçoit les résultats, les trajets, un fond de carte et les portraits. Jamais les images filmées ni les pseudos. Il
+- **Le site** reçoit les mesures (trajets, événements, chiffres), un fond de carte et les portraits. Jamais les images filmées ni les pseudos. Il
   reçoit le numéro de la partie, qui permet de retrouver les joueurs chez Riot.
 - **Sans site**, aucun débrief ne quitte le Mac.
 
