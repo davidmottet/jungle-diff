@@ -91,7 +91,11 @@ Non. L'appli n'a aucune moyenne par rang, donc elle n'en invente pas. Elle te co
 
 Quand son duel lui coûte au moins 1 point, 1,5 fois plus que celui de l'autre, avec au moins 1 point entre les deux. Sinon, elle parle du duo.
 
-Si la lecture de la lane montre une autre cause (ganks, l'autre joueur, le duo entier, l'assemblage des champions), elle parle aussi du duo, sans désigner quelqu'un.
+Si la lecture de la lane montre une autre cause (ganks, l'autre joueur, le duo entier, l'assemblage des champions), elle parle aussi du duo, sans désigner quelqu'un. Pareil pour quelqu'un qui tombe au moins 2 fois en lane en tenant pendant que l'autre recule.
+
+### Comment sont comptées tes venues sur le poste qui a pesé ?
+
+Avant 14:00 : un passage en lane au contact d'un adversaire, ou une élimination où tu tombes, tues ou assistes avec un joueur de cette lane, à moins de 3 000 unités d'elle, rivière et jungle comprises. Deux actions à moins de 30 s font une seule venue. La même règle sert pour l'autre jungler. L'onglet « Ta jungle », lui, ne compte que les passages sur la lane.
 
 ### Et si on menait avant de perdre ?
 
@@ -158,12 +162,16 @@ Les combats au bot de 1:30 à 10:00 : une mort ou plus à moins de 1 800 unit�
 | Ensuite | Tourelle, inhibiteur du bot ou dragon pris dans les 75 s |
 | Près du duo | Quelqu'un d'une autre lane, vu à moins de 1 800 unités d'un des deux joueurs pendant au moins 4 s, ou présent dans un combat. Ce n'est pas le même compte que les passages en lane de « Ta jungle » |
 
+Dans la rivière ou la jungle, jusqu'à 3 000 unités de la lane, un combat compte aussi si les deux duos y prennent part. Un combat commencé avant 10:00 se lit jusqu'au bout.
+
 ### À quoi un combat perdu est-il attribué ?
 
 - Combat perdu : ton équipe y a plus de morts que l'autre. La première mort du duo donne la situation.
 - Seul devant (support ou ADC) : mort sous une tourelle adverse, ou dans la moitié adverse, 1 000 unités plus loin que l'autre, qui est en vie à plus de 2 000 unités.
+- Pas « seul devant » : quelqu'un d'une autre lane est avec, le combat est dans la rivière, ou les deux étaient ensemble dans les 15 s d'avant et c'est surtout l'autre qui est parti. Tenir pendant que l'autre recule n'est pas une faute.
+- Un adversaire d'une autre lane peut-être là, icône cachée : l'appli ne dit pas « seul ».
 - En infériorité : il y a plus de renforts d'une autre lane en face quand ça commence. Ça passe avant « seul devant », sauf sous la tourelle.
-- ADC sans son support : l'ADC tombe dans sa moitié, son support est en vie à plus de 2 000 unités et ne prend part à rien ailleurs dans les 30 s autour. Compte pour 0,5, parce que l'appli ne sait pas pourquoi.
+- ADC sans son support : l'ADC tombe dans sa moitié, son support est en vie à plus de 2 000 unités et ne prend part à rien ailleurs dans les 30 s autour. Sauf s'il était à la base ou en attente de réapparition dans les 45 s d'avant, ou à moins de 2 500 unités de ce que son équipe prend. Compte pour 0,5, et pour le duo entier : l'appli ne sait ni pourquoi l'un est parti, ni pourquoi l'autre est resté.
 - Le duo ensemble : les deux sont là, sous la tourelle adverse ou avec un niveau de retard ou plus.
 - Sinon : sans cause visible.
 
@@ -176,6 +184,8 @@ Seulement si le bot est perdu ou gagné sur la partie, et si la lane était déj
 - Au moins 2 fois de plus que chez le duo d'en face, et que chez l'autre moitié du duo.
 
 Quand le bot est gagné, les mêmes règles s'appliquent au duo d'en face.
+
+Si le support finit avec plus de sbires que l'ADC, les rôles sont peut-être inversés : l'appli ne désigne alors aucun des deux.
 
 Si le support et l'ADC tombent seuls devant à peu près aussi souvent, le verdict est « le duo ». Dans tous les autres cas : « rien ne permet de trancher ». C'est la réponse la plus fréquente, et c'est voulu.
 
@@ -196,16 +206,20 @@ Comme un contexte, jamais comme une excuse. Les lignes affichées, et ce qui en 
 | Dégâts de l'ADC rapportés à son or | Moins de 75 % de ceux de l'autre ADC |
 | Soins, boucliers et contrôle du support | Moins de 50 % et de 60 % de ceux d'en face, avec un ADC à protéger |
 | Dégâts physiques et magiques | Au moins 85 % d'un seul type |
-| Quelqu'un pour tenir devant | Personne, selon les profils |
-| Champions qui atteignent l'ADC | Au moins 2 en face, présents dans 60 % de ses morts ou plus (3 morts au moins) |
+| ADC qui dépend de sorts à viser | Au moins 2 champions solides devant en face, selon les profils |
+| Quelqu'un pour tenir devant, ou pour lancer un combat | Personne dans l'équipe, quelqu'un en face, selon les profils |
+| Quelqu'un pour faire tomber les champions solides | Personne, avec au moins 2 champions solides en face |
+| Champions qui atteignent l'ADC | Au moins 2 en face, sans compter leur duo bot, présents dans 60 % de ses morts ou plus (3 morts au moins) |
 
 Le verdict « assemblage des champions » demande 3 signes : les dégâts rapportés à l'or, et au moins un signe venu des profils. Il faut aussi que l'autre équipe en ait un au plus, et qu'aucune cause ne ressorte des combats.
 
+Quand la conclusion cite l'ADC et qu'un de ces signes rendait son rôle plus difficile, elle le dit à côté. Un sort raté ne se voit pas : l'appli ne sépare pas un mauvais choix de champion d'une mauvaise visée.
+
 ### D'où viennent les profils de champions ?
 
-D'un petit fichier écrit à la main (data/profils.json) : 118 champions, avec leur portée, s'ils sont à protéger, s'ils engagent, protègent, plongent ou tiennent devant. Ce sont des choix, pas des chiffres du jeu.
+D'un petit fichier écrit à la main (data/profils.json) : 171 champions, avec leur portée, s'ils sont à protéger, s'ils engagent, protègent, plongent ou tiennent devant, s'ils ciblent ou visent, s'ils comptent contre les champions solides. Ce sont des choix, pas des chiffres du jeu.
 
-Un champion absent ne produit aucune phrase. Pour en proposer un autre, ou corriger un profil : une ligne à changer, expliquée dans CONTRIBUTING.md.
+Un champion absent ne produit aucune phrase, et comparer les deux équipes demande les dix profils. Pour en proposer un autre, ou corriger un profil : une ligne à changer, expliquée dans CONTRIBUTING.md.
 
 <a id="morts"></a>
 

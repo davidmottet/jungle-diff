@@ -65,6 +65,9 @@ class Game:
         self.stats = {c: self._stats(c) for c in TEAM}
         self.extra_gold = dict.fromkeys(TEAM, 0.0)
         self.buildings: list[dict] = []
+        self.objectives: list[dict] = []
+        self.moves: list[tuple] = []        # (début, fin, champion, lieu) : où il est avant de rejoindre le combat
+        self.secret: list[tuple] = []       # (champion, début, fin) : icône jamais vraiment vue
 
     def _stats(self, champ: str) -> dict:
         r = self.rnd
@@ -112,6 +115,40 @@ class Game:
         if useful:
             mid = CHAMPS[(OTHER[team], "MIDDLE")]
             self.fight(t + 6, OTHER[team], [mid], {mid: (8000.0, 6900.0), SUP[team]: (8300.0, 6300.0)}, SUP[team])
+        return self
+
+    def covers(self, t: float, team: str, who: str = "support") -> "Game":
+        """Les deux sont devant ensemble ; l'un reste pendant que l'autre recule, et c'est celui qui reste qui tombe."""
+        stays, runs = (SUP, ADC) if who == "support" else (ADC, SUP)
+        at = self.both(1500.0 if team == "blue" else -1500.0)
+        at[stays[team]], at[runs[team]] = spot(team, 1200), spot(team, -2600)
+        self.moves += [(t - 14, t - 9, runs[team], spot(team, 1100)), (t - 14, t - 9, stays[team], spot(team, 1200))]
+        return self.fight(t, team, [stays[team]], at)
+
+    def back_from_base(self, t: float, team: str) -> "Game":
+        """L'ADC tombe dans sa moitié pendant que son support revient de la base."""
+        at = self.both(-1500.0 if team == "blue" else 1500.0)
+        at[SUP[team]] = spot(team, -5200)
+        self.moves.append((t - 34, t - 18, SUP[team], geo.FOUNTAIN[team]))
+        return self.fight(t, team, [ADC[team]], at)
+
+    def at_the_dragon(self, t: float, team: str) -> "Game":
+        """L'ADC tombe pendant que son support est au dragon que son équipe prend, sans être cité par le jeu."""
+        self.adc_left(t, team)
+        self.fights[-1]["at"][SUP[team]] = (9500.0, 4100.0)
+        self.objectives.append({"t": t + 9.0, "type": "Dragon", "subtype": "Fire", "team": team, "killer": JUN[team],
+                                "assisters": [], "x": 9866.0, "y": 4414.0, "stolen": False})
+        return self
+
+    def with_jungler(self, t: float, team: str, foe: bool = False) -> "Game":
+        """Le support tombe devant avec le jungler de son équipe à côté (`foe` : c'est celui d'en face, icône cachée)."""
+        self.support_ahead(t, team)
+        champ = JUN[OTHER[team] if foe else team]
+        x, y = self.fights[-1]["at"][SUP[team]]
+        self.fights[-1]["at"][champ] = (x - 500.0, y + 500.0)
+        self.fights[-1]["silent"] = champ
+        if foe:
+            self.secret.append((champ, int(t) - 16, int(t) + 8))
         return self
 
     def gank(self, t: float, team: str, who: str = "adc") -> "Game":
@@ -179,7 +216,7 @@ class Game:
                 x, y = f["at"][c]
                 foe = f["killer"] if TEAM[f["killer"]] != TEAM[c] else ADC[OTHER[TEAM[c]]]
                 until[c] = t + geo.respawn_seconds(t)
-                helpers = [m for m in f["at"] if TEAM[m] == TEAM[foe] and m != foe and geo.dist(f["at"][m], (x, y)) < 2000]
+                helpers = [m for m in f["at"] if m != f.get("silent") and TEAM[m] == TEAM[foe] and m != foe and geo.dist(f["at"][m], (x, y)) < 2000]
                 self.kills.append({"t": t, "victim": c, "killer": foe, "assisters": helpers, "x": x, "y": y,
                                    "until": until[c], "source": "client"})
         self.kills.sort(key=lambda k: k["t"])
@@ -193,6 +230,7 @@ class Game:
                     pos = list(geo.FOUNTAIN[team])
                     continue
                 goal = next((p for t, p in busy[champ] if t - 16 <= k <= t + 6), None)
+                goal = next((p for a, b, c, p in self.moves if c == champ and a <= k <= b), goal)
                 if goal in (geo.FOUNTAIN["blue"], geo.FOUNTAIN["red"]):
                     pos = list(goal)
                 wob = [0.8 * w + r.gauss(0, 90) for w in wob]
@@ -207,6 +245,8 @@ class Game:
             self.tracks[champ] = {"x": xs, "y": ys, "inf": [0] * self.length}
         if self.hide:
             self._hide()
+        for champ, a, b in self.secret:
+            self.tracks[champ]["inf"][a:b] = [1] * (b - a)
         return self
 
     def _hide(self) -> None:
@@ -269,7 +309,7 @@ class Game:
         if mode != "minimap":
             out["kills"] = [dict({k: v for k, v in q.items() if k != "until"}, source=mode,
                                  **({} if mode == "client" else {"x": None, "y": None})) for q in self.kills]
-            out["objectives"], out["buildings"] = [], list(self.buildings)
+            out["objectives"], out["buildings"] = list(self.objectives), list(self.buildings)
         return out
 
     def analyse(self, mode: str = "client", me: str = "Evelynn") -> dict:

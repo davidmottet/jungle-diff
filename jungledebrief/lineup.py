@@ -21,7 +21,7 @@ from . import duo as bot_lane
 from . import geo
 from .geo import fmt_time
 from .structures import STRUCTURES
-from .story import Ctx, _eta, _join, _secs, other, place_text
+from .story import Ctx, _death_rows, _eta, _join, _secs, other, place_text
 
 ROLES = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"]
 ROLE_LABEL = {"TOP": "Top", "JUNGLE": "Jungle", "MIDDLE": "Mid", "BOTTOM": "ADC", "UTILITY": "Support"}
@@ -35,6 +35,7 @@ ALONE = 2500.0             # pas d'allié vivant repéré à moins de cette dist
 DUO_NEAR = 1800.0          # support et ADC jouent ensemble
 AWAY = 3000.0              # support vivant, mais trop loin pour intervenir
 LANE_PHASE = (90.0, 840.0)
+VISIT_GAP = 30.0           # deux actions du jungler à moins de ce délai : une seule venue
 REACH = 18.0               # secondes de trajet : « à portée »
 CLEAR = 1.5                # points à partir desquels un rôle ressort
 THROW = 2500.0             # avance (po) à partir de laquelle on parle d'une partie qui était en main
@@ -586,6 +587,29 @@ def _reach(ctx: Ctx, hero: str, deaths: list[dict]) -> dict:
     return out
 
 
+def lane_visits(ctx: Ctx, sec: dict, jungle: dict, team: str) -> list[float]:
+    """Heures où le jungler de cette équipe vient sur cette lane avant 14:00 : au contact d'un adversaire sur la lane, ou dans une
+    élimination avec un joueur de cette lane, rivière et jungle proches comprises."""
+    champ = ctx.junglers.get(team)
+    seen = [(v["t_in"], v["t_out"]) for v in ((jungle.get(team) or {}).get("lanes") or [])
+            if v["lane"] == sec["key"] and v["gank"] and v["t_in"] < LANE_PHASE[1]]
+    out, laners = [a for a, _b in seen], set(sec["us"]) | set(sec["them"])
+    for d in _death_rows(ctx):
+        there = {d["champion"], d["killer"]} | set(d["assisters"])
+        if d["t"] >= LANE_PHASE[1] or d["x"] is None or champ not in there or not there & laners:
+            continue
+        p = (d["x"], d["y"])
+        near = min(geo.LANES, key=lambda k: geo.dist_to_lane(p, k))
+        if near != sec["key"] or geo.dist_to_lane(p, near) > bot_lane.RIVER_AREA or geo.in_base(p):
+            continue
+        if not any(a - VISIT_GAP <= d["t"] <= b + VISIT_GAP for a, b in seen):
+            out.append(d["t"])
+            seen.append((d["t"], d["t"]))
+        elif seen[-1][0] <= d["t"] <= seen[-1][1] + VISIT_GAP:
+            seen[-1] = (seen[-1][0], d["t"])
+    return sorted(out)
+
+
 def _your_part(ctx: Ctx, rows: dict, duels: dict, sec: dict, secs: list[dict], jungle: dict, team: str,
                hero: str | None, win: bool | None) -> list[dict]:
     """La place du joueur suivi dans cette histoire : ce qu'il pouvait, ou non, y changer."""
@@ -597,15 +621,13 @@ def _your_part(ctx: Ctx, rows: dict, duels: dict, sec: dict, secs: list[dict], j
     is_jungler = ctx.junglers.get(team) == hero
     if hero not in sec["us"]:
         if is_jungler and sec["key"] in ("top", "mid", "bot"):
-            count = lambda tm: [v for v in ((jungle.get(tm) or {}).get("lanes") or [])       # noqa: E731
-                                if v["lane"] == sec["key"] and v["gank"] and v["t_in"] < LANE_PHASE[1]]
-            a, b = count(team), count(other(team))
+            a, b = lane_visits(ctx, sec, jungle, team), lane_visits(ctx, sec, jungle, other(team))
             where = SECTOR_WHERE[sec["key"]]
-            text = "Avant 14:00, tu viens %s %s au contact d'un adversaire" % (_times(len(a)), where) if a else \
-                "Avant 14:00, tu ne viens jamais %s au contact d'un adversaire" % where
+            text = "Avant 14:00, tu viens %s %s ou juste à côté, face à un adversaire" % (_times(len(a)), where) if a else \
+                "Avant 14:00, tu ne viens jamais %s ni juste à côté, face à un adversaire" % where
             if rival:
                 text += " (%s : %s)" % (ctx.label[rival], _times(len(b)) if b else "jamais")
-            out.append({"kind": "info", "text": text + ".", "times": [v["t_in"] for v in a]})
+            out.append({"kind": "info", "text": text + ".", "times": a})
         fallen = [] if win else [d for c in sec["us"] for d in rows[c]["deaths_list"]]
         r = _reach(ctx, hero, fallen)
         if r["n"] >= 2:
@@ -713,8 +735,10 @@ def conclusion(ctx: Ctx, rows: dict, duels: dict, secs: list[dict], jungle: dict
             pa, pb = sorted(top["players"], key=lambda p: -sign * p["points"])
             if sign * pa["points"] >= FOCUS_MIN and sign * pa["points"] >= FOCUS_RATIO * max(sign * pb["points"], 0.0) \
                     and sign * (pa["points"] - pb["points"]) >= FOCUS_MIN:
-                # La lane montre une autre cause : on parle du duo, sans désigner quelqu'un.
-                if told not in bot_lane.BLAMES or told == {"UTILITY": "support", "BOTTOM": "adc"}[pa["role"]] \
+                # La lane montre une autre cause, ou quelqu'un qui tombe en tenant pour l'autre : on parle du duo, sans désigner.
+                if not win and lane and pa["us"] in lane["excused"]:
+                    pass
+                elif told not in bot_lane.BLAMES or told == {"UTILITY": "support", "BOTTOM": "adc"}[pa["role"]] \
                         or lane["side"] != team:
                     focus = [pa["us"]]
                     name = pa
@@ -778,6 +802,10 @@ def conclusion(ctx: Ctx, rows: dict, duels: dict, secs: list[dict], jungle: dict
             out["against"].insert(0, {"text": "Pour la lane elle-même, avant %s : %s%s" % (
                 fmt_time(bot_lane.WINDOW[1]), lane["headline"][0].lower(), lane["headline"][1:]),
                 "times": [], "champion": None, "depends": False})
+        # Séparer la façon de jouer du rôle que l'assemblage des champions laissait à l'ADC.
+        if not win and lane and lane.get("hard") and len(focus) == 1 and name and name["role"] == "BOTTOM":
+            out["against"].insert(0, {"text": "%s rôle était peut-être plus difficile dans cet assemblage. %s" % (
+                "Ton" if me_there else "Son", lane["hard"]), "times": [], "champion": focus[0], "depends": True})
         if len(top["players"]) == 2 and len(focus) == 1:
             mate = next(p for p in top["players"] if p["us"] not in focus)
             if sign * mate["points"] >= 0.8:
