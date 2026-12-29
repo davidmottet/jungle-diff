@@ -41,6 +41,70 @@ def about() -> dict:
     return out
 
 
+def computer_name() -> str:
+    """Le nom que tu as donné à cet ordinateur. Il ne part qu'à ton site, quand tu demandes à les relier."""
+    try:
+        import platform
+        name = platform.node()
+    except Exception:
+        name = ""
+    name = "".join(c for c in name.split(".")[0] if c.isprintable()).replace("-", " ").strip()[:40]
+    return name or "Mon ordinateur"
+
+
+def system_name() -> str:
+    """« macOS 15.1 », pour que tu reconnaisses cet ordinateur sur ton site."""
+    try:
+        import platform
+        if sys.platform == "darwin":
+            return ("macOS " + platform.mac_ver()[0]).strip()
+        return platform.system() or sys.platform
+    except Exception:
+        return sys.platform
+
+
+def host_app() -> str:
+    """Le nom sous lequel macOS range les autorisations : l'appli installée, ou le Terminal qui la lance."""
+    return "Jungle Diff" if getattr(sys, "frozen", False) else "Terminal"
+
+
+def downloads_dir() -> str | None:
+    path = os.path.expanduser("~/Downloads")
+    return path if os.path.isdir(path) else None
+
+
+SETTINGS_PAGES = {"screen": "Privacy_ScreenCapture", "apps": "Privacy_AppBundles"}
+
+
+def open_settings(page: str) -> bool:
+    """Ouvre la page des Réglages où se donne cette autorisation. Faux si on ne sait pas le faire ici."""
+    if sys.platform != "darwin" or page not in SETTINGS_PAGES:
+        return False
+    try:
+        subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?" + SETTINGS_PAGES[page]],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except OSError:
+        return False
+
+
+def hold(path: str):
+    """Prend ce fichier pour soi tant que l'appli tourne. None si une autre copie de l'appli le tient déjà.
+
+    Le verrou tombe tout seul quand l'appli s'arrête, même brutalement : aucun reste ne bloque la suivante."""
+    f = open(path, "a+", encoding="utf-8")
+    try:
+        import fcntl
+    except ImportError:                         # Windows : à écrire avec msvcrt.locking
+        return f
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
+    except OSError:
+        f.close()
+        return None
+
+
 # ---- programmes ouverts
 def processes() -> list[tuple[int | None, str]]:
     """(numéro, ligne de commande) des programmes ouverts ; vide si on ne sait pas les lister."""

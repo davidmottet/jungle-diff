@@ -59,6 +59,11 @@ def find_game_cfg(config: dict | None = None) -> str | None:
     return None
 
 
+def forget_search() -> None:
+    """Le fichier vient peut-être d'arriver : la prochaine recherche repart de zéro."""
+    _cfg_miss["until"] = 0.0
+
+
 def _read_text(path: str) -> str:
     with open(path, "rb") as f:
         return f.read().decode("utf-8", errors="surrogateescape")

@@ -23,6 +23,9 @@ class FakeSite:
 
     def __init__(self):
         self.posts, self.requests, self.answers, self.games, self.alive = [], [], [], {}, True
+        self.asked: list[dict] = []             # demandes pour relier un ordinateur : ce que la page montrerait
+        self.token = TOKEN                      # révoqué ou remplacé par un test
+        self.every = 0.05                       # intervalle demandé à l'appli entre deux questions
         site = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -45,7 +48,11 @@ class FakeSite:
                 site.requests.append((self.command, self.path, dict(self.headers)))
                 if self.path == "/ailleurs" or (self.command == "GET" and site.answers and site.answers[0][0] == "GET"):
                     pass
-                if self.headers.get("Authorization") != "Bearer " + TOKEN:
+                if not site.alive:              # éteint : la connexion se coupe sans réponse
+                    return self.connection.close()
+                if self.path.startswith("/api/v1/appairage/"):
+                    return self.pair(json.loads(body))
+                if self.headers.get("Authorization") != "Bearer " + site.token:
                     return self.reply(401, {"ok": False, "error": "Code refusé."})
                 if site.answers and site.answers[0][0] == self.command:
                     _, status, data, headers = site.answers.pop(0)
@@ -65,10 +72,37 @@ class FakeSite:
                 return self.reply(404, {"error": "introuvable"})
             do_GET = do_POST = handle_any
 
+            def pair(self, data):
+                """Relier un ordinateur, comme le site le fera : un code à comparer, puis une réponse donnée une seule fois."""
+                if site.answers and site.answers[0][0] == "PAIR":
+                    _, status, answer, headers = site.answers.pop(0)
+                    return self.reply(status, answer, headers)
+                if self.path == "/api/v1/appairage/":
+                    n = len(site.asked)
+                    asked = {"demande": "secret-%d-" % n + "x" * 40, "code": "K7M%d-QX" % (n + 2), "etat": "attente", "corps": data}
+                    site.asked.append(asked)
+                    return self.reply(201, {"demande": asked["demande"], "code": asked["code"], "expire": 600,
+                                            "page": "/relier/?code=" + asked["code"], "intervalle": site.every})
+                asked = next((a for a in site.asked if a["demande"] == data.get("demande")), None)
+                if self.path != "/api/v1/appairage/attente/" or asked is None:
+                    return self.reply(404, {"error": "introuvable"})
+                state = asked["etat"]
+                if state == "accepte":
+                    asked["etat"] = "expire"        # le code de connexion n'est donné qu'une fois
+                    return self.reply(200, {"etat": state, "code_connexion": site.code})
+                return self.reply(200, {"etat": state})
+
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = "http://localhost:%d" % self.httpd.server_address[1]
-        self.code = self.url + "#" + TOKEN
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    @property
+    def code(self) -> str:
+        return self.url + "#" + self.token
+
+    def decide(self, state: str) -> None:
+        """Sur la page du site, la personne choisit « Autoriser » (accepte) ou « Refuser » (refuse)."""
+        self.asked[-1]["etat"] = state
 
     def stop(self):
         self.httpd.shutdown()

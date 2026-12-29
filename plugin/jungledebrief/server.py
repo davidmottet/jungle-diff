@@ -13,11 +13,14 @@ import threading
 import traceback
 import time
 import unicodedata
+import urllib.error
+import urllib.request
+import webbrowser
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import (__version__, ddragon, gameapi, lcu, lol, pipeline, pont, recorder, releve, retention, rofl, screen, session,
+from . import (__version__, ddragon, gameapi, guide, lcu, lol, pipeline, pont, recorder, releve, retention, rofl, screen, session,
                settings, sync, systeme)
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
@@ -157,8 +160,10 @@ def _sim_client_fetch(game_id, length) -> dict:
 
 
 class App:
-    def __init__(self, demo: bool = False):
-        self.demo = demo
+    """`full` : l'interface complète, gardée pour le développement. Sinon, la petite appli (guide.py)."""
+
+    def __init__(self, demo: bool = False, full: bool = True):
+        self.demo, self.full = demo, full
         self.recorder: recorder.Recorder | None = None
         self.lock = threading.Lock()
         self._replay_cache: dict = {}
@@ -169,8 +174,8 @@ class App:
         self._client: tuple[float, bool] = (0.0, False)
         self._busy: dict[str, int] = {}             # débriefs dont les fichiers sont en train d'être refaits
         self._guard = threading.Lock()              # entre l'effacement des images et le début d'une analyse
-        self.outbox = sync.Outbox(self, demo=demo)
-        self.chain = session.Chain(self, demo=demo)
+        self.outbox = sync.Outbox(self, demo=demo, small=not full)
+        self.chain = (session.Chain if full else guide.Guide)(self, demo=demo)
 
     def start_background(self) -> None:
         """Ménage des images au démarrage puis une fois par heure, et reprise des envois interrompus."""
@@ -183,7 +188,15 @@ class App:
                 time.sleep(retention.EVERY_S)
         threading.Thread(target=run, name="retention", daemon=True).start()
         self.outbox.resume()
-        self.chain.set(bool(self.config().get("chain")))
+        self.chain.set(not self.full or bool(self.config().get("chain")))
+
+    @staticmethod
+    def open_page(url: str) -> bool:
+        """Ouvre cette page dans ton navigateur habituel."""
+        try:
+            return bool(webbrowser.open(url))
+        except Exception:
+            return False
 
     # ------------------------------------------------------------- état
     def config(self) -> dict:
@@ -504,7 +517,8 @@ class App:
             changes["frames_days"] = value
         if "chain" in body:
             changes["chain"] = body["chain"] is True
-            self.chain.set(changes["chain"])
+            if self.full:
+                self.chain.set(changes["chain"])
         if "client_data" in body:
             changes["client_data"] = body["client_data"] is True
             self._client = (0.0, False)
@@ -657,9 +671,10 @@ class App:
         except Exception:
             return None
 
-    def diagnostic_zip(self, sid: str) -> bytes | None:
-        d = self.session_dir(sid)
-        if not d:
+    def diagnostic_zip(self, sid: str | None) -> bytes | None:
+        """Le fichier de diagnostic d'une capture ; sans capture (`sid` None), l'ordinateur et le jeu seulement."""
+        d = self.session_dir(sid) if sid else ""
+        if d is None:
             return None
         buf = io.BytesIO()
         home = os.path.expanduser("~")
@@ -693,7 +708,7 @@ class App:
                          "structs.json", "facts.json", "live.jsonl", "live_final.json", "client_game.json",
                          "client_timeline.json", "screenshot.jpg", "map.jpg"):
                 path = os.path.join(d, name)
-                if not os.path.exists(path):
+                if not d or not os.path.exists(path):
                     continue
                 if name.endswith(".jpg"):
                     z.write(path, name)
@@ -708,7 +723,7 @@ class App:
                     text = scrub.text(text)
                 z.writestr(name, anonymous(text))
             frames = os.path.join(d, "frames")
-            if os.path.isdir(frames):
+            if d and os.path.isdir(frames):
                 names = sorted(os.listdir(frames))
                 step = max(1, len(names) // 16)
                 for name in names[::step][:18]:
@@ -776,13 +791,20 @@ def make_handler(app: App):
             path = unquote(url.path)
             try:
                 if path in ("/", "/index.html"):            # un lien vers l'appli, lui, reste permis
-                    return self._static("complet.html" if pont.present() else "index.html")
+                    return self._static("petite.html" if not app.full else
+                                        "complet.html" if pont.present() else "index.html")
                 if self._from_elsewhere():
                     return self._json({"error": "requête refusée"}, 403)
                 if path.startswith("/static/"):
                     return self._static(path[len("/static/"):])
                 if path == "/api/version":
                     return self._json({"version": __version__, "demo": app.demo})
+                if not app.full:                            # la petite appli n'a rien d'autre à montrer
+                    if path == "/api/petite":
+                        return self._json(app.chain.view())
+                    if path == "/api/petite/reglages":
+                        return self._json(app.chain.options())
+                    return self._json({"error": "introuvable"}, 404)
                 if path == "/api/state":
                     return self._json(app.state())
                 if path == "/api/rules":
@@ -857,6 +879,10 @@ def make_handler(app: App):
             path = unquote(urlparse(self.path).path)
             body = self._body()
             try:
+                if not app.full:
+                    if path.startswith("/api/petite/"):
+                        return self._json(app.chain.do(path[len("/api/petite/"):], body))
+                    return self._json({"error": "introuvable"}, 404)
                 if path == "/api/enable-replay-api":
                     return self._json({"ok": True, "cfg": lol.enable_replay_api(app.config())})
                 if path == "/api/test-capture":
@@ -904,27 +930,65 @@ def make_handler(app: App):
     return Handler
 
 
-def serve(port: int = 8765, demo: bool = False, open_browser: bool = True) -> None:
-    app = App(demo=demo)
-    httpd = None
-    for candidate in range(port, port + 12):
+PORTS = 12                  # ports essayés à la suite quand le premier est pris
+
+
+def listen(app: App, port: int) -> ThreadingHTTPServer:
+    for candidate in range(port, port + PORTS):
         try:
-            httpd = ThreadingHTTPServer(("127.0.0.1", candidate), make_handler(app))
-            break
+            return ThreadingHTTPServer(("127.0.0.1", candidate), make_handler(app))
         except OSError:
             continue
-    if httpd is None:
-        raise SystemExit("Impossible d'ouvrir un port local pour l'interface.")
+    raise SystemExit("Impossible d'ouvrir un port local pour l'interface.")
+
+
+def address_file() -> str:
+    return os.path.join(settings.app_dir(), "ouverte.json")
+
+
+def already_open(link: str | None = None, timeout: float = 5.0) -> str | None:
+    """L'adresse de l'appli déjà ouverte, si elle répond. Le lien reçu lui est transmis."""
+    deadline = time.monotonic() + timeout                   # elle est peut-être en train de démarrer
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    while time.monotonic() < deadline:
+        try:
+            url = "http://127.0.0.1:%d/" % int((settings.read_json(address_file()) or {}).get("port"))
+            opener.open(url + "api/version", timeout=2.0).close()
+            if link:
+                opener.open(urllib.request.Request(url + "api/petite/lien", json.dumps({"lien": link}).encode("utf-8"), {
+                    "X-Jungle-Debrief": "1", "Content-Type": "application/json"}), timeout=2.0).close()
+            return url
+        except urllib.error.HTTPError:                      # l'interface complète ne connaît pas les liens
+            return url
+        except (OSError, TypeError, ValueError):
+            time.sleep(0.2)
+    return None
+
+
+def serve(port: int = 8765, demo: bool = False, open_browser: bool = True, full: bool = False,
+          link: str | None = None) -> None:
+    held = systeme.hold(os.path.join(settings.app_dir(), "ouverte.verrou"))
+    if held is None:                                        # une seule copie à la fois : on montre celle qui tourne
+        url = already_open(link)
+        if not url:
+            raise SystemExit("Jungle Diff est déjà ouverte, mais ne répond pas. Ferme-la, puis réessaie.")
+        print("\n  Jungle Diff est déjà ouverte : %s\n" % url, flush=True)
+        if open_browser:
+            App.open_page(url)
+        return
+    if not full:
+        pont.close()                                        # aucun résultat ici : c'est ton site qui explique
+    app = App(demo=demo, full=full)
+    httpd = listen(app, port)
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    settings.write_json(address_file(), {"port": httpd.server_address[1]})
     print(f"\n  Jungle Diff {__version__} est lancé : {url}")
     print("  Laisse cette fenêtre ouverte pendant que tu utilises l'appli. Ctrl+C pour quitter.\n", flush=True)
     app.start_background()
+    if link and not full:
+        app.chain.do("lien", {"lien": link})
     if open_browser:
-        try:
-            import webbrowser
-            threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-        except Exception:
-            pass
+        threading.Timer(0.6, App.open_page, [url]).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
@@ -935,3 +999,6 @@ def serve(port: int = 8765, demo: bool = False, open_browser: bool = True) -> No
             app.recorder.cancel()
             app.recorder.join(5)
         httpd.server_close()
+        with contextlib.suppress(OSError):
+            os.remove(address_file())
+        held.close()

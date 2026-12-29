@@ -1,0 +1,587 @@
+"""La petite appli : le parcours complet avec le replay simulé et un faux site, puis chaque écran de problème."""
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import zipfile
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from faux_site import TOKEN, add_game, site, wait_for      # noqa: F401  (site : fixture)
+from local import POST, call
+from test_session import World
+from jungledebrief import guide, lol, pont, releve, screen, server, session, settings, sync, systeme
+
+NUMBER = 7000000301
+
+
+class Small(World):
+    """Le Mac simulé, avec la petite appli ouverte et une personne devant."""
+
+    def __init__(self, install, monkeypatch):
+        self.pages: list = []                   # pages ouvertes dans le navigateur
+        monkeypatch.setattr(server.App, "open_page", lambda _app, url: self.pages.append(url) or True)
+        monkeypatch.setattr(guide, "COUNTDOWN_S", 0.5)
+        monkeypatch.setattr(guide, "CHECK_S", 0.2)
+        monkeypatch.setattr(screen, "permission_state", lambda: True)
+        super().__init__(install, monkeypatch, full=False)
+
+    def view(self) -> dict:
+        return self.app.chain.view()
+
+    def do(self, action: str, **body) -> dict:
+        return self.app.chain.do(action, body)
+
+    def see(self, name: str, timeout: float = 20.0) -> dict:
+        return self.until(lambda: self.view()["ecran"] == name and self.view(), timeout, "l'écran « %s », pas « %s »" % (
+            name, self.view()["ecran"]))
+
+    def ready_to_film(self, site) -> None:      # noqa: F811
+        """Relié et préparé, comme tous les jours."""
+        lol.enable_replay_api(self.app.config())
+        assert self.app.outbox.connect(site.code)["ok"]
+        self.see("attente")
+
+
+@pytest.fixture
+def small(fake_install, monkeypatch):
+    w = Small(fake_install, monkeypatch)
+    yield w
+    w.stop()
+
+
+# --------------------------------------------------------------------------- le parcours complet
+def test_the_first_time_from_the_address_to_the_debrief(small, site):      # noqa: F811
+    w = small
+    w.see("adresse")
+    assert w.do("adresse", texte="pas une adresse !")["ok"] is False and w.view()["ecran"] == "adresse"
+    # relier : le site s'ouvre, le même code des deux côtés, puis « Autoriser »
+    assert w.do("adresse", texte=site.url)["ok"]
+    view = w.see("code")
+    assert w.pages == [site.url + "/relier/?code=" + view["code"]] and view["code"] == site.asked[0]["code"]
+    site.decide("accepte")
+    # préparer le jeu, une seule fois
+    w.see("preparation")
+    assert w.do("preparer")["ok"] and lol.cfg_state(w.app.config())["enabled"]
+    assert w.see("attente")["etape"] == 1
+    # le replay s'ouvre : tout s'enchaîne sans un clic
+    w.watch(w.download(NUMBER, age=90 * 86400))                                # même un vieux replay
+    w.see("trouve")
+    w.see("capture", 30)
+    assert w.view()["occupe"] is True and w.view()["etape"] == 2
+    w.see("lecture", 90)
+    view = w.see("fini", 200)
+    assert view["occupe"] is False and view["coupee"] is None
+    # la partie est visible sur le site, et le bouton ouvre la bonne
+    uid = releve.uid_for("", {"replay": {"game_id": NUMBER}})
+    assert list(site.games) == [uid] and len(site.posts) == 1 and site.posts[0]["me"]["champion"]
+    assert w.do("voir")["ok"] and w.pages[-1] == site.url + "/#/d/" + site.games[uid]["id"]
+    # la suite ne se fait pas dans ton dos
+    w.close()
+    w.watch(w.download(NUMBER + 1))
+    w.nothing_starts(1.0)
+    assert w.view()["ecran"] == "fini"
+
+
+def test_nothing_of_the_game_ever_reaches_the_window(small, site, sim_run):      # noqa: F811
+    """Ni résultat, ni champion, ni pseudo, ni code secret : dans l'état comme dans les réglages, du début à la fin."""
+    w, seen = small, []
+    w.ready_to_film(site)
+    w.watch(w.download(NUMBER))
+
+    def done():
+        seen.append(json.dumps([w.view(), w.app.chain.options()], ensure_ascii=False))
+        return w.view()["ecran"] == "fini"
+    w.until(done, 250, "la fin")
+    said = " ".join(seen)
+    game = sim_run["game"]
+    assert {json.loads(s)[0]["ecran"] for s in seen} >= {"trouve", "capture", "lecture", "fini"}
+    for word in [p["champion"] for p in game.players] + [p["name"].split("#")[0] for p in game.players if len(p["name"]) > 5] \
+            + [TOKEN, "win", "kills", "summary"]:
+        assert word not in said, word
+
+
+# --------------------------------------------------------------------------- avant de filmer
+def test_time_to_say_no_then_change_your_mind(small, site, monkeypatch):      # noqa: F811
+    w = small
+    w.ready_to_film(site)
+    monkeypatch.setattr(guide, "COUNTDOWN_S", 30.0)
+    w.watch(w.download(NUMBER))
+    assert 0 < w.see("trouve")["dans"] <= 30
+    assert w.do("pas_celui_la")["ok"]
+    w.see("laisse")
+    w.nothing_starts(0.8)
+    assert w.do("filmer")["ok"]
+    w.see("capture", 30)
+    assert w.do("arreter")["ok"]
+    w.see("laisse")                                                             # arrêté : on ne le relance pas dans ton dos
+    w.nothing_starts(0.8)
+    w.close()
+    w.see("attente")
+    assert site.posts == []
+
+
+def test_a_game_already_sent_is_recognised(small, site):      # noqa: F811
+    """Envoyée d'ici ou d'un autre ordinateur : l'appli le dit au lieu de la refilmer."""
+    w = small
+    w.ready_to_film(site)
+    uid = releve.uid_for("", {"replay": {"game_id": NUMBER}})
+    site.games[uid] = {"id": "0b0e7f0e-0000-4000-8000-000000000001"}
+    path = w.download(NUMBER)
+    w.watch(path)
+    w.see("deja")
+    w.nothing_starts(0.8)
+    assert w.do("voir")["ok"] and w.pages[-1].endswith("/#/d/0b0e7f0e-0000-4000-8000-000000000001")
+    assert w.do("filmer")["ok"]                                                # « La refilmer »
+    w.see("capture", 30)
+    w.do("arreter")
+    w.see("laisse")
+    w.close()
+    w.see("attente")
+    w.watch(path)
+    w.see("deja")
+    w.close()
+    w.see("attente")                                                           # refermée : place à la suivante
+
+
+def test_a_game_already_filmed_here_is_only_sent(small, site):      # noqa: F811
+    w = small
+    add_game("20260101-100000", game_id=NUMBER)
+    settings.save_config({"old_offered": True})
+    w.ready_to_film(site)
+    w.watch(w.download(NUMBER), named=False)                                   # nom caché : reconnue par sa durée
+    assert w.see("fini")["encore"] is True and w.app.recorder is None
+    assert [p["order"] for p in site.posts] == [NUMBER]
+
+
+def test_a_real_game_is_left_alone(small, site):      # noqa: F811
+    w = small
+    w.ready_to_film(site)
+    w.play()
+    w.see("en_partie")
+    w.nothing_starts(0.8)
+    assert w.priority == [True]
+    w.close()
+    w.see("attente")
+    assert w.priority == [True, False]
+
+
+def test_chaining_does_not_wait_for_a_click(small, site):      # noqa: F811
+    w = small
+    w.ready_to_film(site)
+    assert w.app.chain.options()["enchainer"] is False                         # éteint au départ
+    assert w.do("reglages", enchainer=True, jours=3)["ok"]
+    assert w.app.chain.options()["enchainer"] is True and settings.load_config()["frames_days"] == 3
+    w.app.chain.last = {"state": "known", "sid": None, "url": site.url + "/#/d/x"}
+    w.watch(w.download(NUMBER))
+    w.see("capture", 30)
+
+
+# --------------------------------------------------------------------------- chaque problème
+def test_the_screen_must_be_allowed(small, site, monkeypatch):      # noqa: F811
+    w, asked = small, []
+    monkeypatch.setattr(screen, "request_permission", lambda: asked.append("macOS"))
+    monkeypatch.setattr(systeme, "open_settings", lambda page: asked.append(page) or True)
+    monkeypatch.setattr(screen, "permission_state", lambda: False)
+    lol.enable_replay_api(w.app.config())
+    w.app.outbox.connect(site.code)
+    assert w.see("autorisation")["demandee"] is False
+    w.watch(w.download(NUMBER))
+    w.nothing_starts(0.8)
+    w.do("autoriser")
+    assert asked == ["macOS", "screen"] and w.view()["demandee"] is True
+    assert "rouvre-la" in w.do("verifier")["error"]
+    monkeypatch.setattr(screen, "permission_state", lambda: True)
+    assert w.do("verifier")["ok"]
+    w.see("capture", 30)
+
+
+def test_the_game_must_be_prepared_then_reopened(small, site):      # noqa: F811
+    w = small
+    w.app.outbox.connect(site.code)
+    w.see("preparation")
+    w.procs = [{"pid": 5, "rofl": None, "is_game": True, "replay": True}]      # replay ouvert avant : il ne répond pas
+    w.until(lambda: w.app.chain.off_since, 5)
+    assert w.do("preparer")["ok"]
+    w.see("relancer")
+    w.close()
+    w.see("attente")
+    w.watch(w.download(NUMBER))
+    w.see("capture", 30)
+
+
+def test_a_silent_replay_is_told_after_a_while(small, site, monkeypatch):      # noqa: F811
+    w = small
+    w.ready_to_film(site)
+    monkeypatch.setattr(session, "API_WAIT_S", 0.5)
+    w.procs = [{"pid": 5, "rofl": None, "is_game": True, "replay": True}]
+    assert w.view()["ecran"] == "attente"                                      # il charge peut-être
+    w.see("relancer")
+
+
+def test_macos_protects_the_game(small, site, monkeypatch):      # noqa: F811
+    w, asked = small, []
+
+    def no(*_a):
+        raise PermissionError("/un/chemin")
+    monkeypatch.setattr(systeme, "open_settings", lambda page: asked.append(page) or True)
+    w.app.outbox.connect(site.code)
+    w.see("preparation")
+    real = lol.enable_replay_api
+    monkeypatch.setattr(lol, "enable_replay_api", no)
+    assert w.do("preparer")["ok"] and w.view()["ecran"] == "jeu_protege"
+    assert w.do("reglages_apps")["ok"] and asked == ["apps"] and w.view()["ecran"] == "preparation"
+    monkeypatch.setattr(lol, "enable_replay_api", real)
+    w.do("preparer")
+    w.see("attente")
+
+
+def test_the_game_is_nowhere(small, site, tmp_path):      # noqa: F811
+    w = small
+    os.rename(w.install["cfg"], str(tmp_path / "ailleurs"))
+    w.app.outbox.connect(site.code)
+    w.see("jeu_introuvable")
+    assert "Toujours rien" in w.do("chercher_jeu")["error"]
+    w.do("sans_jeu")
+    assert w.view()["ecran"] == "attente"
+    os.rename(str(tmp_path / "ailleurs"), w.install["cfg"])
+    assert w.do("chercher_jeu")["ok"] and w.view()["ecran"] == "preparation"
+
+
+def test_the_minimap_is_missing(small, site, monkeypatch):      # noqa: F811
+    """Cachée au départ, puis en cours de route : chaque fois, l'appli attend et reprend seule."""
+    from jungledebrief import recorder
+    w = small
+    w.ready_to_film(site)
+    real = time.time
+    w.watch(w.download(NUMBER))
+    shown = type(w.shown)._minimap_shown
+    hidden = {"on": True}
+    monkeypatch.setattr(type(w.shown), "_minimap_shown", lambda s: not hidden["on"] and shown(s))
+    monkeypatch.setattr(recorder.time, "time", lambda: real() + (13.0 if w.app.recorder and w.app.recorder.state == "waiting_screen"
+                                                                 and hidden["on"] else 0.0))
+    w.see("minimap", 30)
+    hidden["on"] = False
+    w.see("capture", 30)
+    w.filming(20)
+    hidden["on"] = True
+    w.see("pause", 30)
+    assert w.view()["occupe"] is True
+    hidden["on"] = False
+    w.see("capture", 30)
+
+
+def test_another_image_of_the_game(small, site):      # noqa: F811
+    w = small
+    w.ready_to_film(site)
+    w.watch(w.download(NUMBER))
+    w.until(lambda: w.view()["occupe"], 20)
+    w.app.recorder._set("waiting_screen", hint="minimap_other")
+    assert w.view()["ecran"] in ("autre_image", "capture", "prepare")          # il se rétablit aussitôt dans ce monde
+    st = dict(w.app.recorder.status(), state="waiting_screen", hint="minimap_other")
+    assert w.app.chain._filming(st)[0] == "autre_image"
+
+
+def test_the_replay_closed_too_early(small, site):      # noqa: F811
+    w = small
+    w.ready_to_film(site)
+    path = w.download(NUMBER)
+    w.watch(path)
+    w.filming(5)
+    w.close()
+    assert w.see("trop_court", 60)["minimum"] == 2
+    w.until(lambda: w.app.chain.replay is None, 10)
+    w.watch(path)                                                              # rouvert : ça repart tout seul
+    w.see("capture", 30)
+
+
+def test_the_replay_closed_halfway_goes_with_what_was_filmed(small, site):      # noqa: F811
+    w = small
+    w.ready_to_film(site)
+    path = w.download(NUMBER)
+    w.watch(path)
+    w.until(lambda: w.app.recorder and w.app.recorder.game_time > 200, 90)
+    w.close()
+    assert w.see("lecture", 90)["coupee"] > 150
+    assert w.see("fini", 200)["coupee"] > 150 and len(site.posts) == 1
+
+
+def test_a_failed_capture_can_be_tried_again(small, site, monkeypatch, tmp_path):      # noqa: F811
+    from jungledebrief import recorder
+    w = small
+    w.ready_to_film(site)
+    real = recorder.Recorder._record_auto
+    monkeypatch.setattr(recorder.Recorder, "_record_auto", lambda self: (_ for _ in ()).throw(RuntimeError("Le replay n'avance plus.")))
+    w.watch(w.download(NUMBER))
+    assert w.see("echec", 30)["raison"] == "Le replay n'avance plus."
+    w.nothing_starts(0.8)
+    monkeypatch.setattr(systeme, "downloads_dir", lambda: str(tmp_path))
+    out = w.do("diagnostic")
+    with zipfile.ZipFile(str(tmp_path / out["fichier"])) as z:
+        assert "log.txt" in z.namelist() and "environnement.json" in z.namelist()
+    monkeypatch.setattr(recorder.Recorder, "_record_auto", real)
+    assert w.do("filmer")["ok"]
+    w.see("capture", 30)
+
+
+def film_with(w, trouble) -> None:
+    """Une capture dont l'envoi rencontre ce problème."""
+    w.watch(w.download(NUMBER))
+    w.see("capture", 30)
+    trouble()
+
+
+def test_a_silent_site_keeps_the_game_and_gets_it_later(small, site, monkeypatch):      # noqa: F811
+    w = small
+    monkeypatch.setattr(sync, "RETRY_S", (0.1,))
+    w.ready_to_film(site)
+    film_with(w, lambda: setattr(site, "alive", False))
+    w.see("site_muet", 200)
+    wait_for(w.app.outbox.idle)                                                # il a cessé d'insister…
+    assert w.view()["ecran"] == "site_muet" and len(w.app.outbox.left()) == 1
+    w.do("accueil")
+    w.close()
+    assert w.see("attente")["attendent"] == 1                                  # … mais l'accueil s'en souvient
+    monkeypatch.setattr(guide, "RESEND_S", 0.2)
+    time.sleep(0.6)
+    site.alive = True
+    wait_for(lambda: len(site.posts) == 1)                                     # … et elle part toute seule
+    w.until(lambda: w.view()["attendent"] == 0, 10)
+
+
+def test_retry_now(small, site, monkeypatch):      # noqa: F811
+    w = small
+    monkeypatch.setattr(sync, "RETRY_S", (600.0,))
+    w.ready_to_film(site)
+    film_with(w, lambda: setattr(site, "alive", False))
+    w.see("site_muet", 200)
+    site.alive = True
+    assert w.do("renvoyer")["ok"]
+    w.see("fini")
+
+
+def test_an_unlinked_computer(small, site):      # noqa: F811
+    w = small
+    w.ready_to_film(site)
+    film_with(w, lambda: setattr(site, "token", "jd_" + "N" * 43))             # révoqué sur le site pendant la capture
+    w.see("delie", 200)
+    assert w.do("relier")["ok"]
+    w.see("code")
+    site.decide("accepte")
+    w.see("fini", 30)                                                          # la partie gardée est partie toute seule
+    assert len(site.posts) == 1
+
+
+@pytest.mark.parametrize("answer,name", [
+    ((426, {"error": "x"}), "appli_ancienne"), ((400, {"error": "Cet envoi vient d'un plugin trop ancien : mets le plugin à jour."}), "appli_ancienne"),
+    ((403, {"error": "Change d'abord ton mot de passe."}), "compte"), ((413, {"error": "Ton compte n'a plus de place."}), "refusee")])
+def test_what_the_site_can_refuse(small, site, answer, name):      # noqa: F811
+    w = small
+    add_game("20260101-100000", game_id=NUMBER)
+    settings.save_config({"old_offered": True})
+    w.ready_to_film(site)
+    site.answers.append(("POST", *answer, None))
+    w.app.chain._watch_replay({"path": w.download(NUMBER), "length": 420.0, "named": True})
+    view = w.see(name)
+    if name in ("compte", "refusee"):
+        assert answer[1]["error"].rstrip(".") in view["raison"]
+    assert w.do("ouvrir_site")["ok"] and w.pages[-1] == site.url + "/appareils/"
+    assert w.do("renvoyer")["ok"]
+    w.see("fini")
+
+
+# --------------------------------------------------------------------------- relier, délier, parties d'avant
+def test_old_games_are_offered_once(small, site):      # noqa: F811
+    w = small
+    add_game("20260101-100000", game_id=7000000001)
+    add_game("20260102-100000", game_id=7000000002, me=False)                  # « qui es-tu » : ça se choisit sur le site
+    lol.enable_replay_api(w.app.config())
+    w.app.outbox.connect(site.code)
+    assert w.see("anciennes")["combien"] == 2
+    assert w.do("anciennes", oui=True)["ok"]
+    wait_for(lambda: len(site.posts) == 2)
+    assert site.posts[1]["me"] is None
+    w.see("attente")
+    w.do("delier")
+    w.see("connexion")
+    add_game("20260103-100000", game_id=7000000003)
+    w.app.outbox.connect(site.code)
+    w.see("attente")
+    time.sleep(0.5)
+    assert w.view()["ecran"] == "attente"
+
+
+def test_old_games_can_stay_here(small, site):      # noqa: F811
+    w = small
+    add_game("20260101-100000")
+    lol.enable_replay_api(w.app.config())
+    w.app.outbox.connect(site.code)
+    w.see("anciennes")
+    assert w.do("anciennes", oui=False)["ok"] and w.view()["ecran"] == "attente"
+    time.sleep(0.5)
+    assert site.posts == [] and settings.load_config()["old_offered"] is True and len(w.app.sessions()) == 1
+
+
+def test_a_link_asks_first(small, site):      # noqa: F811
+    w = small
+    assert w.do("lien", lien="jungle-diff://relier?site=" + site.url)["ok"]
+    view = w.view()
+    assert view["ecran"] == "confirmer" and view["hote"] == sync.host_of(site.url) and view["remplace"] is None
+    assert site.requests == [] and w.pages == []                               # rien n'est parti
+    w.do("confirmer", oui=False)
+    assert w.view()["ecran"] == "adresse" and site.requests == []
+    w.do("lien", lien="jungle-diff://relier?site=" + site.url)
+    assert w.do("confirmer", oui=True)["ok"] and w.see("code")
+    site.decide("accepte")
+    w.see("preparation")
+    assert w.do("lien", lien="jungle-diff://relier?site=" + site.url)["ok"] and w.view()["ecran"] == "preparation"   # déjà fait
+    w.do("lien", lien="jungle-diff://relier?site=https://autre.example")
+    assert w.view()["remplace"] == sync.host_of(site.url)
+    w.do("confirmer", oui=False)
+    assert sync.load_site()["url"] == site.url
+    assert w.do("lien", lien="https://autre.example")["ok"] is False and w.view()["ecran"] == "preparation"
+
+
+def test_refused_expired_and_the_pasted_code(small, site):      # noqa: F811
+    w = small
+    w.do("adresse", texte=site.url)
+    site.decide("refuse")
+    w.see("refus")
+    w.do("relier")
+    w.see("code")
+    site.decide("expire")
+    w.see("expire")
+    w.do("revenir")
+    assert w.view()["ecran"] == "connexion"                                    # l'adresse est retenue
+    w.do("autre_adresse")
+    assert w.view()["ecran"] == "adresse" and w.view()["retour"] is True
+    assert w.do("adresse", texte=site.url + "#jd_" + "z" * 43)["ok"] is False
+    assert w.do("adresse", texte=site.code)["ok"]                              # le secours
+    w.see("preparation")
+    assert w.app.chain.options()["relie"]["user"] == "compte"
+    w.do("delier")
+    assert sync.load_site() is None and w.view()["ecran"] == "connexion"
+
+
+# --------------------------------------------------------------------------- la fenêtre et ses protections
+@pytest.fixture
+def window(small):
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(small.app))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield httpd.server_address[1]
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def test_the_window_shows_one_screen_and_nothing_else(window):
+    conn = http.client.HTTPConnection("127.0.0.1", window, timeout=20)
+    conn.request("GET", "/")
+    resp = conn.getresponse()
+    page, policy = resp.read().decode("utf-8"), resp.getheader("Content-Security-Policy")
+    conn.close()
+    assert "script-src 'self'" in policy and "unsafe" not in policy
+    assert not re.search(r"\son\w+=|\sstyle=|<style|https?://", page) and "<script>" not in page
+    wanted = re.findall(r'"/static/([^"]+)"', page)
+    assert wanted == ["base.css", "petite.css", "base.js", "petite.js"]
+    for name in wanted:
+        status, body = call(window, "GET", "/static/" + name)
+        assert status == 200
+        assert not any(word in body.decode("utf-8") for word in ("innerHTML", "insertAdjacentHTML", "eval(", "@import", "url("))
+    assert call(window, "GET", "/api/petite")[1]["ecran"] == "adresse"
+    assert set(call(window, "GET", "/api/petite/reglages")[1]) == {"enchainer", "jours", "choix_jours", "relie", "version", "capture"}
+    for path in ("/api/state", "/api/rules", "/api/style", "/api/chain", "/api/record/preview.jpg", "/api/brief/x", "/api/session/x"):
+        assert call(window, "GET", path)[0] == 404, path                       # l'interface complète n'est pas là
+    for path in ("/api/record/start", "/api/site/connect", "/api/config", "/api/session/x/delete"):
+        assert call(window, "POST", path, {}, POST)[0] == 404, path
+
+
+def test_the_local_server_keeps_its_guards(window):
+    lien = {"lien": "jungle-diff://relier?site=https://pirate.example"}
+    assert call(window, "POST", "/api/petite/lien", lien)[0] == 403                                       # sans l'en-tête
+    assert call(window, "POST", "/api/petite/lien", lien, dict(POST, Host="pirate.example"))[0] == 403
+    assert call(window, "GET", "/api/petite", headers={"Host": "pirate.example"})[0] == 403
+    assert call(window, "GET", "/api/petite", headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
+    assert call(window, "GET", "/api/petite")[1]["ecran"] == "adresse"
+    for action in ("inconnue", "", "__init__", "open", "../lien"):
+        assert call(window, "POST", "/api/petite/" + action, {}, POST)[1]["ok"] is False, action
+
+
+def test_every_screen_has_its_words():
+    """Un écran que guide.py peut demander et que la fenêtre ne connaît pas s'afficherait comme un arrêt."""
+    here = os.path.dirname(guide.__file__)
+    with open(os.path.join(here, "web", "petite.js"), encoding="utf-8") as f:
+        script = f.read()
+    known = set(re.findall(r"^  (\w+): (?:\(\)|d) =>", script.split("const SCREENS")[1].split("const LOCAL")[0], re.M))
+    with open(guide.__file__, encoding="utf-8") as f:
+        code = f.read()
+    asked = set(guide.STEP) | set(guide.FILMING.values()) | set(re.findall(r'return "(\w+)"', code)) \
+        | set(re.findall(r'return "(\w+)", ', code))
+    assert len(asked) > 25 and asked <= known and known - asked <= {"arret"}, asked ^ known
+    actions = set(re.findall(r'ask\([^"]*"[^"]*", "(\w+)"', script)) | set(re.findall(r'"(\w+)", \{oui', script))
+    assert actions and actions <= guide.ACTIONS, actions - guide.ACTIONS
+
+
+def test_the_test_mode_opens_its_own_replay(fake_install, monkeypatch, site):      # noqa: F811
+    """Le mode test ne regarde ni le vrai jeu ni le vrai écran, et refait tout le parcours."""
+    monkeypatch.setattr(lol, "games", lambda: (_ for _ in ()).throw(AssertionError("le vrai ordinateur est regardé")))
+    monkeypatch.setattr(guide, "DEMO_OPENS_S", 0.2)
+    monkeypatch.setattr(guide, "COUNTDOWN_S", 0.2)
+    settings.save_config(dict(fake_install["config"], speed=16.0))
+    app = server.App(demo=True, full=False)
+    assert app.outbox.connect(site.code)["ok"]
+    app.start_background()
+    try:
+        wait_for(lambda: app.chain.view()["ecran"] == "capture", 30)
+        app.chain.do("arreter", {})
+        wait_for(lambda: app.chain.view()["ecran"] == "laisse", 20)
+    finally:
+        app.chain.set(False)
+
+
+# --------------------------------------------------------------------------- une seule copie
+def start(home, *args) -> subprocess.Popen:
+    env = dict(os.environ, JUNGLEDEBRIEF_HOME=str(home), PYTHONPATH=os.path.dirname(os.path.dirname(guide.__file__)),
+               PYTHONDONTWRITEBYTECODE="1")
+    return subprocess.Popen([sys.executable, "-m", "jungledebrief", "--demo", "--no-browser", "--port", "18790", *args], env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+def test_only_one_copy_runs(tmp_path):
+    home = tmp_path / "donnees"
+    home.mkdir()
+    first = start(home)
+    try:
+        wait_for(lambda: first.poll() is not None or os.path.exists(str(home / "ouverte.json")), 30)
+        assert first.poll() is None, first.stdout.read()
+        port = settings.read_json(str(home / "ouverte.json"))["port"]
+        second = start(home, "jungle-diff://relier?site=https://site.example")
+        assert second.wait(30) == 0 and "déjà ouverte" in second.stdout.read()
+        view = call(port, "GET", "/api/petite")[1]
+        assert view["ecran"] == "confirmer" and view["hote"] == "site.example"        # le lien est arrivé à la première
+        assert call(port, "GET", "/api/version")[1]["demo"] is True
+    finally:
+        first.kill()
+        first.wait(10)
+        first.stdout.close()
+    third = start(home)                                                         # tuée net : rien ne bloque la suivante
+    try:
+        wait_for(lambda: "lancé" in (third.stdout.readline() or ""), 30)
+    finally:
+        third.kill()
+        third.wait(10)
+        third.stdout.close()
+
+
+def test_the_small_app_does_without_the_analysis(monkeypatch):
+    monkeypatch.setattr(pont, "_modules", {"brief": object()})
+    assert pont.present()
+    pont.close()
+    assert not pont.present()
+

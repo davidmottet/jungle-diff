@@ -127,6 +127,22 @@ def test_a_game_reaches_the_site_and_a_new_choice_goes_too(app, site):      # no
     assert run.analyse(reader.with_me(first, "Ahri"))["analysis"]["story"] == run.analyse(second)["analysis"]["story"]
 
 
+def test_the_small_app_sends_without_asking_who_you_are(app_home, site):      # noqa: F811
+    """« Qui es-tu » se choisit sur le site : le relevé part sans, l'analyse l'accepte, puis suit ton choix."""
+    fake_ddragon("16.24.1")
+    small = server.App(full=False)
+    d = capture(settings.sessions_dir(), simulated=False, seed=3, minutes=16.0)
+    pipeline.reanalyse(d)
+    for name in ("meta.json", "analysis.json"):
+        edit(d, name, lambda m: [p.update(me=False) for p in m["players"]])
+    connect(small, site)
+    assert small.chain.do("anciennes", {"oui": True})["ok"]
+    wait_for(lambda: len(site.posts) == 1)
+    got = reader.check(site.posts[0])
+    assert got["me"] is None and run.missing(run.analyse(got)["analysis"]) == []
+    assert run.analyse(reader.with_me(got, "Evelynn"))["analysis"]["me"]["champion"] == "Evelynn"
+
+
 def test_a_debrief_of_an_old_version_reaches_the_site_complete(app, site):      # noqa: F811
     """Les débriefs déjà faits partent en relevé : le site leur donne ce que leur vieille version n'avait pas."""
     d = capture(settings.sessions_dir(), simulated=False, seed=4, minutes=18.0)
