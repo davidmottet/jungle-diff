@@ -1,4 +1,4 @@
-# Jungle Diff 0.5
+# Jungle Diff
 
 Tu rejoues un replay dans League of Legends, l'appli prend la main dessus (retour à 0:00, lecture en ×8), enregistre la minimap, suit les 10 champions et te sort un débrief de ton point de vue :
 
@@ -12,7 +12,7 @@ Tu rejoues un replay dans League of Legends, l'appli prend la main dessus (retou
 - **ton style de jeu** : ce qui revient d'une partie à l'autre, et ce qu'il vaut mieux travailler en premier ;
 - **les règles** : une FAQ de tout ce que l'appli regarde et des seuils qu'elle applique.
 
-L'analyse se fait sur ton Mac. L'appli se connecte à deux endroits seulement :
+L'analyse se fait sur ton Mac si tu as pris le projet entier, comme expliqué ici. Avec le plugin seul (le dossier `plugin/`), l'appli filme et envoie, et c'est ton site qui fait le débrief. L'appli se connecte à deux endroits seulement :
 
 - le site de données de Riot (Data Dragon), pour télécharger les portraits des champions et la liste des objets ;
 - ton propre site Jungle Diff, si tu en installes un et que tu le relies à l'appli. Sans ça, aucun débrief ne part (voir « Ton site »).
@@ -49,6 +49,8 @@ Si tu utilisais un dossier `jungle-debrief` reçu en zip (l'appli s'appelait « 
 Tes captures et tes débriefs ne sont pas dans ce dossier (voir « Où sont les données ») : ils sont conservés.
 
 La 0.5 ajoute la page « Style de jeu », l'effacement des images après quelques jours et l'envoi vers ton propre site. Au premier lancement, les images filmées de plus de 7 jours sont effacées. Tes débriefs, eux, restent tous.
+
+Avec la 0.7, ton site fait l'analyse lui-même. Si tu en as un, mets-le à jour avant l'appli (voir « Ton site »).
 
 Un débrief fait avec une version précédente s'ouvre toujours. Clique sur **« Relancer l'analyse »** pour qu'il gagne le bilan de fin, la conclusion, la comparaison des joueurs et (s'il date de la 0.1) les moments clés : pas besoin de rejouer le replay. Les chiffres de fin de partie sont relus dans le fichier du replay, s'il est toujours dans ton dossier Replays. Si la relance échoue, le débrief d'avant reste en place.
 
@@ -221,14 +223,20 @@ Tu peux héberger un site qui range tes débriefs et ton style de jeu, pour les 
 Pour relier ton Mac :
 
 1. Sur le site, page « Appareils », crée un code de connexion.
-2. Dans l'appli, sur l'accueil, colle-le dans « Ton site ». L'appli te dit combien de débriefs tu as déjà.
-3. Clique sur « Tout envoyer » pour les mettre sur le site. Les suivants partent tout seuls ; une case permet de couper cet envoi.
+2. Dans l'appli, sur l'accueil, colle-le dans « Ton site ». L'appli te dit combien de parties tu as déjà.
+3. Clique sur « Tout envoyer » pour les mettre sur le site. Les suivantes partent toutes seules ; une case permet de couper cet envoi.
 
-**Ce qui part :** le débrief, les trajets, le fond de carte, les portraits des champions, les chiffres de la partie et son numéro. Ce numéro suffit à retrouver la partie chez Riot, avec les pseudos des dix joueurs : ne donne pas une copie de ton site à n'importe qui.
+Le site fait l'analyse lui-même. Une partie qui vient d'arriver porte « Analyse en cours », et son débrief s'affiche tout seul, d'ordinaire en quelques secondes. Le résumé court et la page « Style de jeu » y sont aussi.
+
+- **Tu n'étais pas ce joueur ?** Clique sur « Changer », en haut du débrief sur le site. Le débrief se refait de ton point de vue ; celui d'avant reste lisible en attendant.
+- **Après une mise à jour du site**, il refait ses analyses tout seul. Ton Mac n'a rien à renvoyer.
+
+**Ce qui part :** ce que la capture a mesuré (les trajets, les événements, les chiffres de la partie), le fond de carte, les portraits des champions et le numéro de la partie. Le débrief n'en fait pas partie : c'est ton site qui le refait. La liste exacte est dans [docs/RELEVE.md](docs/RELEVE.md). Ce numéro suffit à retrouver la partie chez Riot, avec les pseudos des dix joueurs : ne donne pas une copie de ton site à n'importe qui.
 
 **Ce qui ne part jamais :** les images filmées, la capture de ton écran, les pseudos (le tien et les autres), les chemins de ton Mac.
 
-- Les débriefs faits par une ancienne version sont d'abord réanalysés. Si ça ne marche pas pour l'un d'eux, il part tel quel, et l'appli le dit.
+- Les parties déjà envoyées par une version d'avant la 0.7 restent lisibles sur le site. « Tout envoyer » les renvoie une fois dans la nouvelle forme : le site peut alors refaire leur analyse et te laisser changer de joueur.
+- Mets le site à jour avant l'appli. Un site à jour refuse les envois d'une appli d'avant la 0.7 : rien n'est perdu, les parties attendent sur ton Mac.
 - Tant que tu n'as pas dit qui tu étais dans une partie, elle ne part pas.
 - Une partie capturée deux fois ne compte qu'une fois : c'est le débrief le plus récent qui part.
 - Les parties simulées ne partent que vers un site ouvert sur ce Mac.
@@ -255,7 +263,7 @@ Désactivée par défaut. Elle s'active à la ligne « Chronologie du client » 
 
 **Ce qu'elle fait.** À la fin d'une capture (ou depuis un débrief déjà fait, bouton « Lire la chronologie de cette partie dans le client »), l'appli demande au client League of Legends ouvert sur ton Mac l'historique de cette partie : ce sont les chiffres de l'onglet « Graphiques » de ton historique. Pas besoin de refaire la capture.
 
-**Ce qu'elle ne fait pas.** Elle ne modifie rien dans le client, ne lance aucune action, et la réponse du client reste sur ton Mac. Si tu as relié un site, il reçoit les chiffres du débrief qui en sont tirés, sans pseudo ni identifiant de compte. Elle ne lit que ton historique : la partie du replay, demandée par son numéro (si le numéro n'est pas connu, la liste de tes 20 dernières parties, pour la retrouver par sa durée). Le mot de passe temporaire que le client utilise pour son interface locale n'est écrit nulle part (ni fichier, ni journal, ni diagnostic), et les identifiants de compte contenus dans la réponse sont retirés avant l'enregistrement.
+**Ce qu'elle ne fait pas.** Elle ne modifie rien dans le client, ne lance aucune action, et la réponse du client reste sur ton Mac. Si tu as relié un site, il reçoit ces chiffres, sans pseudo ni identifiant de compte. Elle ne lit que ton historique : la partie du replay, demandée par son numéro (si le numéro n'est pas connu, la liste de tes 20 dernières parties, pour la retrouver par sa durée). Le mot de passe temporaire que le client utilise pour son interface locale n'est écrit nulle part (ni fichier, ni journal, ni diagnostic), et les identifiants de compte contenus dans la réponse sont retirés avant l'enregistrement.
 
 **Pourquoi c'est une option.** Cette lecture passe par l'interface locale du client (souvent appelée « LCU »), qui n'est pas une API publique documentée comme l'API de replay. Riot a publié des règles à son sujet. Je n'ai pas pu ouvrir ces pages au moment d'écrire cette version ; d'après les résumés que j'en ai lus, Riot demande aux développeurs qui **publient** une appli utilisant cette interface de se signaler et de s'en tenir à une liste de points d'accès approuvés, et interdit de s'en servir pour donner un avantage en jeu. Je n'ai pas pu vérifier si la lecture de l'historique fait partie de cette liste. L'appli ne fait que lire, après la partie, des chiffres que le client t'affiche déjà ; mais c'est à toi de décider, en connaissance de cause. Les pages à lire sont citées à la fin de ce fichier.
 
@@ -275,7 +283,7 @@ Les positions viennent de la minimap, à raison d'une position par seconde de je
 - **Conclusion** : elle s'appuie sur des seuils réglés sur des parties fabriquées. Elle classe les postes ; elle ne connaît ni les consignes de l'équipe ni les sorts utilisés.
 - **Or non dépensé** : signalé quand tu gardes plus de 1 300 po pendant au moins deux relevés d'affilée, ou plus de 1 000 po au moment de mourir. Il faut la chronologie du client.
 - **Tourelles lues sur la minimap** : l'appli repère la disparition de l'icône, à quelques secondes près, et écarte les détections incohérentes (une tourelle qui tomberait avant celle qui la protège, plusieurs bâtiments au même instant).
-- Tous ces seuils ont été réglés sur des parties simulées. Ils sont regroupés en tête des fichiers `jungledebrief/lineup.py`, `duo.py`, `jungle.py`, `story.py`, `economy.py` et `buildings.py`, et devront sans doute être ajustés sur de vraies parties.
+- Tous ces seuils ont été réglés sur des parties simulées. Ils sont regroupés en tête des fichiers `analyse/lineup.py`, `duo.py`, `jungle.py`, `story.py`, `economy.py` et `buildings.py`, et devront sans doute être ajustés sur de vraies parties.
 
 L'appli ne te dit pas quoi faire en jeu : elle travaille après la partie, sur le replay, et ne lit pas la mémoire du jeu.
 
@@ -294,7 +302,8 @@ Vérifié :
 - le style de jeu sur 24 parties fabriquées, dont on connaît les habitudes ;
 - le résumé court sur deux soirées fabriquées de 30 et 28 parties, lu en entier, ses chiffres recomptés à part ;
 - le mode « J'enchaîne » face à un Mac simulé : deux parties de suite, replay fermé en route, partie qui commence trop tôt, vieux replay, deux replays de même durée ;
-- l'envoi vers le site, de bout en bout : 29 débriefs envoyés depuis l'appli (ceux des anciennes versions compris), relus sur le site avec les mêmes chiffres, en local et derrière un reverse proxy en HTTPS ;
+- l'envoi vers le site, de bout en bout, avec des parties fabriquées : 30 parties envoyées par le plugin seul, analysées par le site et relues dans un navigateur ; puis une règle changée, et tout refait sans le plugin ;
+- la mise à jour d'un site 0.6.0 derrière un reverse proxy en HTTPS, le retour à la 0.6.0, et une appli 0.6.0 face à un site à jour ;
 - les cas gênants d'une capture, toujours en simulation : une fenêtre qui passe devant le jeu, un replay qui s'arrête avant la durée annoncée, une capture annulée, le mode manuel, un client fermé ;
 - la capture avec deux écrans, en simulation aussi : le jeu sur un second écran placé à gauche de l'écran principal, une image fixe du jeu sur l'autre écran, un jeu caché au départ puis affiché, un jeu qui n'obéit pas quand on lui demande de masquer sa minimap, un affichage qui se fige en cours de route ;
 - qu'aucune page du débrief n'est prise pour la minimap du jeu, sur cinq tailles d'écran ;
@@ -333,6 +342,8 @@ Attends-toi donc à des ratés. Le fichier de diagnostic sert à les corriger.
 - **« L'analyse a échoué »** après « Relancer l'analyse » : le message dit pourquoi, et le journal de la capture (dans le fichier de diagnostic) contient le détail.
 - **« Le site ne reconnaît plus ton code de connexion »** : il a été révoqué. Crées-en un autre sur le site, page « Appareils », et colle-le dans « Ton site ».
 - **Un débrief reste « Envoi raté »** : la raison est écrite à côté, avec un bouton pour réessayer.
+- **« Ce site attend une version plus récente de l'appli »** : quitte l'appli, mets-la à jour, relance-la, puis clique sur « Tout envoyer ». Les parties en attente partent.
+- **Sur le site, une partie reste « Analyse en cours » ou affiche « Analyse ratée »** : la partie est bien gardée. Ouvre-la, la raison y est écrite, avec un bouton « Réessayer ». Si rien n'avance, le service d'analyse est peut-être arrêté : [site/README.md](site/README.md#lanalyse-des-parties).
 - **Débrief incohérent** : regarde l'onglet « Fiabilité » du débrief (part du temps où chaque champion a été vu), et la ligne « D'où ça vient » sous le fil de la partie.
 
 Dans tous les cas, le bouton **« Télécharger le fichier de diagnostic »** (onglet « Fiabilité » d'un débrief, ou sur l'écran d'erreur) fabrique un zip avec le journal, les résultats, les données de partie que l'appli a lues, une vingtaine d'images de la minimap et une capture de ton écran prise au début de l'enregistrement. Dans les fichiers, les pseudos des joueurs sont remplacés par « Joueur 1 », « Joueur 2 »…, le numéro de la partie est retiré, et le nom de ton compte Mac est retiré des chemins. Les pseudos peuvent rester lisibles sur la capture d'écran : regarde ce que le zip contient avant de l'envoyer à qui que ce soit.
@@ -354,7 +365,7 @@ League of Legends est remplacé par un replay simulé de 7 minutes. Deux cases p
 ## Pour les curieux
 
 - Options : `bash lancer.sh --port 9000`, `--no-browser`, `--demo`.
-- Tests : `.venv/bin/python -m pip install pytest` puis `.venv/bin/python -m pytest tests` (environ cinq minutes). Ils n'ont besoin ni du jeu ni d'Internet.
+- Tests : `.venv/bin/python -m pip install pytest` puis `.venv/bin/python -m pytest` (une vingtaine de minutes ; voir aussi [CONTRIBUTING.md](CONTRIBUTING.md)). Ils n'ont besoin ni du jeu ni d'Internet.
 - L'API de replay et les données du jeu pendant un replay sont celles que Riot documente pour ses outils (adresse locale `https://127.0.0.1:2999`). Les portraits et la liste des objets viennent de Data Dragon.
 - Règles de Riot à lire avant d'activer la chronologie du client : `https://developer.riotgames.com/league-client-apis.html` et `https://developer.riotgames.com/policies/general`.
 

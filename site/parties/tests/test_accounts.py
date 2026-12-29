@@ -13,10 +13,11 @@ from django.contrib.sessions.models import Session
 from django.test import Client, override_settings
 from django.utils import timezone
 
+from analyse import releve as reader
 from parties import limits
 from parties.models import Device, Game, Moment, Picture, PlayerStat, SecurityEvent, Throttle, User
 
-from .tools import PASSWORD, SiteTest, package
+from .tools import PASSWORD, SiteTest, releve
 
 
 class Login(SiteTest):
@@ -162,7 +163,7 @@ class Account(SiteTest):
 
     def test_delete_account(self):
         self.sent()
-        self.sent(package(1), self.other_token)
+        self.sent(releve(1), self.other_token)
         self.enter()
         for data in ({"fin-password": "faux", "fin-sure": "on"}, {"fin-password": PASSWORD}, {}):
             self.assertEqual(self.client.post("/compte/supprimer/", data).status_code, 400)
@@ -184,9 +185,11 @@ class Account(SiteTest):
         z = zipfile.ZipFile(io.BytesIO(b"".join(r.streaming_content)))
         self.assertIsNone(z.testzip())
         names = {n.split("/", 2)[-1] for n in z.namelist()}
-        self.assertEqual(names, {"compte.json", "partie.json", "meta.json", "analysis.json", "tracks.json", "map.jpg",
-                                 "portraits/Evelynn.png", "portraits/LeeSin.png"})
+        self.assertEqual(names, {"compte.json", "partie.json", "meta.json", "analysis.json", "tracks.json", "releve.json",
+                                 "map.jpg", "portraits/Evelynn.png", "portraits/LeeSin.png"})
         self.assertNotIn(self.device.token_hash, z.read("compte.json").decode())
+        again = next(n for n in z.namelist() if n.endswith("releve.json"))
+        self.assertEqual(reader.read(z.read(again))["uid"], releve()["uid"])       # il se relit comme un envoi
 
 
 class Devices(SiteTest):

@@ -9,9 +9,9 @@ import zipfile
 from django.test import Client
 from django.urls import URLPattern, get_resolver
 
-from parties.models import Device, Game, Picture
+from parties.models import Device, Game, Picture, Releve
 
-from .tools import SiteTest, package, png
+from .tools import SiteTest, png, releve
 
 
 class Reading(SiteTest):
@@ -23,7 +23,7 @@ class Reading(SiteTest):
     def test_session_has_the_shape_of_the_app(self):
         r = self.client.get(f"/api/session/{self.pk}")
         data = r.json()
-        self.assertEqual(set(data), {"id", "readonly", "camps", "has_frames", "client", "version", "job", "meta",
+        self.assertEqual(set(data), {"id", "readonly", "camps", "has_frames", "client", "version", "job", "site", "meta",
                                      "analysis", "tracks"})
         self.assertIs(data["readonly"], True)
         self.assertEqual(data["analysis"]["me"]["champion"], "Evelynn")
@@ -45,7 +45,8 @@ class Reading(SiteTest):
 
     def test_list_filters_and_pages(self):
         for n in range(2, 24):
-            self.sent(package(n, champion="Zed" if n % 2 else "Evelynn", win=n % 3 == 0))
+            self.sent(releve(n, champion="Zed" if n % 2 else "Evelynn", win=(n % 3 == 0) != (n % 2 == 1)),
+                      analysed=False)
         first = self.client.get("/api/games").json()
         self.assertEqual((first["total"], first["all"], first["pages"], len(first["games"])), (23, 23, 2, 20))
         self.assertEqual(len(self.client.get("/api/games?page=2").json()["games"]), 3)
@@ -66,7 +67,7 @@ class Reading(SiteTest):
         self.assertIs(self.client.get("/api/version").json()["demo"], False)
 
     def test_delete(self):
-        self.sent(package(2))
+        self.sent(releve(2))
         self.assertEqual(self.client.post(f"/api/games/{self.pk}/delete").json(), {"ok": True})
         self.assertEqual((Game.objects.count(), Picture.objects.count()), (1, 3))      # images encore utiles à l'autre
         self.client.post(f"/api/games/{Game.objects.get().pk}/delete")
@@ -77,7 +78,7 @@ class Reading(SiteTest):
         page = self.client.get("/").content.decode()
         self.assertIn('data-site="1"', page)
         self.assertRegex(page, r'<meta name="csrf-token" content="\w{64}">')
-        for name in ("app", "style", "site"):
+        for name in ("app", "style", "brief", "site"):
             self.assertRegex(page, r'src="/static/%s\.\w+\.js"' % name)
 
 
@@ -88,15 +89,19 @@ class Isolation(SiteTest):
         super().setUp()
         self.pk = self.sent()
         self.owned = [("get", f"/api/session/{self.pk}"), ("get", f"/api/session/{self.pk}/map.jpg"),
+                      ("get", f"/api/session/{self.pk}/state"), ("get", f"/api/brief/{self.pk}"),
+                      ("post", f"/api/session/{self.pk}/me"), ("post", f"/api/session/{self.pk}/analyse"),
                       ("get", f"/api/session/{self.pk}/portrait/Evelynn.png"), ("post", f"/api/games/{self.pk}/delete"),
                       ("post", f"/appareils/{self.device.pk}/revoquer/")]
 
     def test_someone_else_gets_404(self):
         self.enter(self.other)
         for method, path in self.owned:
-            self.assertEqual(getattr(self.client, method)(path).status_code, 404, path)
+            body = {"data": {"champion": "Zed"}, "content_type": "application/json"} if path.endswith("/me") else {}
+            self.assertEqual(getattr(self.client, method)(path, **body).status_code, 404, path)
+        self.assertEqual((Releve.objects.get().state, Releve.objects.get().chosen), ("done", ""))
         listed = self.client.get("/api/games").json()
-        self.assertEqual((listed["games"], listed["all"], listed["champions"]), ([], 0, []))
+        self.assertEqual((listed["games"], listed["all"], listed["champions"], listed["pending"]), ([], 0, [], 0))
         style = self.client.get("/api/style?role=all").json()
         self.assertEqual((style["games"], style["skipped"]), ([], []))
         self.assertNotContains(self.client.get("/appareils/"), self.device.prefix)
@@ -106,7 +111,7 @@ class Isolation(SiteTest):
         self.assertFalse(Device.objects.exclude(revoked=None).exists())
 
     def test_someone_else_cannot_replace_the_game(self):
-        self.assertNotEqual(self.sent(package(win=False), self.other_token), self.pk)
+        self.assertNotEqual(self.sent(releve(win=False), self.other_token), self.pk)
         self.assertIs(Game.objects.get(pk=self.pk).win, True)
 
     def test_every_route_is_closed_without_login(self):
@@ -125,4 +130,4 @@ class Isolation(SiteTest):
                     self.assertEqual((r.status_code, r.json()["ok"]), (401, False), path)
                 else:
                     self.assertEqual((r.status_code, r["Location"].split("?")[0]), (302, "/connexion/"), path)
-        self.assertGreaterEqual(seen, 14)
+        self.assertGreaterEqual(seen, 18)

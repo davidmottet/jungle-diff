@@ -15,7 +15,7 @@ from parties import package as package_module
 from parties.management.commands import charger_essai
 from parties.models import Game, PlayerStat, User
 
-from .tools import SiteTest, package
+from .tools import SiteTest, analyse_all, old_package, releve
 
 SECRET = "une phrase d'essai"
 
@@ -25,15 +25,9 @@ def line(account: str, data: dict | None) -> bytes:
     return b'{"compte":"%s","partie":%s}\n' % (account.encode(), text.encode())
 
 
-def seen_by(champion: str, team: str, win: bool, n: int) -> dict:
-    data = package(n, champion, win)
-    data["analysis"]["me"]["team"] = data["meta"]["summary"]["team"] = team
-    return data
-
-
 #: la même partie vue par les deux junglers, une autre pour le premier seulement, et un compte vide
-FILE = [line("joueur", seen_by("Evelynn", "blue", True, 1)), line("adverse-01", seen_by("LeeSin", "red", False, 1)),
-        line("joueur", seen_by("Evelynn", "blue", True, 2)), line("vide", None)]
+FILE = [line("joueur", releve(1, "Evelynn")), line("adverse-01", releve(1, "LeeSin")),
+        line("joueur", releve(2, "Evelynn")), line("vide", None)]
 
 
 class LoadTest(SiteTest):
@@ -64,6 +58,8 @@ class Loading(LoadTest):
     def test_accounts_open_and_see_only_their_side(self):
         said = self.load()
         self.assertNotIn(SECRET, said)
+        self.assertIn("3 parties attendent leur analyse", said)
+        self.assertEqual(analyse_all(), 3)
         mine = self.games("joueur")
         self.assertEqual([g["champion"] for g in mine], ["Evelynn", "Evelynn"])
         self.assertEqual({g["win"] for g in mine}, {True})
@@ -71,7 +67,7 @@ class Loading(LoadTest):
         self.assertEqual([(g["champion"], g["win"]) for g in theirs], [("LeeSin", False)])
         self.assertEqual(self.games("vide"), [])
         # la même partie, rangée une fois par compte : chacun n'ouvre que la sienne
-        same = Game.objects.filter(uid=package(1)["uid"])
+        same = Game.objects.filter(uid=releve(1)["uid"])
         self.assertEqual(same.count(), 2)
         self.games("adverse-01")
         for game in same:
@@ -81,7 +77,7 @@ class Loading(LoadTest):
         told = self.client.get(f"/api/session/{theirs[0]['id']}").json()
         self.assertEqual(told["analysis"]["me"]["champion"], "LeeSin")
         verdicts = {g.user.username: list(g.moments.values_list("verdict", flat=True)) for g in same}
-        self.assertEqual(verdicts, {"joueur": ["good", "bad"], "adverse-01": ["bad", "good"]})
+        self.assertEqual(verdicts, {"joueur": ["good", "bad", "good", "bad"], "adverse-01": ["bad", "good", "bad", "good"]})
         self.assertEqual(PlayerStat.objects.filter(game__in=same, is_me=True).count(), 2)
 
     def test_again_without_duplicates(self):
@@ -93,17 +89,13 @@ class Loading(LoadTest):
         self.assertEqual(len(self.games("joueur")), 2)
 
     def test_same_checks_as_an_upload(self):
-        bad = package(3)
-        bad["analysis"]["players"][0]["champion"] = "../../etc"
-        named = package(4)
-        named["analysis"]["players"][0]["name"] = "Quelqu'un#1234"
-        named["analysis"]["warnings"] = ["Avec Quelqu'un#1234."]
+        bad = releve(3)
+        bad["players"][0]["champion"] = "../../etc"
         with mock.patch.object(package_module, "read", wraps=package_module.read) as read:
-            said = self.load([line("joueur", bad), line("joueur", {"format": 1}), line("joueur", named)])
+            said = self.load([line("joueur", bad), line("joueur", old_package(4)), line("joueur", releve(5))])
         self.assertEqual(read.call_count, 3)
         self.assertEqual(said.count("partie refusée"), 2)
-        game = Game.objects.get()
-        self.assertNotIn("Quelqu'un", json.dumps(game.documents(), ensure_ascii=False))
+        self.assertEqual(Game.objects.get().uid, releve(5)["uid"])
 
     def test_from_a_file(self):
         with TemporaryDirectory() as folder:

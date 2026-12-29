@@ -8,7 +8,7 @@ from pathlib import Path
 from . import env
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-if importlib.util.find_spec("jungledebrief") is None:      # hors conteneur : le module est à la racine du dépôt
+if importlib.util.find_spec("analyse") is None:            # hors conteneur : l'analyse est à la racine du dépôt
     sys.path.append(str(BASE_DIR.parent))
 
 JD_ENV = env.mode()
@@ -26,6 +26,9 @@ JD_MAX_GAMES = env.number("JD_MAX_GAMES", 1000, 1, 100_000)            # parties
 JD_MAX_BYTES = env.number("JD_MAX_MB", 500, 1, 100_000) * 1_000_000    # place par compte
 JD_UPLOADS_PER_HOUR = env.number("JD_UPLOADS_PER_HOUR", 240, 1, 100_000)   # envois par appareil
 JD_MAX_DEVICES = env.number("JD_MAX_DEVICES", 10, 1, 1000)             # appareils actifs par compte
+JD_ANALYSE_SECONDS = env.number("JD_ANALYSE_SECONDS", 30, 1, 3600)     # processeur permis à l'analyse d'une partie
+JD_ANALYSE_MB = env.number("JD_ANALYSE_MB", 256, 64, 16_384)           # mémoire permise à l'analyse d'une partie
+JD_ACTIONS_PER_HOUR = env.number("JD_ACTIONS_PER_HOUR", 120, 1, 100_000)   # analyses demandées depuis la page, par compte
 
 INSTALLED_APPS = [
     "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "django.contrib.messages",
@@ -111,7 +114,7 @@ DATA_UPLOAD_MAX_NUMBER_FILES = 0
 # ---- fichiers de l'interface : ceux de l'appli Mac, plus ceux du site
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-_WEB = Path(importlib.util.find_spec("jungledebrief").submodule_search_locations[0]) / "web"
+_WEB = Path(importlib.util.find_spec("analyse").submodule_search_locations[0]) / "web"
 STATICFILES_DIRS = [BASE_DIR / "static", _WEB]
 STORAGES = {"default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
             "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"}}

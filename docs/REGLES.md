@@ -59,6 +59,13 @@ Les distances sont en unités du jeu : la carte fait environ 14 900 unités de
 
 Ce qui manque est affiché « – » ou « non connu ». L'appli ne remplace jamais un chiffre absent par une estimation sans le dire.
 
+### Quand est-ce qu'elle prévient que la capture est moins sûre ?
+
+- Les icônes sont mal reconnues : qualité sous 0,6 sur 1.
+- Un champion est vu moins de 35 % du temps.
+- L'enregistrement s'arrête plus de 20 secondes avant la fin de la partie.
+- La minimap est restée figée. À partir de 80 % du temps enregistré, le débrief est dit non fiable.
+
 ### Est-ce qu'elle me compare à une moyenne de mon rang ?
 
 Non. L'appli n'a aucune moyenne par rang, donc elle n'en invente pas. Elle te compare à la personne qui tient le même rôle en face, dans la même partie.
@@ -534,7 +541,7 @@ Le débrief, lui, reste jusqu'à ce que tu le supprimes. Sans les images, l'anal
 
 ### Que reçoit mon site, si j'en ai un ?
 
-- Il reçoit : le débrief, les trajets, le fond de carte, les portraits des champions et le numéro de la partie.
+- Il reçoit : ce que la capture a mesuré (trajets, événements, or, objets, chiffres de fin), le fond de carte, les portraits des champions et le numéro de la partie. C'est lui qui en fait le débrief.
 - Il ne reçoit jamais : les images filmées, la capture de ton écran, les pseudos (ni le tien, ni les autres).
 
 Le numéro sert à reconnaître une partie déjà envoyée. Il suffit aussi à retrouver cette partie chez Riot, avec les pseudos des dix joueurs : ne donne pas une copie de ton site à n'importe qui.

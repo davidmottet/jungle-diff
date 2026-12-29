@@ -5,16 +5,20 @@
 #   scripts/update.sh VERSION      une version que git connaît déjà ici (commit ou étiquette)
 #
 # La base est copiée avant. Si la nouvelle version ne répond pas, l'ancienne est remise, et le code de sortie est 1.
-# Le site est coupé une dizaine de secondes.
+# Le site est coupé une dizaine de secondes. Ensuite, si les règles ont changé, le service d'analyse refait tout seul
+# l'analyse des parties : le site marche pendant ce temps, et chaque débrief d'avant reste lisible jusqu'au nouveau.
 set -eu
 die() { echo "$1" >&2; exit 1; }
 
 start() {
   # Le site s'est d'abord appelé « web » : un retour en arrière peut mener à une de ces versions.
-  service=$(docker compose config --services </dev/null | grep -Ex 'jungle-web|web') || return 1
+  all=$(docker compose config --services </dev/null) || return 1
+  service=$(echo "$all" | grep -Ex 'jungle-web|web') || return 1
+  worker=$(echo "$all" | grep -x 'jungle-analyse') || worker=          # absent avant la version 0.7
   # « --wait-timeout » rend parfois 0 avec d'anciens compose (2.27) : on demande donc au site s'il répond.
-  docker compose up -d --build --remove-orphans --wait --wait-timeout 90 "$service" </dev/null \
-    && docker compose exec -T "$service" /venv/bin/python scripts/healthcheck.py </dev/null
+  docker compose up -d --build --remove-orphans --wait --wait-timeout 90 "$service" $worker </dev/null \
+    && docker compose exec -T "$service" /venv/bin/python scripts/healthcheck.py </dev/null \
+    && { [ -z "$worker" ] || docker compose exec -T "$worker" /venv/bin/python scripts/healthcheck.py analyse </dev/null; }
 }
 
 main() {

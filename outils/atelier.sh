@@ -184,13 +184,13 @@ SH
 app() {
   need_space "${1:-}"
   cd "$SPACE"
-  JUNGLEDEBRIEF_HOME="$SPACE/.atelier-debriefs" exec .venv/bin/python -m jungledebrief --port "$(setting ATELIER_APPLI)" --demo
+  PYTHONPATH="$SPACE/plugin" JUNGLEDEBRIEF_HOME="$SPACE/.atelier-debriefs" exec .venv/bin/python -m jungledebrief --port "$(setting ATELIER_APPLI)" --demo
 }
 
 run_tests() {
   need_space "${1:-}"; need_docker
   say "Tests de l'appli sur le PC (plusieurs minutes)"
-  (cd "$SPACE" && .venv/bin/python -m pytest -q tests)
+  (cd "$SPACE" && .venv/bin/python -m pytest -q)
   say "Tests du site sur le PC"
   (cd "$SPACE/site" && docker compose --profile tests run --rm --build tests && docker compose --profile tests rm -fsv tests db-tests >/dev/null)
 }

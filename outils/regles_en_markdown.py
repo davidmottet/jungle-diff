@@ -1,4 +1,4 @@
-"""Écrit docs/REGLES.md à partir de jungledebrief/rules.py, donc des seuils réellement appliqués.
+"""Écrit docs/REGLES.md à partir de analyse/rules.py, donc des seuils réellement appliqués.
 
     python outils/regles_en_markdown.py            écrit le fichier
     python outils/regles_en_markdown.py --verifier  échoue s'il n'est plus à jour
@@ -9,9 +9,9 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path[:0] = [ROOT, os.path.join(ROOT, "plugin")]
 
-from jungledebrief import rules      # noqa: E402
+from analyse import rules      # noqa: E402
 
 PATH = os.path.join(ROOT, "docs", "REGLES.md")
 HEAD = """# Les règles et le système de notation

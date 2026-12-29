@@ -1,4 +1,2 @@
-numpy>=1.22
-opencv-python-headless>=4.6
-mss>=6.1
-certifi
+# Ce qu'il faut pour lancer l'appli depuis la racine du projet.
+-r plugin/requirements.txt

@@ -5,7 +5,7 @@ import csv
 import os
 import shutil
 
-from conftest import run_simulated_capture
+from simulation import run_simulated_capture
 from jungledebrief import gameapi, pipeline, settings, sim
 
 
@@ -109,7 +109,7 @@ def test_real_game_path_with_a_fake_install(fake_install, monkeypatch):
     """
     import time
 
-    from conftest import fake_ddragon, make_rofl
+    from simulation import fake_ddragon, make_rofl
     from jungledebrief import ddragon, lol, recorder, server
 
     monkeypatch.setattr(lol, "notify", lambda *a, **k: None)

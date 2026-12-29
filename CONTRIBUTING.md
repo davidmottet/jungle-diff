@@ -1,5 +1,8 @@
 # Proposer une amélioration
 
+Le projet a deux parties, chacune avec son README et ses tests : [le plugin](plugin/README.md), qui filme et mesure, et le site, fait de
+[pages et de comptes](site/README.md) et d'une [analyse](analyse/README.md). Elles ne se parlent que par [le relevé](docs/RELEVE.md).
+
 Les idées et les PR sont bienvenues, surtout sur le système de notation : ses valeurs sont des choix, réglés sur des parties
 fabriquées. Une vraie partie qui donne une conclusion fausse est déjà une contribution utile.
 
@@ -20,14 +23,14 @@ Les règles appliquées aujourd'hui sont dans [docs/REGLES.md](docs/REGLES.md). 
 
 | Ce que tu veux changer | Où |
 |---|---|
-| Points des duels, poste désigné, conclusion | `jungledebrief/lineup.py` |
-| Ce qui fait un moment clé, son poids, « tu pouvais y faire quelque chose ? » | `jungledebrief/story.py` |
-| Duo bot : combats de lane, cause d'une lane perdue, signes de draft | `jungledebrief/duo.py` |
-| Profils de champions, écrits à la main | `jungledebrief/data/profils.json` |
-| Camps, passages en lane, morts lues sur la minimap | `jungledebrief/jungle.py` |
-| Or gardé, passages à la boutique | `jungledebrief/economy.py` |
-| Chiffres du bilan de fin et leur ordre | `jungledebrief/scoreboard.py` |
-| Résumé du style de jeu | `jungledebrief/style.py` |
+| Points des duels, poste désigné, conclusion | `analyse/lineup.py` |
+| Ce qui fait un moment clé, son poids, « tu pouvais y faire quelque chose ? » | `analyse/story.py` |
+| Duo bot : combats de lane, cause d'une lane perdue, signes de draft | `analyse/duo.py` |
+| Profils de champions, écrits à la main | `analyse/data/profils.json` |
+| Camps, passages en lane, morts lues sur la minimap | `analyse/jungle.py` |
+| Or gardé, passages à la boutique | `analyse/economy.py` |
+| Chiffres du bilan de fin et leur ordre | `analyse/scoreboard.py` |
+| Résumé du style de jeu | `analyse/style.py` |
 
 Dans la PR, explique :
 
@@ -38,10 +41,13 @@ Dans la PR, explique :
 Une règle doit pouvoir s'expliquer en une phrase à la personne qui joue. Après un changement, mets à jour `rules.py` si le
 texte ne suit plus, puis lance `python outils/regles_en_markdown.py`.
 
+Pour voir l'effet de ta règle sur des dizaines de parties : change-la, puis relance ton site d'essai (`docker compose up -d --build` dans
+`site/`). Il refait toutes ses analyses tout seul, à partir des mêmes mesures.
+
 ## Proposer un autre profil de champion
 
 La partie « Duo bot » donne un contexte de draft. Il s'appuie d'abord sur les chiffres de la partie, et un peu sur
-`jungledebrief/data/profils.json` : un champion par ligne, avec quelques traits.
+`analyse/data/profils.json` : un champion par ligne, avec quelques traits.
 
 ```json
 "Jinx": ["portee_moyenne", "a_proteger", "cible", "anti_solide"],
@@ -56,12 +62,12 @@ Les traits possibles et leur sens sont en tête du fichier. Ce sont des choix, p
   toujours avec `engage`. Les autres traits se cumulent.
 - Dans la PR, dis pourquoi le profil actuel trompe, et sur quelle partie.
 
-`python -m pytest tests/test_duo.py` vérifie la forme du fichier.
+`python -m pytest analyse/tests/test_duo.py` vérifie la forme du fichier.
 
 ## Changer ce qui désigne quelqu'un au bot
 
 C'est l'endroit où une erreur blesse le plus. Avant de toucher à un seuil de `duo.py`, mesure deux choses avec
-`tests/duogame.py` : la cause connue est retrouvée ou tue, et une lane tirée au hasard n'accuse presque jamais personne.
+`analyse/tests/duogame.py` : la cause connue est retrouvée ou tue, et une lane tirée au hasard n'accuse presque jamais personne.
 Donne les deux chiffres dans la PR. Pense aussi à qui fait bien son travail : tenir pendant que l'autre recule, revenir de la base,
 aider ailleurs, avancer avec son jungler. `test_nobody_is_blamed_for_the_right_move` les garde.
 
@@ -99,6 +105,19 @@ de parties affichés à côté de chaque moyenne.
 Pouvoir choisir un barème dans l'appli et comparer ce que deux barèmes disent de la même partie. C'est la bonne porte d'entrée
 pour un système de notation très différent de l'actuel.
 
+### Le plugin sur Windows
+
+Tout ce qui dépend du système est dans un seul fichier, `plugin/jungledebrief/systeme.py` : le dossier des données, la liste des programmes
+ouverts, les écrans et leur capture, l'autorisation d'enregistrement, les notifications, la priorité basse. Le reste du plugin n'a pas à
+changer (un test l'interdit). Il manque les réponses de Windows à ces questions, les dossiers où le jeu s'installe (`lol.py`), un
+`lancer.bat`, et quelqu'un pour l'essayer avec le vrai jeu.
+
+### Relier le plugin au site en un clic
+
+Aujourd'hui, le code se copie à la main. L'idée : un bouton sur le site ouvre l'appli locale avec un code à usage unique, et la personne
+confirme dans l'appli. Le site ne doit jamais pouvoir relier un ordinateur sans cette confirmation. Côté plugin, tout passe déjà par
+`Outbox.connect` (`sync.py`) ; il manque la création du code à usage unique sur le site et la page de confirmation.
+
 ## Ce qui sera refusé
 
 - une aide pendant la partie, ou la lecture de la mémoire du jeu : le projet travaille après la partie, sur le replay ;
@@ -111,12 +130,13 @@ pour un système de notation très différent de l'actuel.
 ```
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt pytest
-.venv/bin/python -m pytest tests
+.venv/bin/python -m pytest                  # tout : l'analyse, le plugin, puis les deux ensemble
+.venv/bin/python -m pytest analyse/tests     # une seule partie
 ```
 
 Pas de replay sous la main ? `outils/atelier.sh nouveau NOM` monte un espace avec le site et une base remplie de parties inventées.
 
-Les tests n'ont besoin ni du jeu ni d'Internet et durent plusieurs minutes. Ceux du site se lancent à part, voir
+Les tests n'ont besoin ni du jeu ni d'Internet. L'analyse seule prend moins d'une minute ; le tout, une vingtaine. Ceux du site se lancent à part, voir
 [site/README.md](site/README.md). L'appli doit marcher avec Python 3.9, et les textes sont en français.
 
 ## Licence

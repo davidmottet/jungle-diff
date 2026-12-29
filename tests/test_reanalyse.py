@@ -6,8 +6,9 @@ import os
 
 import pytest
 
-from conftest import add_client_files, add_live_files, copy_session
-from jungledebrief import __version__, pipeline, settings
+from simulation import add_client_files, add_live_files, copy_session
+from analyse import __version__
+from jungledebrief import pipeline, pont, settings
 
 
 def read(d, name):
@@ -106,6 +107,7 @@ def test_reanalysis_without_images_and_full_analysis_needs_them(sim_run, tmp_pat
     assert pipeline.reanalyse(d)["story"]["moments"]
     with pytest.raises(pipeline.PipelineError):
         pipeline.process(d)
+    os.remove(os.path.join(d, "positions.json"))
     os.remove(os.path.join(d, "tracks.json"))
     with pytest.raises(pipeline.PipelineError) as err:
         pipeline.reanalyse(d)
@@ -117,14 +119,16 @@ def test_a_debrief_made_by_the_first_version_can_be_reanalysed(sim_run, tmp_path
     old = read(d, "analysis.json")
     for key in ("story", "economy", "sources", "app_version", "final_stats", "detection_warnings"):
         old.pop(key, None)
-    old["warnings"] = ["Avertissement de l'ancienne version."]
+    old["warnings"] = ["La phrase de l'ancienne version."]
+    old["calibration"]["quality"] = 0.41
     settings.write_json(os.path.join(d, "analysis.json"), old)
-    for name in ("structs.json", "facts.json"):
+    for name in ("positions.json", "structs.json", "facts.json"):          # rien de tout ça en 0.1
         os.remove(os.path.join(d, name))
     a = pipeline.reanalyse(d)
     assert a["app_version"] == __version__ and len(a["story"]["moments"]) == 2
     assert a["sources"]["buildings"] is None                         # pas de relevé des tourelles dans cette capture
-    assert a["warnings"][0] == "Avertissement de l'ancienne version."
+    # la mise en garde est refaite à partir de ce qui a été mesuré, avec les mots d'aujourd'hui
+    assert a["warnings"][0].startswith("Les icônes des champions ont été mal reconnues (qualité 0.41")
     assert a["economy"]["blue"]["tally"] is None
     assert "tourelle" not in a["story"]["moments"][1]["views"]["blue"]["title"]
     # et relancée une deuxième fois, l'avertissement n'est pas dupliqué
@@ -141,91 +145,33 @@ def test_a_broken_client_file_does_not_block_the_debrief(sim_run, tmp_path):
     assert len(a["story"]["moments"]) == 2
 
 
-# ---------------------------------------------------------------------------
-# Une étape ajoutée en 0.2 qui plante ne doit pas emporter tout le débrief
-# ---------------------------------------------------------------------------
-
-def _boom(*_a, **_k):
-    raise ValueError("forme inattendue")
-
-
-def _log_into(lines):
-    return lambda message: lines.append(message)
-
-
-def test_a_failing_story_still_gives_the_rest_of_the_debrief(sim_run, tmp_path, monkeypatch):
-    from jungledebrief import story
-    d = copy_session(sim_run, tmp_path)
-    add_client_files(d, sim_run["game"])
-    monkeypatch.setattr(story, "build", _boom)
-    lines = []
-    a = pipeline.reanalyse(d, log=_log_into(lines))
-    assert a["story"] is None and a["story_error"] == "ValueError : forme inattendue"
-    assert any("moments clés n'ont pas pu être calculés" in w for w in a["warnings"])
-    assert a["economy"]["blue"]["lead"]["gold"] and a["junglers"]["blue"] == "Evelynn"       # le reste est là
-    assert read(d, "meta.json")["status"] == "done" and read(d, "analysis.json")["story"] is None
-    trace = [m for m in lines if m.startswith("Moments clés : échec")]
-    assert len(trace) == 1 and "Traceback" in trace[0] and "ValueError: forme inattendue" in trace[0]
-
-
-def test_a_less_complete_result_never_replaces_the_old_one(sim_run, tmp_path, monkeypatch):
-    from jungledebrief import story
+def test_a_failed_analysis_leaves_the_debrief_as_it_was(sim_run, tmp_path, monkeypatch):
+    """Le disque se remplit au milieu de l'écriture : l'ancien débrief est remis en place, entier."""
     d = copy_session(sim_run, tmp_path)
     names = ("analysis.json", "meta.json", "tracks.json", "facts.json")
     before = {n: open(os.path.join(d, n), "rb").read() for n in names}
-    monkeypatch.setattr(story, "build", _boom)
-    with pytest.raises(pipeline.PipelineError) as err:
-        pipeline.reanalyse(d, keep_better=True)
-    assert "moins complète" in str(err.value)
+    real = settings.write_json
+
+    def full_disk(path, data):
+        if path.endswith("analysis.json"):
+            raise OSError("disque plein")
+        real(path, data)
+
+    monkeypatch.setattr(settings, "write_json", full_disk)
+    with pytest.raises(OSError):
+        pipeline.reanalyse(d)
     assert before == {n: open(os.path.join(d, n), "rb").read() for n in names}
 
 
-def test_a_failing_economy_still_gives_the_key_moments(sim_run, tmp_path, monkeypatch):
-    from jungledebrief import economy
+def test_a_capture_read_without_the_analysis_gets_its_debrief_later(sim_run, tmp_path, monkeypatch):
+    """Le plugin seul a rangé les positions ; le jour où `analyse/` est là, le débrief se fait sans refaire la lecture."""
     d = copy_session(sim_run, tmp_path)
-    monkeypatch.setattr(economy, "build", _boom)
-    a = pipeline.reanalyse(d)
-    assert a["economy"] is None and a["economy_error"].startswith("ValueError")
-    assert len(a["story"]["moments"]) == 2 and any("Or, farm et objets" in w for w in a["warnings"])
-
-
-def test_unreadable_game_data_falls_back_to_the_minimap(sim_run, tmp_path, monkeypatch):
-    from jungledebrief import gamedata
-    d = copy_session(sim_run, tmp_path)
-    add_client_files(d, sim_run["game"])
-    monkeypatch.setattr(gamedata, "collect", _boom)
-    lines = []
-    a = pipeline.reanalyse(d, log=_log_into(lines))
-    src = a["sources"]
-    assert src["client"] is False and src["deaths"] == "minimap" and src["gold"] is False
-    assert src["buildings"] == "minimap"                                  # les tourelles vues sur la minimap restent
-    assert any("s'appuie sur la minimap seule" in w for w in a["warnings"])
-    assert len(a["story"]["moments"]) == 2 and a["economy"]["blue"] is not None
-    assert any(m.startswith("Lecture des données de la partie : échec") for m in lines)
-
-
-def test_a_failing_tower_reading_is_dropped_and_said(sim_run, tmp_path, monkeypatch):
-    from jungledebrief import buildings
-    d = copy_session(sim_run, tmp_path)
-    monkeypatch.setattr(buildings, "falls", _boom)
-    a = pipeline.reanalyse(d)
-    assert a["sources"]["buildings"] is None and any("tourelles n'ont pas pu être lues" in w for w in a["warnings"])
-    assert all(not [k for k in m["marks"] if k["kind"] == "building"] for m in a["story"]["moments"])
-
-
-def test_game_events_that_break_the_jungle_reading_are_set_aside(sim_run, tmp_path, monkeypatch):
-    from jungledebrief import jungle
-    d = copy_session(sim_run, tmp_path)
-    add_client_files(d, sim_run["game"])
-    real = jungle.analyse
-
-    def picky(players, tracks, length, kills=None, objectives=None):
-        if kills is not None or objectives is not None:
-            raise KeyError("killerId")
-        return real(players, tracks, length)
-
-    monkeypatch.setattr(jungle, "analyse", picky)
-    a = pipeline.reanalyse(d)
-    assert a["sources"]["deaths"] == "minimap" and a["exact_deaths"] is False
-    assert any("événements du jeu" in w and "déduites de la minimap" in w for w in a["warnings"])
-    assert a["sources"]["gold"] is True and len(a["story"]["moments"]) >= 2        # l'or du client reste utilisable
+    whole = read(d, "analysis.json")
+    for name in ("analysis.json", "tracks.json", "facts.json"):
+        os.remove(os.path.join(d, name))
+    with monkeypatch.context() as m:
+        m.setattr(pont, "_modules", {})
+        assert pipeline.reanalyse(d) is None and not os.path.exists(os.path.join(d, "analysis.json"))
+        assert read(d, "meta.json")["status"] == "done"
+    pipeline.reanalyse(d)
+    assert read(d, "analysis.json") == whole

@@ -1,6 +1,7 @@
 """Pages du site : connexion, compte, appareils, et la coquille qui charge l'interface de l'appli."""
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import logging
@@ -24,7 +25,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from . import api, errors, journal, limits
 from .middleware import allowed_with_temporary_password
-from .models import Device, EventKind, User
+from .models import Device, EventKind, Releve, User
 
 log = logging.getLogger(__name__)
 QUARTER = 900
@@ -288,7 +289,7 @@ def delete_account(request):
     response = render(request, "message.html", {
         "title": "Compte supprimé",
         "text": "Ton compte, tes parties, leurs images et tes appareils sont effacés du site. "
-        "Les débriefs restent sur ton Mac. Si le site est sauvegardé, les anciennes copies disparaissent "
+        "Ce que l'appli garde sur ton Mac y reste. Si le site est sauvegardé, les anciennes copies disparaissent "
         "au fil des sauvegardes suivantes."})
     response.delete_cookie(settings.JD_KNOWN_COOKIE_NAME, samesite="Lax")
     response["Clear-Site-Data"] = '"cache"'
@@ -334,9 +335,14 @@ def _archive(user):
             docs = game.documents()
             add(folder + "partie.json", {
                 "id": str(pk), "uid": game.uid, "numero": game.order, "recue": game.received.isoformat(),
-                "version_de_l_appli": game.app_version, "style_de_jeu": game.digest})
+                "version_de_l_appli": game.app_version, "version_de_l_analyse": game.computed_version,
+                "style_de_jeu": game.digest})
             for name in ("meta", "analysis", "tracks"):
-                add(folder + name + ".json", json.dumps(docs[name], ensure_ascii=False).encode())
+                if docs[name]:                             # pas encore analysée : il n'y a que « meta »
+                    add(folder + name + ".json", json.dumps(docs[name], ensure_ascii=False).encode())
+            job = Releve.objects.filter(pk=pk).first()
+            if job:
+                add(folder + "releve.json", gzip.decompress(bytes(job.data)))
             if game.map:
                 add(folder + "map.jpg", bytes(game.map.data))
             for p in game.portraits.select_related("picture"):
