@@ -21,6 +21,7 @@ MAX_JSON = 24 * 1024 * 1024        # une fois décompressé
 MAX_NODES = 500_000                # valeurs dans le JSON (une partie d'une heure en compte environ 150 000)
 MAX_DEPTH = 16                     # une analyse en compte 9
 MAX_TEXT = 4000
+MAX_REREAD = 100_000               # caractères relus pour y chercher un pseudo : l'appli les a déjà retirés
 MAX_KEY = 100
 MAX_NUMBER = 1e15
 MAX_LENGTH = 4 * 3600.0            # secondes de jeu
@@ -208,9 +209,11 @@ def _clean(docs: dict) -> None:
                 raise Refused("L'envoi contient un nombre hors limites.")
     if names:
         pattern = re.compile("|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)[:20]), re.I)
+        texts = [(obj, k) for obj, k in texts if "#" in obj[k]]
+        if sum(len(obj[k]) for obj, k in texts) > MAX_REREAD:      # des pseudos bien choisis bloqueraient le site
+            raise Refused("Cette partie contient trop de textes où chercher des pseudos.", 413)
         for obj, k in texts:
-            if "#" in obj[k]:
-                obj[k] = pattern.sub("Joueur", obj[k])
+            obj[k] = pattern.sub("Joueur", obj[k])
 
 
 def _players(analysis: dict) -> dict:
@@ -224,7 +227,7 @@ def _players(analysis: dict) -> dict:
             raise Refused("Un joueur de la partie est mal décrit.")
         players[p["champion"]] = p
     me = analysis.get("me") or {}
-    if not isinstance(me, dict) or (me and me.get("champion") not in players):
+    if not isinstance(me, dict) or (me and (not isinstance(me.get("champion"), str) or me["champion"] not in players)):
         raise Refused("Le joueur choisi ne fait pas partie de la partie.")
     return players
 

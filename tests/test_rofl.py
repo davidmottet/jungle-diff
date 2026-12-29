@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from conftest import make_rofl
@@ -30,3 +32,20 @@ def test_unreadable_file(tmp_path):
     path.write_bytes(b"RIOT" + bytes(5000))
     with pytest.raises(rofl.RoflError):
         rofl.read(str(path))
+
+
+@pytest.mark.parametrize("as_text", [True, False])
+def test_a_file_with_too_many_players_is_refused(tmp_path, as_text):
+    """Un petit fichier reçu d'ailleurs ne doit ni remplir la mémoire, ni bloquer l'accueil."""
+    stats = [{}] * 200_000
+    path = tmp_path / "piege.rofl"
+    path.write_bytes(b"RIOT" + json.dumps(
+        {"gameLength": 1_800_000, "statsJson": json.dumps(stats) if as_text else stats}).encode())
+    with pytest.raises(rofl.RoflError, match="trop de joueurs"):
+        rofl.read(str(path))
+
+
+def test_hostile_values_stay_small():
+    raw = {"RIOT_ID_GAME_NAME": "x" * 100_000, "SKIN": "y" * 100_000, "LEVEL": "9" * 500}
+    p = rofl.parse_metadata({"statsJson": [raw] * 10})["players"][0]
+    assert len(p["name"]) == rofl.MAX_NAME and len(p["champion"]) == rofl.MAX_NAME and p["level"] is None

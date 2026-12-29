@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.contrib.admin.models import LogEntry
 from django.test import Client, SimpleTestCase
 from django.utils import timezone
 
@@ -67,17 +68,42 @@ class Journal(SiteTest):
         add(200, "login")
         for n in range(100):
             add(n, "login_failed")
-        rows = journal.recent(self.me)
-        self.assertEqual([(r["kind"], r["times"]) for r in rows], [("login_failed", 100), ("login", 1)])
+            SecurityEvent.objects.filter(kind="login_failed", network="").update(network=f"198.51.{n % 2}.0/24")
+        self.assertEqual([(r["kind"], r["times"]) for r in journal.recent(self.me)], [("login", 1)])
+        refused = journal.refused(self.me)
+        self.assertEqual((refused["times"], refused["networks"], refused["at"]), (100, 2, now))
+        self.assertIsNone(journal.refused(self.other))
+        self.enter()
+        page = self.client.get("/compte/").content.decode()
+        self.assertRegex(page, r"Connexion refusée \(100 fois, depuis\s+2 réseaux\)")
         for n in range(300, 360):
             add(n, "login" if n % 2 else "export")
         self.assertEqual(len(journal.recent(self.me)), journal.SHOWN)
+
+    def test_replaced_games_leave_one_line_a_day(self):
+        self.sent()
+        self.assertEqual(self.events(), [])
+        for _ in range(3):
+            self.sent()
+        self.assertEqual(self.events(), [("replaced", "127.0.0.0/24", "Mac")])
+        SecurityEvent.objects.update(at=timezone.now() - timedelta(days=1))
+        self.sent()
+        self.assertEqual(len(self.events()), 2)
+        self.enter()
+        self.assertContains(self.client.get("/compte/"), "Parties remplacées")
 
     def test_old_lines_go_away(self):
         for days in (89, 91):
             SecurityEvent.objects.create(user=self.me, at=timezone.now() - timedelta(days=days), kind="login")
         Client().post("/connexion/", {"username": "moi", "password": PASSWORD})
         self.assertEqual(SecurityEvent.objects.count(), 2)
+
+    def test_the_admin_log_goes_away_too(self):
+        for days in (89, 91):
+            LogEntry.objects.create(user=self.other, object_repr="moi", action_flag=2,
+                                    action_time=timezone.now() - timedelta(days=days))
+        journal.purge()
+        self.assertEqual(LogEntry.objects.count(), 1)
 
 
 class Address(SimpleTestCase):

@@ -190,7 +190,7 @@ Pour relier ton Mac :
 2. Dans l'appli, sur l'accueil, colle-le dans « Ton site ». L'appli te dit combien de débriefs tu as déjà.
 3. Clique sur « Tout envoyer » pour les mettre sur le site. Les suivants partent tout seuls ; une case permet de couper cet envoi.
 
-**Ce qui part :** le débrief, les trajets, le fond de carte, les portraits des champions, les chiffres de la partie et son numéro.
+**Ce qui part :** le débrief, les trajets, le fond de carte, les portraits des champions, les chiffres de la partie et son numéro. Ce numéro suffit à retrouver la partie chez Riot, avec les pseudos des dix joueurs : ne donne pas une copie de ton site à n'importe qui.
 
 **Ce qui ne part jamais :** les images filmées, la capture de ton écran, les pseudos (le tien et les autres), les chemins de ton Mac.
 
@@ -295,7 +295,7 @@ Attends-toi donc à des ratés. Le fichier de diagnostic sert à les corriger.
 - **Un débrief reste « Envoi raté »** : la raison est écrite à côté, avec un bouton pour réessayer.
 - **Débrief incohérent** : regarde l'onglet « Fiabilité » du débrief (part du temps où chaque champion a été vu), et la ligne « D'où ça vient » sous le fil de la partie.
 
-Dans tous les cas, le bouton **« Télécharger le fichier de diagnostic »** (onglet « Fiabilité » d'un débrief, ou sur l'écran d'erreur) fabrique un zip avec le journal, les résultats, les données de partie que l'appli a lues, une vingtaine d'images de la minimap et une capture de ton écran prise au début de l'enregistrement. Dans les fichiers, les pseudos des joueurs sont remplacés par « Joueur 1 », « Joueur 2 »… et le nom de ton compte Mac est retiré des chemins. Les pseudos peuvent rester lisibles sur la capture d'écran : regarde ce que le zip contient avant de l'envoyer à qui que ce soit.
+Dans tous les cas, le bouton **« Télécharger le fichier de diagnostic »** (onglet « Fiabilité » d'un débrief, ou sur l'écran d'erreur) fabrique un zip avec le journal, les résultats, les données de partie que l'appli a lues, une vingtaine d'images de la minimap et une capture de ton écran prise au début de l'enregistrement. Dans les fichiers, les pseudos des joueurs sont remplacés par « Joueur 1 », « Joueur 2 »…, le numéro de la partie est retiré, et le nom de ton compte Mac est retiré des chemins. Les pseudos peuvent rester lisibles sur la capture d'écran : regarde ce que le zip contient avant de l'envoyer à qui que ce soit.
 
 ## Essayer sans le jeu
 

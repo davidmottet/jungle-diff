@@ -20,10 +20,14 @@ fi
 docker compose stop web
 # Au redémarrage, le service « migrate » redonne ses droits au site et met la copie au niveau de cette version.
 trap 'docker compose up -d --wait web' EXIT
+# Un rôle a pu changer ses propres réglages : ils ne sont pas dans la copie, on remet ceux d'origine.
+docker compose exec -T db sh /docker-entrypoint-initdb.d/20-roles.sh < /dev/null
 # Une seule transaction, validée seulement si la copie a été lue jusqu'au bout. Sinon, la base reste comme avant.
 { echo "BEGIN; DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
   docker compose exec -T db pg_restore --no-owner --no-privileges --file=- < "$FILE" \
-    && echo "COMMIT; SELECT 'remise-faite';"
+    && echo "TRUNCATE public.django_session; COMMIT; SELECT 'remise-faite';"      # une session volée ne revient pas
 } | docker compose exec -T db psql -U jungle_owner -d jungle --quiet -v ON_ERROR_STOP=1 | grep -q "remise-faite" \
   || { echo "La remise en place a échoué : la base est restée comme avant." >&2; exit 1; }
-echo "Copie remise en place."
+echo "Copie remise en place. Tous les navigateurs sont déconnectés."
+echo "Les codes d'appareils révoqués et les mots de passe changés depuis cette copie valent de nouveau :"
+echo "si l'un d'eux avait été volé, révoque le code et change le mot de passe encore une fois."

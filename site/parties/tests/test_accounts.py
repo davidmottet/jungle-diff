@@ -7,6 +7,8 @@ import zipfile
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib.admin.models import LogEntry
+from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.models import Session
 from django.test import Client, override_settings
 from django.utils import timezone
@@ -74,6 +76,26 @@ class Login(SiteTest):
         self.assertEqual(self.attempt("autrui", client=mine, address="203.0.113.1").status_code, 400)
         self.assertEqual([self.attempt(client=mine).status_code for _ in range(11)], [400] * 10 + [429])
 
+    def test_a_known_browser_is_forgotten_when_the_password_changes(self):
+        """Des cookies mis de côté avec l'ancien mot de passe ne donnent pas d'essais en plus sur le nouveau."""
+        old = []
+        for _ in range(3):
+            client = Client()
+            self.assertEqual(self.attempt(password=PASSWORD, client=client).status_code, 302)
+            old.append(client.cookies[settings.JD_KNOWN_COOKIE_NAME].value)
+        mine = client
+        new = "encore une autre phrase"
+        self.assertEqual(mine.post("/compte/mot-de-passe/", {
+            "mdp-old_password": PASSWORD, "mdp-new_password": new, "mdp-again": new}).status_code, 302)
+        codes = []
+        for cookie in old:
+            thief = Client()
+            thief.cookies[settings.JD_KNOWN_COOKIE_NAME] = cookie
+            codes += [self.attempt(client=thief, address="198.51.100.66").status_code for _ in range(4)]
+        self.assertEqual(codes, [400] * 8 + [429] * 4)              # comme n'importe quel inconnu
+        mine.post("/deconnexion/")                                   # le navigateur du changement, lui, reste connu
+        self.assertEqual(self.attempt(password=new, client=mine, address="198.51.100.66").status_code, 302)
+
     def test_a_block_always_ends(self):
         for _ in range(20):
             self.attempt()
@@ -120,6 +142,23 @@ class Account(SiteTest):
         self.enter()
         codes = [self.change(self.client, old="faux").status_code for _ in range(11)]
         self.assertEqual(codes, [400] * 10 + [429])
+
+    def test_a_stolen_session_cannot_keep_its_owner_from_closing_it(self):
+        thief, owner = Client(), Client()
+        for c in (thief, owner):
+            c.post("/connexion/", {"username": "moi", "password": PASSWORD})
+        self.assertEqual([self.change(thief, old="faux").status_code for _ in range(12)], [400] * 10 + [429] * 2)
+        self.assertEqual(thief.post("/compte/supprimer/", {"fin-password": "faux"}).status_code, 429)
+        self.assertEqual(self.change(owner).status_code, 302)
+        self.assertEqual(thief.get("/api/games").status_code, 401)
+
+    def test_delete_account_leaves_no_name_in_the_admin_log(self):
+        for user in (self.me, self.other):
+            LogEntry.objects.create(user=self.other, content_type=ContentType.objects.get_for_model(User),
+                                    object_id=str(user.pk), object_repr=user.username, action_flag=2)
+        self.enter()
+        self.client.post("/compte/supprimer/", {"fin-password": PASSWORD, "fin-sure": "on"})
+        self.assertEqual(list(LogEntry.objects.values_list("object_repr", flat=True)), ["autrui"])
 
     def test_delete_account(self):
         self.sent()

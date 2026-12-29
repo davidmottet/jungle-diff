@@ -330,6 +330,10 @@ def collect_names(*docs) -> set[str]:
     def walk(obj) -> None:
         if isinstance(obj, dict):
             player = _is_player(obj)
+            flat = {_flat(k): v for k, v in obj.items()}
+            for name, tag in (("gamename", "tagline"), ("riotidgamename", "riotidtagline")):
+                if isinstance(flat.get(name), str) and isinstance(flat.get(tag), str) and flat[tag].strip():
+                    add("%s#%s" % (flat[name].strip(), flat[tag].strip()))
             for k, v in obj.items():
                 key = _flat(k)
                 if key in ("riotid", "riotidgamename", "gamename", "summonername", "playername", "killername",
@@ -560,7 +564,10 @@ class Outbox:
         site.update({"user": clean_text(who.get("user"), token, 60), "device": clean_text(who.get("device"), token, 60),
                      "auto": True, "connected_at": time.time(), "last_sent": None})
         with self._site_lock:
+            moved = (load_site() or site)["url"] != url
             save_site(site)
+        if moved:                               # ce qui attendait était demandé pour l'autre site
+            self._drop_queue()
         with self._cond:
             self._error, self._resume = None, 0.0
             self._tries.clear()
@@ -579,13 +586,21 @@ class Outbox:
                     os.remove(path)
                 except FileNotFoundError:
                     pass
+        self._drop_queue()
+        return {"ok": True, "site": self.state()}
+
+    def _drop_queue(self) -> None:
         with self._cond:
             waiting, self._queue = self._queue, []
             self._error, self._resume = None, 0.0
             self._cond.notify_all()
         for sid in waiting:
             self._note(sid, pending=False)
-        return {"ok": True, "site": self.state()}
+
+    def _wanted(self, sid: str) -> dict | None:
+        """Le site relié, si c'est bien vers lui que cet envoi a été demandé."""
+        site = load_site()
+        return site if site and self._record(sid).get("site") == site["url"] else None
 
     def set_auto(self, on: bool) -> dict:
         if not self._update_site(auto=bool(on)):
@@ -814,7 +829,7 @@ class Outbox:
     def _deliver(self, sid: str) -> SyncError | None:
         while self.host.busy(sid):              # une analyse est en cours : on enverra son résultat
             time.sleep(0.2)
-        site, d = load_site(), self.host.session_dir(sid)
+        site, d = self._wanted(sid), self.host.session_dir(sid)
         if not site or not d:
             return None
         old = None
@@ -853,7 +868,7 @@ class Outbox:
                 self._error = str(error)
                 # Le site qui demande d'attendre n'est pas en panne : ça ne compte pas comme un essai raté.
                 tries = self._tries[sid] = self._tries.get(sid, 0) + (0 if error.status == 429 else 1)
-                if load_site() is None:         # déconnexion pendant l'envoi
+                if not self._wanted(sid):       # déconnexion, ou autre site, pendant l'envoi
                     self._error, failed = None, []
                 elif error.retry and tries <= len(RETRY_S):
                     self._resume = time.monotonic() + (error.after or RETRY_S[max(0, tries - 1)])

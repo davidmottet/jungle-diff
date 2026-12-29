@@ -11,6 +11,7 @@ import zipfile
 from django import forms
 from django.conf import settings
 from django.contrib import auth, messages
+from django.contrib.admin.models import LogEntry
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.password_validation import validate_password
 from django.core import signing
@@ -58,14 +59,25 @@ class LoginForm(forms.Form):
         attrs={"autocomplete": "current-password"}))
 
 
+def _mark(user) -> str:
+    """Ce qui lie un navigateur connu à un compte et à son mot de passe : en changer fait oublier les navigateurs."""
+    return limits.key("navigateur", user.get_username(), user.get_session_auth_hash())
+
+
+def _remember(response, user) -> None:
+    response.set_cookie(settings.JD_KNOWN_COOKIE_NAME, signing.dumps([_mark(user), secrets.token_hex(16)], salt=_SALT),
+                        max_age=KNOWN_AGE, httponly=True, secure=settings.HTTPS, samesite="Lax")
+
+
 def _known_browser(request, username: str) -> str | None:
-    """Le numéro du navigateur s'il s'est déjà connecté à ce compte."""
+    """Le numéro du navigateur s'il s'est déjà connecté à ce compte avec le mot de passe actuel."""
     try:
         who, number = signing.loads(request.COOKIES.get(settings.JD_KNOWN_COOKIE_NAME, ""), salt=_SALT,
                                     max_age=KNOWN_AGE)
     except (signing.BadSignature, ValueError, TypeError):
         return None
-    return number if who == limits.key("navigateur", username) else None
+    user = User.objects.filter(username=username).first()
+    return number if user and who == _mark(user) else None
 
 
 class Attempt:
@@ -100,7 +112,7 @@ class Attempt:
             limits.release(counter)
 
 
-def _next(request) -> str:
+def next_page(request) -> str:
     target = request.POST.get("next") or request.GET.get("next") or ""
     safe = url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()},
         require_https=request.is_secure())
@@ -111,12 +123,16 @@ def _next(request) -> str:
 @login_not_required
 def login(request):
     if request.user.is_authenticated:
-        return redirect(_next(request))
+        return redirect(next_page(request))
     form, error, status, wait = LoginForm(request.POST or None), None, 200, 0
     if request.method == "POST":
         error, status = "Nom de compte ou mot de passe incorrect.", 400
         if form.is_valid():
             username = form.cleaned_data["username"]
+            if settings.JD_TRUSTED_PROXIES and \
+                    journal.truncated(request.visitor) == journal.truncated(request.META.get("REMOTE_ADDR", "")):
+                log.warning("Le proxy n'annonce pas l'adresse du visiteur : tout le monde partage alors la même limite "
+                            "d'essais de connexion. Voir « L'installer derrière un reverse proxy » dans README.md.")
             attempt = Attempt(request, username)
             wait = attempt.wait()
             if wait:
@@ -130,15 +146,14 @@ def login(request):
                     limits.purge()
                     journal.purge()
                     request.session.clear_expired()
-                    response = HttpResponseRedirect(_next(request))
-                    cookie = signing.dumps([limits.key("navigateur", username), secrets.token_hex(16)], salt=_SALT)
-                    response.set_cookie(settings.JD_KNOWN_COOKIE_NAME, cookie, max_age=KNOWN_AGE, httponly=True,
-                                        secure=settings.HTTPS, samesite="Lax")
+                    response = HttpResponseRedirect(next_page(request))
+                    _remember(response, user)
                     return response
                 # Un compte inconnu laisse aussi une ligne, sans nom : les deux réponses prennent le même temps.
                 journal.note(request, EventKind.LOGIN_FAILED, User.objects.filter(username=username).first())
             log.warning("Connexion refusée (%s).", "trop d'essais" if wait else "identifiants")
-    response = render(request, "connexion.html", {"form": form, "error": error, "next": _next(request)}, status=status)
+    response = render(request, "connexion.html", {"form": form, "error": error, "next": next_page(request)},
+                      status=status)
     if wait:
         response["Retry-After"] = str(wait)
     return response
@@ -200,7 +215,8 @@ def _account(request, status: int = 200, password=None, delete=None):
         "here": "compte",
         "password_form": password or PasswordForm(request.user), "delete_form": delete or DeleteForm(prefix="fin"),
         "games": usage["games"], "max_games": settings.JD_MAX_GAMES,
-        "events": journal.recent(request.user), "keep_days": journal.KEEP_DAYS,
+        "events": journal.recent(request.user), "refused": journal.refused(request.user),
+        "keep_days": journal.KEEP_DAYS,
         "megabytes": math.ceil(usage["bytes"] / 1e6), "max_megabytes": settings.JD_MAX_BYTES // 1_000_000,
     }, status=status)
 
@@ -210,9 +226,15 @@ def account(request):
     return _account(request)
 
 
-def _too_many_passwords(request) -> int:
-    """Une session volée ne doit pas servir à deviner le mot de passe."""
-    return limits.hit(limits.key("mot-de-passe", request.user.pk), 10, QUARTER)
+def too_many_passwords(request):
+    """Une session volée ne doit pas servir à deviner le mot de passe. Rend la page de refus, ou None.
+
+    Compté par session, et non par compte : sinon, qui a volé une session empêcherait de la fermer en changeant de
+    mot de passe. En ouvrir une autre demande déjà le mot de passe.
+    """
+    wait = limits.hit(limits.key("mot-de-passe", request.session.session_key), 10, QUARTER)
+    return errors.respond(request, 429, f"Réessaie dans {_minutes(wait)}, ou déconnecte-toi puis reconnecte-toi.") \
+        if wait else None
 
 
 @allowed_with_temporary_password
@@ -226,9 +248,9 @@ def change_password(request):
             if user.must_change_password else _account(request, status, password=form)
     if request.method == "GET":
         return page(PasswordForm(user)) if user.must_change_password else redirect("/compte/")
-    wait = _too_many_passwords(request)
-    if wait:
-        return errors.respond(request, 429, f"Réessaie dans {_minutes(wait)}.")
+    refused = too_many_passwords(request)
+    if refused:
+        return refused
     form = PasswordForm(user, request.POST)
     if not form.is_valid():
         return page(form, 400)
@@ -238,17 +260,19 @@ def change_password(request):
     user.save(update_fields=["password", "must_change_password"])
     auth.update_session_auth_hash(request, user)           # garde cette session ; toutes les autres tombent
     journal.note(request, EventKind.PASSWORD, user)
-    if first:
-        return redirect("/")
-    messages.success(request, "Mot de passe changé. Les autres navigateurs connectés à ton compte ont été déconnectés.")
-    return redirect("/compte/")
+    if not first:
+        messages.success(request,
+                         "Mot de passe changé. Les autres navigateurs connectés à ton compte ont été déconnectés.")
+    response = redirect("/" if first else "/compte/")
+    _remember(response, user)
+    return response
 
 
 @require_POST
 def delete_account(request):
-    wait = _too_many_passwords(request)
-    if wait:
-        return errors.respond(request, 429, f"Réessaie dans {_minutes(wait)}.")
+    refused = too_many_passwords(request)
+    if refused:
+        return refused
     form = DeleteForm(request.POST, prefix="fin")
     if form.is_valid() and not request.user.check_password(form.cleaned_data["password"]):
         form.add_error("password", "Ce n'est pas ton mot de passe.")
@@ -257,6 +281,7 @@ def delete_account(request):
     user = request.user
     with transaction.atomic():
         user.lock()
+        LogEntry.objects.filter(content_type__model="user", object_id=str(user.pk)).delete()     # /admin/ note le nom
         user.delete()                                      # parties, images et appareils partent avec le compte
     auth.logout(request)
     log.info("Compte supprimé.")
@@ -363,9 +388,11 @@ def devices(request):
 @require_POST
 def revoke_device(request, pk):
     device = get_object_or_404(Device, pk=pk, user=request.user)
-    if device.revoked is None:
-        device.revoked = timezone.now()
-        device.save(update_fields=["revoked"])
-        journal.note(request, EventKind.DEVICE_OFF, request.user, device.name)
+    with transaction.atomic():
+        request.user.lock()                                # un envoi en cours finit avant, ou sera refusé
+        if device.revoked is None:
+            device.revoked = timezone.now()
+            device.save(update_fields=["revoked"])
+            journal.note(request, EventKind.DEVICE_OFF, request.user, device.name)
     messages.success(request, f"« {device.name} » ne peut plus envoyer de parties.")
     return redirect("/appareils/")

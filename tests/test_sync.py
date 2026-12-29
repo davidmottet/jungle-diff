@@ -563,6 +563,34 @@ def test_disconnecting_empties_the_queue(site, monkeypatch):
     assert app.outbox.idle() and app.outbox.state() == {"connected": False} and states(app)["20260101-100000"] is None
 
 
+def test_another_site_does_not_get_what_was_meant_for_the_first(site, monkeypatch):
+    """Site en panne, débriefs en attente, puis code d'un autre site : rien ne part sans le demander."""
+    monkeypatch.setattr(sync, "RETRY_S", (30.0,))
+    app, second = server.App(), FakeSite()
+    try:
+        app.outbox.connect(site.code)
+        sids = ["2026010%d-100000" % n for n in (1, 2, 3)]
+        for n, sid in enumerate(sids):
+            add_game(sid, game_id=7000000200 + n)
+        site.answers = [("POST", 503, {}, {})] * 3
+        app.outbox._enqueue(sids)
+        wait_for(lambda: app.outbox.state()["retry_in"])
+        answer = app.outbox.connect(second.code)
+        assert answer["to_send"] == 3 and answer["site"]["waiting"] == 0
+        time.sleep(0.5)
+        assert second.posts == [] and set(states(app).values()) == {"new"}
+        # même si l'un d'eux était déjà sorti de la file
+        with app.outbox._cond:
+            app.outbox._queue.append(sids[0])
+            app.outbox._cond.notify_all()
+        wait_for(app.outbox.idle)
+        assert second.posts == []
+        assert app.outbox.send_all()["queued"] == 3
+        wait_for(lambda: len(second.posts) == 3)
+    finally:
+        second.stop()
+
+
 def test_the_worker_waits_for_a_running_analysis(site):
     add_game("20260101-100000")
     app = server.App()

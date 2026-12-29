@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import time
 import zlib
 from unittest import mock
 
@@ -10,7 +11,7 @@ from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 
 from parties import images, package as pack
-from parties.models import Device, Game, Picture, Portrait
+from parties.models import Device, Game, Picture, Portrait, User
 
 from .tools import SiteTest, b64, chunk, fake_digest, jpeg, package, png, segment
 
@@ -109,6 +110,22 @@ class Refused(SiteTest):
         self.other.save()
         self.assertEqual(self.send(token=self.other_token).status_code, 401)
 
+    def test_code_revoked_while_the_game_is_arriving(self):
+        """Le corps peut finir d'arriver longtemps après le contrôle du code."""
+        self.sent()
+        read = pack.read
+        for change in (lambda: Device.objects.filter(pk=self.device.pk).update(revoked=timezone.now()),
+                       lambda: User.objects.filter(pk=self.me.pk).update(is_active=False),
+                       lambda: User.objects.filter(pk=self.me.pk).update(must_change_password=True)):
+            Device.objects.update(revoked=None)
+            User.objects.update(is_active=True, must_change_password=False)
+            for n in (1, 2):                                  # remplacer une partie, ou en ajouter une
+                with mock.patch.object(pack, "read", side_effect=lambda body: (change(), read(body))[1]):
+                    self.assertEqual(self.send(package(n, win=False)).status_code, 401)
+                Device.objects.update(revoked=None)
+                User.objects.update(is_active=True, must_change_password=False)
+        self.assertIs(Game.objects.get().win, True)
+
     def test_a_browser_session_does_not_open_the_upload(self):
         self.enter()
         self.refused(status=401, Authorization=None)
@@ -167,11 +184,22 @@ class Refused(SiteTest):
     def test_players(self):
         for change in ({"players": []}, {"players": None}, {"players": [{"champion": "Zed", "team": "vert"}]},
                        {"players": [{"champion": "Zed",
-                           "team": "red"}] * 11}, {"me": {"champion": "Teemo"}}, {"length": -5}, {"length": 0},
-                       {"length": None}):
+                           "team": "red"}] * 11}, {"me": {"champion": "Teemo"}}, {"me": {"champion": {}}},
+                       {"me": {"champion": []}}, {"me": {"champion": 3}}, {"me": {"team": "blue"}}, {"me": "Evelynn"},
+                       {"length": -5}, {"length": 0}, {"length": None}):
             data = package()
             data["analysis"].update(change)
             self.refused(data)
+
+    def test_names_chosen_to_be_slow_to_look_for(self):
+        """32 Ko envoyés occupaient le site plus d'une minute : vingt pseudos presque pareils, des textes qui leur
+        ressemblent."""
+        data = package()
+        data["analysis"]["noms"] = [{"pseudo": "a" * 57 + chr(98 + n) + "#"} for n in range(20)]
+        data["analysis"]["textes"] = ["a" * 3999 + "#"] * 200
+        began = time.monotonic()
+        self.refused(data, status=413)
+        self.assertLess(time.monotonic() - began, 1)
 
     def test_simulated_games_only_locally(self):
         with override_settings(LOCAL=False):

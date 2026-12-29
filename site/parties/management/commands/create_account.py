@@ -1,9 +1,11 @@
 """Crée un compte avec un mot de passe provisoire, à changer dès la première connexion.
 
     python manage.py create_account NOM [--superuser] < fichier-du-mot-de-passe
+    python manage.py create_account NOM --remplacer   < fichier-du-mot-de-passe
 
 Le mot de passe provisoire est lu sur l'entrée standard, ou demandé au clavier : jamais en argument, où il resterait
-dans l'historique et la liste des processus. Si le compte existe déjà, rien n'est changé.
+dans l'historique et la liste des processus. Si le compte existe déjà, rien n'est changé, sauf avec --remplacer (mot de
+passe oublié) : il reçoit un nouveau mot de passe provisoire et ses navigateurs sont déconnectés.
 """
 
 from __future__ import annotations
@@ -15,7 +17,8 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, transaction
 
-from parties.models import User
+from parties import journal
+from parties.models import EventKind, User
 
 MAX_PASSWORD = 1024
 
@@ -25,10 +28,15 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("nom")
-        parser.add_argument("--superuser", action="store_true", help="donne aussi accès à /admin/ (si JD_ADMIN=1)")
+        only = parser.add_mutually_exclusive_group()
+        only.add_argument("--superuser", action="store_true", help="donne aussi accès à /admin/ (si JD_ADMIN=1)")
+        only.add_argument("--remplacer", action="store_true", help="redonne un mot de passe provisoire à ce compte")
 
-    def handle(self, *args, nom, superuser, **options):
+    def handle(self, *args, nom, superuser, remplacer, **options):
         nom = User.normalize_username(nom)
+        if remplacer:
+            self._replace(nom)
+            return
         if User.objects.filter(username=nom).exists():
             self._exists(nom)
             return
@@ -49,6 +57,17 @@ class Command(BaseCommand):
             f"Compte « {nom} » créé. Son mot de passe est provisoire : le site en demandera un autre à la "
             "première connexion."
         )
+
+    def _replace(self, nom: str) -> None:
+        user = User.objects.filter(username=nom).first()
+        if not user:
+            raise CommandError(f"Le compte « {nom} » n'existe pas.")
+        user.set_password(self._password())
+        user.must_change_password = True
+        with transaction.atomic():
+            user.save(update_fields=["password", "must_change_password"])
+            journal.note(None, EventKind.PASSWORD, user, "par une commande sur le serveur")
+        self.stdout.write(f"Le compte « {nom} » a un nouveau mot de passe provisoire, à changer à la connexion.")
 
     def _exists(self, nom: str) -> None:
         self.stdout.write(f"Le compte « {nom} » existe déjà : rien n'a été changé, son mot de passe non plus.")

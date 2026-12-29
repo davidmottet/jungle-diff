@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from unittest import mock
 
 from django.conf import settings
@@ -15,7 +16,7 @@ from django.test import Client, SimpleTestCase, override_settings
 from config import env
 from parties import limits
 from parties.middleware import visitor_address
-from parties.models import Game
+from parties.models import Game, User
 
 from .tools import PASSWORD, SiteTest
 
@@ -67,6 +68,56 @@ class Headers(SiteTest):
         self.assertEqual(Client().get("/connexion/", headers={"Host": "ailleurs.example"}).status_code, 400)
 
 
+@override_settings(JD_ADMIN=True, ROOT_URLCONF="parties.tests.urls_admin")
+class Admin(SiteTest):
+    def setUp(self):
+        super().setUp()
+        self.me.is_superuser = self.me.is_staff = True
+        self.me.save()
+        self.enter()
+
+    def open(self, password=PASSWORD, **data):
+        return self.client.post("/admin/login/", {"password": password, **data})
+
+    def test_a_session_alone_does_not_open_it(self):
+        """Une session volée ne doit pas suffire pour prendre les comptes des autres."""
+        theirs = f"/admin/parties/user/{self.other.pk}/password/"
+        new = {"password1": "une phrase imposée", "password2": "une phrase imposée"}
+        for path in ("/admin/", "/admin/parties/user/", theirs):
+            self.assertIn("/admin/login/", self.client.get(path)["Location"])
+        self.assertIn("/admin/login/", self.client.post(theirs, new)["Location"])
+        self.other.refresh_from_db()
+        self.assertTrue(self.other.check_password(PASSWORD))
+        self.assertEqual(self.open(next=theirs)["Location"], theirs)
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
+        with mock.patch("parties.admin.time.time", return_value=time.time() + 901):
+            self.assertEqual(self.client.get("/admin/").status_code, 302)
+
+    def test_guessing_is_limited(self):
+        self.assertEqual([self.open("faux").status_code for _ in range(11)], [400] * 10 + [429])
+        self.assertEqual(self.client.get("/admin/").status_code, 302)
+
+    def test_own_password_is_changed_on_the_account_page(self):
+        self.open()
+        for path in ("/admin/password_change/", f"/admin/parties/user/{self.me.pk}/password/",
+                     f"/admin/parties/user/0{self.me.pk}/password/"):
+            r = self.client.post(path, {"password1": "une phrase imposée", "password2": "une phrase imposée"})
+            self.assertEqual(r["Location"], "/compte/mot-de-passe/", path)
+        self.me.refresh_from_db()
+        self.assertTrue(self.me.check_password(PASSWORD))
+
+    def test_passwords_given_here_are_temporary_and_seen(self):
+        self.open()
+        given = {"password1": "une phrase imposée", "password2": "une phrase imposée", "usable_password": "true"}
+        r = self.client.post(f"/admin/parties/user/{self.other.pk}/password/", given)
+        self.assertEqual(r.status_code, 302)
+        self.other.refresh_from_db()
+        self.assertTrue(self.other.check_password("une phrase imposée") and self.other.must_change_password)
+        self.assertEqual(self.other.events.get().kind, "password")
+        self.client.post("/admin/parties/user/add/", {"username": "nouveau", **given})
+        self.assertTrue(User.objects.get(username="nouveau").must_change_password)
+
+
 class Csrf(SiteTest):
     def test_every_write_needs_the_token(self):
         pk = self.sent()
@@ -112,6 +163,17 @@ class Visitor(SimpleTestCase):
                     ("", "1.1.1.1", "0.0.0.0")):
                 self.assertEqual(visitor_address(remote, header), expected)
 
+    def test_hidden_visitors_are_reported(self):
+        """Docker montre parfois sa passerelle au proxy à la place du visiteur : tous partagent alors un compteur."""
+        with override_settings(JD_TRUSTED_PROXIES=[ipaddress.ip_network("172.30.0.2/32")]), \
+                mock.patch("parties.pages.Attempt") as attempt:
+            attempt.return_value.wait.return_value = 60
+            for seen, expected in (("172.30.0.1", 1), ("198.51.100.7", 0)):
+                with self.assertLogs("parties", "WARNING") as logs:
+                    Client().post("/connexion/", {"username": "moi", "password": "x"}, REMOTE_ADDR="172.30.0.2",
+                                  headers={"X-Forwarded-For": seen})
+                self.assertEqual(sum("Le proxy n'annonce pas" in line for line in logs.output), expected, seen)
+
     def test_network(self):
         self.assertEqual(limits.network("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64")
         self.assertEqual(limits.network("::ffff:192.0.2.1"), "192.0.2.1")
@@ -138,6 +200,11 @@ class Startup(SimpleTestCase):
         for value in ("", "0.0.0.0/0", "::/0", "proxy"):
             self.refused(env.trusted_proxies, "lan", JD_TRUSTED_PROXY=value)
         self.refused(env.mode, JD_ENV="prod")
+
+    def test_a_whole_network_of_proxies_is_reported(self):
+        for value, said in (("172.30.0.2", False), ("172.30.0.2,fd00::2", False), ("172.30.0.0/24", True)):
+            with mock.patch.dict(os.environ, JD_TRUSTED_PROXY=value):
+                self.assertIs("tout conteneur" in env.proxy_warning(env.trusted_proxies("production")), said, value)
 
     def start(self, **variables):
         code = ("import django, json; django.setup(); from django.conf import settings as s; from django.test import Client\n"

@@ -2319,7 +2319,7 @@ async function renderDebrief(id) {
       h("h3", {text: "Images filmées"}), imagesBlock(),
       h("h3", {text: READONLY ? "Modifier ce débrief" : "Analyse et diagnostic"}), actions(),
       READONLY ? null : h("p", {class: "small muted", style: {marginTop: "10px"},
-        text: "Le fichier de diagnostic contient le journal, les résultats, quelques images de la minimap, une capture de ton écran au début de l'enregistrement et, si tu as activé cette option, la chronologie lue dans le client (sans identifiant de compte ni mot de passe). Les pseudos des dix joueurs y sont remplacés par « Joueur 1 », « Joueur 2 »… ; ils peuvent rester lisibles sur la capture d'écran, si le jeu les affichait. Il ne quitte ton Mac que si tu l'envoies toi-même."}));
+        text: "Le fichier de diagnostic contient le journal, les résultats, quelques images de la minimap, une capture de ton écran au début de l'enregistrement et, si tu as activé cette option, la chronologie lue dans le client (sans identifiant de compte ni mot de passe). Les pseudos des dix joueurs y sont remplacés par « Joueur 1 », « Joueur 2 »…, et le numéro de la partie est retiré. Les pseudos peuvent rester lisibles sur la capture d'écran, si le jeu les affichait. Il ne quitte ton Mac que si tu l'envoies toi-même."}));
   }
   function drawMapLegend() {
     const me = J(view.team), them = J(other(view.team));

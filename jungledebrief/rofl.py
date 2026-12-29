@@ -13,6 +13,10 @@ import os
 MARKERS = [b'{"gameLength"', b'"statsJson"']
 POSITIONS = {"TOP": "TOP", "JUNGLE": "JUNGLE", "MIDDLE": "MIDDLE", "MID": "MIDDLE", "BOTTOM": "BOTTOM",
              "ADC": "BOTTOM", "UTILITY": "UTILITY", "SUPPORT": "UTILITY"}
+# Un replay peut venir de n'importe qui : au-delà, le fichier est refusé au lieu de remplir la mémoire.
+MAX_BLOCK = 2_000_000                   # octets lus pour le bloc JSON (une vraie partie en prend bien moins)
+MAX_PLAYERS = 20
+MAX_NAME = 60
 
 
 class RoflError(Exception):
@@ -36,7 +40,7 @@ def _find_json(data: bytes) -> dict:
             tries += 1
         pos = data.rfind(MARKERS[1], 0, pos)
     for start in starts:
-        text = data[start:start + 6_000_000].decode("utf-8", errors="replace")
+        text = data[start:start + MAX_BLOCK].decode("utf-8", errors="replace")
         try:
             obj, _ = decoder.raw_decode(text)
         except ValueError:
@@ -46,8 +50,8 @@ def _find_json(data: bytes) -> dict:
     raise RoflError("bloc d'informations introuvable dans le fichier")
 
 
-def _ci(d: dict, *keys: str):
-    lower = {str(k).lower(): v for k, v in d.items()}
+def _ci(lower: dict, *keys: str):
+    """La première valeur connue parmi ces champs. `lower` : les champs du fichier, en minuscules."""
     for k in keys:
         v = lower.get(k.lower())
         if v not in (None, ""):
@@ -55,10 +59,14 @@ def _ci(d: dict, *keys: str):
     return None
 
 
+def _name(lower: dict, *keys: str) -> str:
+    return str(_ci(lower, *keys) or "")[:MAX_NAME]
+
+
 def _num(v, default=None):
     try:
         return int(float(v))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -109,6 +117,7 @@ def _items(raw: dict) -> list[int]:
 
 
 def _player(raw: dict, index: int) -> dict:
+    raw = {str(k).lower(): v for k, v in raw.items()}
     team_raw = str(_ci(raw, "TEAM", "teamId") or "")
     if team_raw in ("100", "ORDER", "blue"):
         team = "blue"
@@ -121,9 +130,9 @@ def _player(raw: dict, index: int) -> dict:
     minions = _num(_ci(raw, "MINIONS_KILLED", "totalMinionsKilled"), 0) or 0
     neutral = _num(_ci(raw, "NEUTRAL_MINIONS_KILLED", "neutralMinionsKilled"), 0) or 0
     return {
-        "name": str(_ci(raw, "RIOT_ID_GAME_NAME", "riotIdGameName", "NAME", "SUMMONER_NAME", "summonerName") or ""),
-        "tag": str(_ci(raw, "RIOT_ID_TAG_LINE", "riotIdTagline", "riotIdTagLine") or ""),
-        "champion": str(_ci(raw, "SKIN", "championName", "CHAMPION") or ""),
+        "name": _name(raw, "RIOT_ID_GAME_NAME", "riotIdGameName", "NAME", "SUMMONER_NAME", "summonerName"),
+        "tag": _name(raw, "RIOT_ID_TAG_LINE", "riotIdTagline", "riotIdTagLine"),
+        "champion": _name(raw, "SKIN", "championName", "CHAMPION"),
         "team": team,
         "position": POSITIONS.get(position, ""),
         "win": (str(win).lower() in ("win", "true", "1")) if win is not None else None,
@@ -150,6 +159,8 @@ def parse_metadata(obj: dict) -> dict:
         except ValueError:
             stats = None
     players_raw = stats if isinstance(stats, list) else []
+    if len(players_raw) > MAX_PLAYERS:
+        raise RoflError("trop de joueurs dans le fichier : ce n'est pas un replay normal")
     players = [_player(p, i) for i, p in enumerate(players_raw) if isinstance(p, dict)]
     length_ms = _num(obj.get("gameLength"))
     return {

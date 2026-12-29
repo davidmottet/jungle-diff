@@ -197,11 +197,23 @@ class Roles(TransactionTestCase):
             self.skipTest("à lancer avec : docker compose --profile tests run --rm tests")
         call_command("accorder_droits", stdout=mock.Mock())
 
-    def as_site(self):
+    def as_site(self, base=None):
         s = connection.settings_dict
         return psycopg.connect(
-            host=s["HOST"], port=s["PORT"], dbname=s["NAME"], user="jungle_app", password=self.password, autocommit=True
+            host=s["HOST"],
+            port=s["PORT"],
+            dbname=base or s["NAME"],
+            user="jungle_app",
+            password=self.password,
+            autocommit=True,
         )
+
+    def test_nothing_that_would_break_the_backups(self):
+        """Un « grand objet » à lui ferait échouer pg_dump. Dans la base « jungle », préparée par roles.sh."""
+        with self.as_site("jungle") as db:
+            for call in ("lo_create(0)", "lo_creat(-1)", "lo_from_bytea(0, 'x')"):
+                with self.subTest(call), self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                    db.execute("SELECT " + call)
 
     def test_neither_schema_nor_system(self):
         with self.as_site() as db:

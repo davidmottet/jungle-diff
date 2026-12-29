@@ -12,6 +12,7 @@ import sys
 import threading
 import traceback
 import time
+import unicodedata
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
@@ -33,9 +34,22 @@ IMAGES_GONE = ("Les images de cette capture ont été effacées : pour refaire l
 #: champs qui portent un pseudo dans les fichiers d'une capture (comparés en minuscules)
 NAME_KEYS = {"name", "me", "riotid", "riotidgamename", "summonername", "gamename", "killername", "victimname",
              "assisters", "recipient", "acer", "riot_id", "player", "pseudo"}
+#: la fin d'un pseudo (« EUW » dans « Nom#EUW »), rangée à part par le client
+TAG_KEYS = {"tagline", "riotidtagline"}
 #: mots qu'on ne remplace jamais dans un texte libre, même si un joueur s'appelle ainsi
 RESERVED = {"blue", "red", "top", "mid", "bot", "jungle", "middle", "bottom", "utility", "support", "true", "false",
             "none", "null", "tower", "dragon", "baron", "herald", "minimap", "events", "client", "live", "replay"}
+#: ce que le jeu nomme lui-même dans ses événements (« Turret_T1_L_03_A ») : personne ne s'appelle ainsi
+GAME_UNIT_RE = re.compile(r"^(?:turret|minion|sru|barracks|inhib|nexus|hq|obelisk)_", re.I)
+
+
+def _nfc(name) -> str:
+    """Un pseudo écrit toujours de la même façon : « é » peut tenir en un ou deux caractères."""
+    return unicodedata.normalize("NFC", str(name)).strip()
+
+
+def _short(name: str) -> str:
+    return name.split("#")[0].strip().casefold()
 
 
 class NameScrubber:
@@ -43,20 +57,33 @@ class NameScrubber:
 
     Dans les champs connus pour porter un pseudo, la valeur est remplacée telle quelle. Ailleurs (journal,
     phrases), on ne remplace que les pseudos complets « Nom#TAG » et les noms d'au moins 4 caractères qui ne
-    sont ni un nom de champion de la partie ni un mot courant des fichiers.
+    sont ni un nom de champion de la partie ni un mot courant des fichiers. `others` : les pseudos trouvés ailleurs que
+    dans la liste des joueurs, qui peut être vide ou incomplète. `numbers` : les numéros de la partie chez Riot, qui
+    suffiraient à retrouver les dix joueurs ; ils deviennent « partie ».
     """
 
-    def __init__(self, players: list[dict]):
+    def __init__(self, players: list[dict], others=(), numbers=()):
         self.exact: dict[str, str] = {}
+        self.numbers = set(numbers)
+        self.digits = re.compile(r"(?<!\d)(?:%s)(?!\d)" % "|".join(str(n) for n in sorted(self.numbers))) \
+            if self.numbers else None
         champions = set()
         for p in players:
             champions.update(str(p.get(k) or "").casefold() for k in ("champion", "champion_name"))
         free: dict[str, str] = {}
-        for i, p in enumerate(players, 1):
-            full = str(p.get("name") or "").strip()
+        named = [("Joueur %d" % i, _nfc(p.get("name") or "")) for i, p in enumerate(players, 1)]
+        alias_of = {_short(name): alias for alias, name in named if name}
+        count = len(players)
+        for name in sorted(map(_nfc, others), key=lambda n: ("#" not in n, n)):
+            if GAME_UNIT_RE.match(name) or name.casefold() in champions:
+                continue
+            if _short(name) not in alias_of:
+                count += 1
+                alias_of[_short(name)] = "Joueur %d" % count
+            named.append((alias_of[_short(name)], name))
+        for alias, full in named:
             if not full:
                 continue
-            alias = "Joueur %d" % i
             short = full.split("#")[0].strip()
             for variant in {full, short}:
                 if variant:
@@ -71,20 +98,25 @@ class NameScrubber:
                                   re.IGNORECASE) if names else None
 
     def text(self, value: str) -> str:
+        if self.digits:
+            value = self.digits.sub("partie", value)
         if not self.pattern:
             return value
-        return self.pattern.sub(lambda m: self.free[m.group(0).casefold()], value)
+        return self.pattern.sub(lambda m: self.free[m.group(0).casefold()], unicodedata.normalize("NFC", value))
 
     def walk(self, obj, key: str = ""):
         if isinstance(obj, dict):
-            return {k: self.walk(v, str(k).lower()) for k, v in obj.items()}
+            return {self.exact.get(_nfc(k).casefold(), k) if "#" in k else k: self.walk(v, str(k).lower())
+                    for k, v in obj.items()}
         if isinstance(obj, list):
             return [self.walk(v, key) for v in obj]
         if isinstance(obj, str):
-            if key in NAME_KEYS and obj.strip().casefold() in self.exact:
-                return self.exact[obj.strip().casefold()]
+            if key in TAG_KEYS:
+                return ""
+            if key in NAME_KEYS and _nfc(obj).casefold() in self.exact:
+                return self.exact[_nfc(obj).casefold()]
             return self.text(obj)
-        return obj
+        return "partie" if type(obj) is int and obj in self.numbers else obj
 
     def json_text(self, raw: str) -> str:
         """Un fichier JSON (ou une ligne JSON) sans les pseudos ; le texte tel quel s'il n'est pas lisible."""
@@ -92,6 +124,18 @@ class NameScrubber:
             return json.dumps(self.walk(json.loads(raw)), ensure_ascii=False)
         except ValueError:
             return self.text(raw)
+
+
+def _json_lines(path: str) -> list:
+    out = []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                with contextlib.suppress(ValueError):
+                    out.append(json.loads(line))
+    except OSError:
+        pass
+    return out
 
 
 def _sim_client_fetch(game_id, length) -> dict:
@@ -118,6 +162,7 @@ class App:
         self.recorder: recorder.Recorder | None = None
         self.lock = threading.Lock()
         self._replay_cache: dict = {}
+        self._replay_lock = threading.Lock()        # deux pages ouvertes ne lisent pas deux fois les mêmes fichiers
         self._probe: tuple[float, dict] = (0.0, {})
         self._sim = None
         self._jobs: dict[str, dict] = {}
@@ -169,16 +214,17 @@ class App:
         out = []
         for r in lol.list_replays(cfg, limit=12):
             key = (r["path"], r["mtime"])
-            if key not in self._replay_cache:
-                try:
-                    meta = rofl.read(r["path"])
-                    self._replay_cache[key] = {
-                        "length": meta.get("game_length"), "version": meta.get("game_version"),
-                        "players": [{k: p.get(k) for k in ("name", "champion", "team", "position", "win",
-                                                            "kills", "deaths", "assists")}
-                                    for p in meta.get("players", [])]}
-                except Exception as e:
-                    self._replay_cache[key] = {"error": str(e)}
+            with self._replay_lock:
+                if key not in self._replay_cache:
+                    try:
+                        meta = rofl.read(r["path"])
+                        self._replay_cache[key] = {
+                            "length": meta.get("game_length"), "version": meta.get("game_version"),
+                            "players": [{k: p.get(k) for k in ("name", "champion", "team", "position", "win",
+                                                                "kills", "deaths", "assists")}
+                                        for p in meta.get("players", [])]}
+                    except Exception as e:
+                        self._replay_cache[key] = {"error": str(e)}
             item = dict(r)
             item.update(self._replay_cache[key])
             out.append(item)
@@ -608,7 +654,15 @@ class App:
             if isinstance(p, dict) and p.get("name") and str(p["name"]).casefold() not in seen:
                 seen.add(str(p["name"]).casefold())
                 players.append(p)
-        scrub = NameScrubber(players)
+        # La liste des joueurs peut manquer (replay illisible) : on cherche aussi les pseudos dans les autres fichiers.
+        client = settings.read_json(os.path.join(d, "client_game.json"))
+        names = sync.collect_names(meta, client, {"me": self.config().get("me")}, *(
+            settings.read_json(os.path.join(d, n)) for n in ("analysis.json", "live_final.json")), *_json_lines(
+            os.path.join(d, "live.jsonl")))
+        replay = meta.get("replay") or {}
+        numbers = {replay.get("game_id"), rofl.game_id_from_name(replay.get("file") or ""),
+                   client.get("gameId") if isinstance(client, dict) else None}
+        scrub = NameScrubber(players, names, {n for n in numbers if type(n) is int and n > 0})
         with_names = {"meta.json", "analysis.json", "facts.json", "live_final.json", "client_game.json",
                       "client_timeline.json"}
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -660,12 +714,17 @@ def make_handler(app: App):
             host = (self.headers.get("Host") or "").split(":")[0].strip("[]")
             return host in ("127.0.0.1", "localhost", "::1")
 
+        def _from_elsewhere(self) -> bool:
+            """Demandé par la page d'un autre site : elle apprendrait sinon quelles captures existent."""
+            return self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site")
+
         def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None) -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
@@ -694,8 +753,10 @@ def make_handler(app: App):
             url = urlparse(self.path)
             path = unquote(url.path)
             try:
-                if path in ("/", "/index.html"):
+                if path in ("/", "/index.html"):            # un lien vers l'appli, lui, reste permis
                     return self._static("index.html")
+                if self._from_elsewhere():
+                    return self._json({"error": "requête refusée"}, 403)
                 if path.startswith("/static/"):
                     return self._static(path[len("/static/"):])
                 if path == "/api/version":

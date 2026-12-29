@@ -19,3 +19,11 @@ accesslog = None                    # pas de journal des visites : le reverse pr
 errorlog = "-"
 loglevel = "warning"
 control_socket_disable = True
+
+
+def on_starting(server):
+    """Une fois par démarrage, dans le journal du conteneur."""
+    from config import env
+    warning = env.proxy_warning(env.trusted_proxies(env.mode()))
+    if warning:
+        server.log.warning(warning)

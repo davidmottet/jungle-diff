@@ -319,6 +319,8 @@ def _data() -> dict:
             {"list": [
                 "Il reçoit : le débrief, les trajets, le fond de carte, les portraits des champions et le numéro de la partie.",
                 "Il ne reçoit jamais : les images filmées, la capture de ton écran, les pseudos (ni le tien, ni les autres)."]},
+            "Le numéro sert à reconnaître une partie déjà envoyée. Il suffit aussi à retrouver cette partie chez Riot, avec les "
+            "pseudos des dix joueurs : ne donne pas une copie de ton site à n'importe qui.",
             "Rien ne part tant que tu n'as pas collé un code de connexion dans l'appli."]},
         {"q": "Et si je supprime une partie ?", "a": [
             "Chaque copie se supprime là où elle est : sur le Mac, le site garde la sienne, et l'inverse. Une partie supprimée du "

@@ -8,7 +8,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from jungledebrief import lol, retention, server, settings
+from jungledebrief import lol, retention, rofl, server, settings
 
 
 @pytest.fixture
@@ -468,3 +468,62 @@ def test_names_are_scrubbed_from_free_text_but_words_are_left_alone():
     assert scrub.json_text('{"name": "Moi#123"}') == '{"name": "Joueur 2"}'
     assert scrub.json_text("pas du JSON, Zed le Vrai") == "pas du JSON, Joueur 1"
     assert server.NameScrubber([]).text("rien à faire") == "rien à faire"
+
+
+def test_the_diagnostic_hides_names_even_without_the_list_of_players(running):
+    """Replay illisible : la liste des joueurs est vide, mais le client et le jeu, eux, ont donné les pseudos."""
+    import io
+    import os
+    import zipfile
+    sid = "20261203-110000"
+    d = os.path.join(settings.sessions_dir(), sid)
+    os.makedirs(d)
+    settings.save_config({"me": "AncienPseudo#EUW"})
+    settings.write_json(os.path.join(d, "meta.json"), {
+        "id": sid, "status": "error", "me": "AncienPseudo#EUW", "players": [], "replay": {"file": None, "players": []}})
+    settings.write_json(os.path.join(d, "client_game.json"), {
+        "gameId": 7000000042, "platformId": "EUW1", "participantIdentities": [
+            {"participantId": 1, "player": {"gameName": "Rivale Cachée", "tagLine": "TAG1", "summonerName": ""}},
+            {"participantId": 2, "player": {"gameName": "Moi", "tagLine": "TAG2", "summonerName": "Moi"}}]})
+    with open(os.path.join(d, "live.jsonl"), "w", encoding="utf-8") as f:
+        f.write(json.dumps({"allPlayers": [{"riotId": "Direct#TAG3", "championName": "Ahri", "team": "ORDER"}],
+                            "events": {"Events": [{"KillerName": "Direct", "VictimName": "Turret_T1_L_03_A"}]},
+                            "scores": {"Direct#TAG3": 1}}) + "\n")
+    with open(os.path.join(d, "log.txt"), "w", encoding="utf-8") as f:
+        f.write("Fichier EUW1-7000000042.rofl, Moi#TAG2 contre Rivale Cache\u0301e, partie 7000000042\n")
+    with zipfile.ZipFile(io.BytesIO(running["app"].diagnostic_zip(sid))) as z:
+        files = {n: z.read(n).decode("utf-8") for n in z.namelist()}
+    texts = json.dumps([json.loads(t) if n.endswith(".json") else t for n, t in files.items()], ensure_ascii=False)
+    for secret in ("AncienPseudo", "Rivale", "Moi", "Direct", "TAG", "7000000042"):
+        assert secret not in texts, secret
+    client = json.loads(files["client_game.json"])
+    assert client["gameId"] == "partie" and client["platformId"] == "EUW1"
+    names = [p["player"]["gameName"] for p in client["participantIdentities"]]
+    assert len(set(names)) == 2 and all(n.startswith("Joueur ") for n in names)
+    assert "Turret_T1_L_03_A" in files["live.jsonl"]                 # ce que le jeu nomme lui-même reste lisible
+    assert files["log.txt"].startswith("Fichier EUW1-partie.rofl, %s contre %s" % (names[1], names[0]))
+
+
+def test_other_websites_learn_nothing(running):
+    port, own = running["port"], ("same-origin", "none", None)
+    for path in ("/api/version", "/api/state", "/static/app.js", "/api/session/20261203-100000/map.jpg"):
+        for where in ("cross-site", "same-site"):
+            assert call(port, "GET", path, headers={"Sec-Fetch-Site": where})[0] == 403, path
+        for where in own:
+            assert call(port, "GET", path, headers={"Sec-Fetch-Site": where} if where else {})[0] in (200, 404), path
+    assert call(port, "GET", "/", headers={"Sec-Fetch-Site": "cross-site"})[0] == 200      # un lien vers l'appli
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+    conn.request("GET", "/static/app.js")
+    assert conn.getresponse().getheader("Cross-Origin-Resource-Policy") == "same-origin"
+    conn.close()
+
+
+def test_two_pages_read_a_replay_once(running, monkeypatch):
+    calls, real = [], rofl.read
+    monkeypatch.setattr(rofl, "read", lambda path: (calls.append(path), time.sleep(0.1), real(path))[2])
+    threads = [threading.Thread(target=running["app"].replays) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(calls) == len(set(calls)) == 2

@@ -90,6 +90,14 @@ def hosts(env: str) -> list[str]:
     return names
 
 
+def proxy_warning(networks: list) -> str:
+    """Ce qu'il faut dire au démarrage quand d'autres que le reverse proxy seraient crus. Vide si tout va bien."""
+    count = sum(net.num_addresses for net in networks)
+    return (f"JD_TRUSTED_PROXY couvre {count} adresses : tout conteneur de ce réseau peut se donner une fausse adresse "
+            "et contourner la limite d'essais. Sans danger si le proxy et ce site y sont seuls ; sinon, mets l'adresse du "
+            "proxy seul (voir .env.example).") if any(net.num_addresses > 1 for net in networks) else ""
+
+
 def trusted_proxies(env: str) -> list:
     """Adresses ou réseaux du reverse proxy, seuls crus quand ils annoncent l'adresse du visiteur."""
     out = []
@@ -100,7 +108,7 @@ def trusted_proxies(env: str) -> list:
             net = ipaddress.ip_network(part.strip(), strict=False)
         except ValueError:
             raise ImproperlyConfigured(
-                "JD_TRUSTED_PROXY : donne une adresse ou un réseau (ex. 172.30.0.0/16).") from None
+                "JD_TRUSTED_PROXY : donne une adresse ou un réseau (ex. 172.30.0.2).") from None
         if net.prefixlen < (8 if net.version == 4 else 32):
             raise ImproperlyConfigured("JD_TRUSTED_PROXY couvre trop d'adresses : donne celle du reverse proxy.")
         out.append(net)

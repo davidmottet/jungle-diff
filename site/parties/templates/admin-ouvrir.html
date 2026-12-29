@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Administration · Jungle Diff{% endblock %}
+{% block page_class %} narrow{% endblock %}
+{% block content %}<section class="card">
+  <h1>Administration</h1>
+  <p class="muted">Redonne ton mot de passe pour gérer les comptes. L'accès se referme au bout de 15 minutes.</p>
+{% if error %}  <p class="hint error" role="alert">{{ error }}</p>
+{% endif %}  <form method="post" action="/admin/login/" class="form">{% csrf_token %}
+    <input class="sr" type="text" name="username" value="{{ user.get_username }}" autocomplete="username"
+      tabindex="-1" aria-hidden="true" readonly>
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="field">
+      <label for="password">Ton mot de passe</label>
+      <input type="password" name="password" id="password" maxlength="1024" autocomplete="current-password" required>
+    </div>
+    <button class="primary">Ouvrir</button>
+  </form>
+</section>{% endblock %}

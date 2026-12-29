@@ -6,7 +6,8 @@
   <p>{{ games }} partie{{ games|pluralize }} sur {{ max_games }} au plus, {{ megabytes }} Mo sur
   {{ max_megabytes }}.</p>
   <p class="small muted">Le site garde le débrief, les trajets, le fond de carte et les portraits des champions. Il
-  n'a ni les images filmées, ni les pseudos des joueurs : l'appli ne les envoie pas.</p>
+  n'a ni les images filmées, ni les pseudos des joueurs : l'appli ne les envoie pas. Il garde aussi le numéro de chaque
+  partie, qui suffit à retrouver ces pseudos chez Riot : ne partage pas ton export avec n'importe qui.</p>
   <h3>Exporter</h3>
   <p class="small">Une archive avec toutes tes parties, dans les mêmes fichiers que sur ton Mac.</p>
   <form method="post" action="/compte/export/">{% csrf_token %}<button>Télécharger mes données</button></form>
@@ -27,8 +28,12 @@
   <p class="small muted">Tu vois une connexion qui ne te dit rien ? Change ton mot de passe et révoque tes
   <a href="/appareils/">appareils</a>. Seul le réseau est noté, pas l'adresse complète, et tout s'efface après
   {{ keep_days }} jours.</p>
-{% if events %}  <ul class="events">
-{% for e in events %}    <li><span{% if e.bad %} class="wrong"{% endif %}>{{ e.text }}{% if e.times > 1 %} ({{ e.times }}
+{% if events or refused %}  <ul class="events">
+{% if refused %}    <li><span class="wrong">Connexion refusée{% if refused.times > 1 %} ({{ refused.times }} fois, depuis
+      {{ refused.networks }} réseau{{ refused.networks|pluralize:"x" }}){% endif %}</span>
+      <span class="small muted">{% if refused.times > 1 %}la dernière {% endif %}le {{ refused.at|date:"d/m/Y à H:i" }}
+      {% if refused.network %} · {{ refused.network }}{% endif %}</span></li>
+{% endif %}{% for e in events %}    <li><span>{{ e.text }}{% if e.times > 1 %} ({{ e.times }}
       fois){% endif %}</span>{% if e.detail %}<span>{{ e.detail }}</span>{% endif %}
       <span class="small muted">le {{ e.at|date:"d/m/Y à H:i" }}{% if e.network %} · {{ e.network }}{% endif %}</span></li>
 {% endfor %}  </ul>

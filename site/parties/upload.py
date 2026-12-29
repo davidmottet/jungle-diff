@@ -12,11 +12,12 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
-from . import errors, limits, package, tables
-from .models import Device, Game, Picture, Portrait
+from . import errors, journal, limits, package, tables
+from .models import Device, EventKind, Game, Picture, Portrait
 
 log = logging.getLogger(__name__)
 _BEARER = re.compile(r"Bearer (jd_[A-Za-z0-9_-]{43})")
+_BAD_CODE = "Code de connexion refusé : il est faux ou a été révoqué. Crée-en un autre sur le site."
 
 
 def _error(message: str, status: int, **headers) -> JsonResponse:
@@ -44,8 +45,7 @@ def _with_device(view, methods):
             return _error("Méthode refusée.", 405, Allow=", ".join(methods))
         device = _device(request)
         if not device:
-            return _error("Code de connexion refusé : il est faux ou a été révoqué. Crée-en un autre sur le site.",
-                          401, WWW_Authenticate="Bearer")
+            return _error(_BAD_CODE, 401, WWW_Authenticate="Bearer")
         if device.user.must_change_password:
             return errors.password_first()
         return view(request, device)
@@ -83,7 +83,7 @@ def _games(request, device: Device):
     if len(body) > package.MAX_BODY:
         return _error("Cette partie est trop lourde.", 413)
     try:
-        game, created = store(device.user, package.read(body))
+        game, created = store(request, device, package.read(body))
     except package.Refused as e:
         return _error(e.message, e.status)
     log.info("Partie reçue (%s, %d Ko).", "nouvelle" if created else "remplacée", game.size // 1000)
@@ -92,9 +92,14 @@ def _games(request, device: Device):
 
 
 @transaction.atomic
-def store(user, pack: package.Package) -> tuple[Game, bool]:
+def store(request, device: Device, pack: package.Package) -> tuple[Game, bool]:
     """Range la partie, ou remplace celle qui a le même identifiant dans ce compte."""
+    user = device.user
     user.lock()
+    # Le corps peut finir d'arriver longtemps après le contrôle du code, qui a pu être révoqué entre-temps.
+    if not Device.objects.filter(pk=device.pk, revoked=None, user__is_active=True,
+                                 user__must_change_password=False).exists():
+        raise package.Refused(_BAD_CODE, 401)
     game, created = Game.objects.update_or_create(user=user, uid=pack.uid, defaults={
         "order": pack.order, "simulated": pack.simulated, "created": pack.created, "received": timezone.now(),
         "app_version": pack.app_version, "win": pack.win, "length": pack.length, "payload": pack.payload,
@@ -110,6 +115,8 @@ def store(user, pack: package.Package) -> tuple[Game, bool]:
                               "supprimes-en sur le site.", 413)
     if usage["bytes"] > settings.JD_MAX_BYTES:
         raise package.Refused("Ton compte n'a plus de place : supprime des parties sur le site.", 413)
+    if not created:
+        journal.note_once_a_day(request, EventKind.GAME_REPLACED, user, device.name)
     return game, created
 
 

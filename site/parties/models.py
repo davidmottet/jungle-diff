@@ -242,6 +242,7 @@ class EventKind(models.TextChoices):
     DEVICE_OFF = "device_off", "Appareil révoqué"
     EXPORT = "export", "Données exportées"
     GAME_DELETED = "game_deleted", "Partie supprimée"
+    GAME_REPLACED = "replaced", "Parties remplacées"
 
 
 class SecurityEvent(models.Model):

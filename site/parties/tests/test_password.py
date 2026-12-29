@@ -40,6 +40,20 @@ class CreateAccount(SiteTest):
         self.assertIn("existe déjà", create("moi", "autre chose", "--superuser"))
         self.assertEqual(User.objects.filter(username="moi").values().get(), before)
 
+    def test_forgotten_password(self):
+        """Le mot de passe redonné par la personne qui gère le site est provisoire, et se voit dans l'activité."""
+        self.enter()
+        said = create("moi", TEMPORARY, "--remplacer")
+        self.assertNotIn(TEMPORARY, said)
+        self.me.refresh_from_db()
+        self.assertTrue(self.me.must_change_password and self.me.check_password(TEMPORARY))
+        self.assertEqual(self.client.get("/api/games").status_code, 401)  # les navigateurs connectés tombent
+        self.assertEqual(self.send().status_code, 403)
+        self.assertEqual(list(self.me.events.values_list("kind", "network")), [("password", "")])
+        with self.assertRaises(CommandError):
+            create("personne", TEMPORARY, "--remplacer")
+        self.assertFalse(User.objects.filter(username="personne").exists())
+
     def test_nothing_on_stdin_and_bad_names(self):
         for name, password in (("nouveau", ""), ("nouveau", "x" * 2000), ("deux mots", TEMPORARY), ("", TEMPORARY)):
             with self.assertRaises(CommandError):

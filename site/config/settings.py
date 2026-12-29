@@ -64,7 +64,7 @@ DATABASES = {"default": {
     "NAME": env._read("JD_DB_NAME", "jungle"), "USER": env._read("JD_DB_USER", "jungle_app"),
     "PASSWORD": env.db_password(JD_ENV),
     "CONN_MAX_AGE": 60, "CONN_HEALTH_CHECKS": True,
-    "OPTIONS": {"connect_timeout": 5},                     # délais des requêtes : posés sur le rôle (init-db.sh)
+    "OPTIONS": {"connect_timeout": 5},                     # délais des requêtes : posés sur le rôle (roles.sh)
 }}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

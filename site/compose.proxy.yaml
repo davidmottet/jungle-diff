@@ -86,6 +86,7 @@ services:
       - ./scripts/postgres/pg_hba.conf:/etc/jungle/pg_hba.conf:ro
       - ./scripts/postgres/pg_ident.conf:/etc/jungle/pg_ident.conf:ro
       - ./scripts/postgres/init-db.sh:/docker-entrypoint-initdb.d/10-init-db.sh:ro
+      - ./scripts/postgres/roles.sh:/docker-entrypoint-initdb.d/20-roles.sh:ro
     networks:
       base:
         aliases: [jungle-diff-db]          # un nom à lui : « db » pourrait exister aussi sur un réseau partagé
