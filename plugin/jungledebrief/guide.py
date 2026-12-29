@@ -335,12 +335,26 @@ class Guide(session.Chain):
     def view(self) -> dict:
         """Tout ce que la fenêtre montre : jamais un chiffre de la partie, ni un pseudo, ni un code secret."""
         name, more = self._screen()
-        return dict(more, ecran=name, etape=STEP.get(name, 1), occupe=self.busy(), demo=self.demo)
+        window = self.app.window
+        return dict(more, ecran=name, etape=STEP.get(name, 1), occupe=self.busy(), demo=self.demo,
+                    fermer=bool(window and window.asked()))
 
     def busy(self) -> bool:
         """Une capture ou sa lecture est en cours : fermer la fenêtre maintenant la perdrait."""
         rec = self.app.recorder
         return bool(rec and rec.status()["running"])
+
+    # ---------------------------------------------------------------- la fenêtre
+    def _do_montrer(self, body: dict) -> dict | None:
+        """Une deuxième copie de l'appli vient d'être ouverte : c'est celle-ci qui passe devant."""
+        return None if self.app.window and self.app.window.show() else {"ok": False, "error": "Pas de fenêtre."}
+
+    def _do_fermer(self, body: dict) -> dict | None:
+        """La réponse à « Fermer maintenant ? », posée quand une capture est en cours."""
+        if not self.app.window:
+            return {"ok": False, "error": "Ferme toi-même cet onglet."}
+        self.app.window.answer(body.get("oui") is True)
+        return None
 
     # ---------------------------------------------------------------- ce que tu demandes
     def do(self, action: str, body: dict) -> dict:
@@ -428,7 +442,8 @@ class Guide(session.Chain):
         self._check(now=True)
         if self.allowed is False:
             return {"ok": False, "error": "macOS ne me donne pas encore l'accès. Quitte l'appli, puis rouvre-la : il "
-                                          "n'en tient compte qu'à l'ouverture."}
+                                          "n'en tient compte qu'à l'ouverture. Si elle est déjà cochée, retire-la de la "
+                                          "liste avec le bouton « - », puis autorise-la à nouveau."}
         self.asked = False
         return None
 

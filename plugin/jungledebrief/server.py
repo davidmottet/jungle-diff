@@ -20,7 +20,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import (__version__, ddragon, gameapi, guide, lcu, lol, pipeline, pont, recorder, releve, retention, rofl, screen, session,
+from . import (__version__, ddragon, fenetre, gameapi, guide, lcu, lol, pipeline, pont, recorder, releve, retention, rofl, screen, session,
                settings, sync, systeme)
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
@@ -174,6 +174,7 @@ class App:
         self._client: tuple[float, bool] = (0.0, False)
         self._busy: dict[str, int] = {}             # débriefs dont les fichiers sont en train d'être refaits
         self._guard = threading.Lock()              # entre l'effacement des images et le début d'une analyse
+        self.window: fenetre.Window | None = None   # la vraie fenêtre, quand l'appli en a une
         self.outbox = sync.Outbox(self, demo=demo, small=not full)
         self.chain = (session.Chain if full else guide.Guide)(self, demo=demo)
 
@@ -798,9 +799,12 @@ def make_handler(app: App):
                 if path.startswith("/static/"):
                     return self._static(path[len("/static/"):])
                 if path == "/api/version":
-                    return self._json({"version": __version__, "demo": app.demo})
+                    return self._json({"version": __version__, "demo": app.demo,
+                                       "fenetre": app.window.state if app.window else None})
                 if not app.full:                            # la petite appli n'a rien d'autre à montrer
                     if path == "/api/petite":
+                        if app.window:
+                            app.window.page_asked(self.headers.get("User-Agent") or "")
                         return self._json(app.chain.view())
                     if path == "/api/petite/reglages":
                         return self._json(app.chain.options())
@@ -946,59 +950,84 @@ def address_file() -> str:
     return os.path.join(settings.app_dir(), "ouverte.json")
 
 
-def already_open(link: str | None = None, timeout: float = 5.0) -> str | None:
-    """L'adresse de l'appli déjà ouverte, si elle répond. Le lien reçu lui est transmis."""
+def already_open(link: str | None = None, timeout: float = 5.0) -> tuple[str, bool] | None:
+    """L'adresse de l'appli déjà ouverte, si elle répond, et si sa fenêtre est passée devant. Le lien lui est transmis."""
     deadline = time.monotonic() + timeout                   # elle est peut-être en train de démarrer
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def ask(url: str, action: str, body: dict) -> bool:
+        request = urllib.request.Request(url + "api/petite/" + action, json.dumps(body).encode("utf-8"),
+                                         {"X-Jungle-Debrief": "1", "Content-Type": "application/json"})
+        with opener.open(request, timeout=2.0) as answer:
+            return json.loads(answer.read().decode("utf-8")).get("ok") is True
     while time.monotonic() < deadline:
         try:
             url = "http://127.0.0.1:%d/" % int((settings.read_json(address_file()) or {}).get("port"))
             opener.open(url + "api/version", timeout=2.0).close()
             if link:
-                opener.open(urllib.request.Request(url + "api/petite/lien", json.dumps({"lien": link}).encode("utf-8"), {
-                    "X-Jungle-Debrief": "1", "Content-Type": "application/json"}), timeout=2.0).close()
-            return url
-        except urllib.error.HTTPError:                      # l'interface complète ne connaît pas les liens
-            return url
+                ask(url, "lien", {"lien": link})
+            return url, ask(url, "montrer", {})
+        except urllib.error.HTTPError:                      # l'interface complète ne connaît ni les liens ni la fenêtre
+            return url, False
         except (OSError, TypeError, ValueError):
             time.sleep(0.2)
     return None
 
 
 def serve(port: int = 8765, demo: bool = False, open_browser: bool = True, full: bool = False,
-          link: str | None = None) -> None:
+          link: str | None = None, window: bool = False) -> None:
     held = systeme.hold(os.path.join(settings.app_dir(), "ouverte.verrou"))
     if held is None:                                        # une seule copie à la fois : on montre celle qui tourne
-        url = already_open(link)
-        if not url:
+        found = already_open(link)
+        if not found:
             raise SystemExit("Jungle Diff est déjà ouverte, mais ne répond pas. Ferme-la, puis réessaie.")
-        print("\n  Jungle Diff est déjà ouverte : %s\n" % url, flush=True)
-        if open_browser:
-            App.open_page(url)
+        print("\n  Jungle Diff est déjà ouverte : %s\n" % found[0], flush=True)
+        if open_browser and not found[1]:
+            App.open_page(found[0])
         return
     if not full:
         pont.close()                                        # aucun résultat ici : c'est ton site qui explique
     app = App(demo=demo, full=full)
     httpd = listen(app, port)
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
-    settings.write_json(address_file(), {"port": httpd.server_address[1]})
+    if window:
+        app.window = fenetre.Window(url, app.chain.busy)    # avant d'annoncer l'adresse : une deuxième copie la demandera
+    settings.write_json(address_file(), {"port": httpd.server_address[1], "pid": os.getpid()})
     print(f"\n  Jungle Diff {__version__} est lancé : {url}")
-    print("  Laisse cette fenêtre ouverte pendant que tu utilises l'appli. Ctrl+C pour quitter.\n", flush=True)
-    app.start_background()
-    if link and not full:
-        app.chain.do("lien", {"lien": link})
-    if open_browser:
-        threading.Timer(0.6, App.open_page, [url]).start()
-    try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
-        print("\n  À bientôt.")
-    finally:
+    if not window:
+        print("  Laisse cette fenêtre ouverte pendant que tu utilises l'appli. Ctrl+C pour quitter.\n", flush=True)
+    ended, waiter = threading.Lock(), threading.Thread(target=httpd.serve_forever, name="serveur", daemon=True)
+
+    def end() -> None:
+        """Le ménage de la fin, une seule fois : en sortant d'ici, ou quand macOS arrête l'appli sans y revenir."""
+        if not ended.acquire(blocking=False):
+            return
         app.chain.set(False)
         if app.recorder and app.recorder.alive():
             app.recorder.cancel()
             app.recorder.join(5)
+        if waiter.is_alive():
+            httpd.shutdown()
         httpd.server_close()
         with contextlib.suppress(OSError):
             os.remove(address_file())
         held.close()
+
+    def open_link(address: str) -> None:
+        app.chain.do("lien", {"lien": address})
+        app.window.show()
+    try:
+        app.start_background()
+        if link and not full:
+            app.chain.do("lien", {"lien": link})
+        if window:
+            waiter.start()
+            app.window.run(open_link, end)                  # rend la main quand la fenêtre est fermée
+            return
+        if open_browser:
+            threading.Timer(0.6, App.open_page, [url]).start()
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\n  À bientôt.")
+    finally:
+        end()

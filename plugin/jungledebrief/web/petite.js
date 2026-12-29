@@ -159,6 +159,9 @@ const SCREENS = {
 const LOCAL = {
   stop: () => ({art: "pause", title: "Arrêter la capture ?", text: "Ce qui est déjà filmé ne partira pas. Il faudra recommencer.",
     button: {words: "Continuer à filmer", go: back}, link: ask("Oui, arrêter", "arreter")}),
+  // Demandé par l'ordinateur : tu fermes la fenêtre alors qu'une capture est en cours.
+  fermer: () => ({art: "pause", title: "Fermer maintenant ?", text: "Je n'ai pas fini avec ta partie. Si tu fermes, il faudra la refilmer.",
+    button: ask("Continuer", "fermer", {oui: false}), link: ask("Fermer quand même", "fermer", {oui: true})}),
 };
 const KEEPS = {stop: ["prepare", "capture", "pause"], options: ["attente"]};
 
@@ -174,7 +177,8 @@ function live(d, s) {
     h("b", {style: {width: pct + "%"}})), s.live && h("p", {class: "petit", text: s.live(d)})];
 }
 function draw() {
-  if (local && !(KEEPS[local] || []).includes(state && state.ecran)) local = null;
+  if (state.fermer) local = "fermer";
+  else if (local && !(KEEPS[local] || []).includes(state && state.ecran)) local = null;
   if (local === "options") return drawOptions();
   const name = local || state.ecran, s = (LOCAL[local] || SCREENS[state.ecran] || SCREENS.arret)(state);
   const error = trouble || s.error || "";
@@ -277,6 +281,7 @@ async function watch() {
   setTimeout(watch, EVERY);
 }
 function renderHome() { watch(); }                    // appelée par base.js une fois la page prête
-addEventListener("keydown", e => { if (e.key === "Escape" && local) back(); });
-// Fermer pendant une capture la perdrait : le navigateur demande confirmation. (La fenêtre de l'appli lit « occupe ».)
+addEventListener("keydown", e => { if (e.key === "Escape" && local && local !== "fermer") back(); });
+// Fermer pendant une capture la perdrait. Dans un onglet, le navigateur demande confirmation ; dans sa fenêtre, l'appli
+// refuse d'abord, puis pose la question ici (fenetre.py).
 addEventListener("beforeunload", e => { if (state && state.occupe) { e.preventDefault(); e.returnValue = ""; } });

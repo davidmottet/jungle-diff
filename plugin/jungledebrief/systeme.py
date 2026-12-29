@@ -65,7 +65,12 @@ def system_name() -> str:
 
 def host_app() -> str:
     """Le nom sous lequel macOS range les autorisations : l'appli installée, ou le Terminal qui la lance."""
-    return "Jungle Diff" if getattr(sys, "frozen", False) else "Terminal"
+    return "Jungle Diff" if installed() else "Terminal"
+
+
+def installed() -> bool:
+    """L'appli qui tourne est-elle celle qu'on installe (paquet/), et non une copie du projet lancée à la main ?"""
+    return bool(getattr(sys, "frozen", False))
 
 
 def downloads_dir() -> str | None:
@@ -155,6 +160,70 @@ def notify(title: str, message: str, speak: str | None = None) -> None:
         if speak:
             subprocess.Popen(["say", speak], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
+        pass
+
+
+# ---- l'appli installée, dans sa fenêtre (pyobjc arrive avec pywebview : une copie lancée à la main s'en passe)
+GET_URL, DIRECT_OBJECT = 0x4755524C, 0x2D2D2D2D        # « GURL » et « ---- » : un lien à ouvrir, et son adresse
+_kept: list = []                                       # macOS ne retient pas ces objets : c'est à nous de les garder
+
+
+def listen_to_macos(link, leaving) -> bool:
+    """Appelle link(adresse) quand macOS ouvre un lien jungle-diff://, et leaving() juste avant de quitter.
+
+    À appeler avant d'ouvrir la fenêtre. macOS ne passe pas ces liens en argument : il les envoie à l'appli, déjà ouverte
+    ou non. Et « Quitter » arrête le programme sans revenir à la suite de serve() : le ménage se fait dans leaving().
+    """
+    if sys.platform != "darwin":
+        return False
+    import threading
+
+    import AppKit
+    import Foundation
+
+    class JungleDiffListener(Foundation.NSObject):
+        def ready_(self, _notification):
+            Foundation.NSAppleEventManager.sharedAppleEventManager().setEventHandler_andSelector_forEventClass_andEventID_(
+                self, "opened:reply:", GET_URL, GET_URL)
+
+        def opened_reply_(self, event, _reply):
+            address = event.paramDescriptorForKeyword_(DIRECT_OBJECT)
+            if address is not None and address.stringValue():
+                threading.Thread(target=link, args=(str(address.stringValue()),), daemon=True).start()
+
+        def ending_(self, _notification):
+            leaving()
+
+    listener = JungleDiffListener.alloc().init()
+    center = Foundation.NSNotificationCenter.defaultCenter()
+    center.addObserver_selector_name_object_(listener, "ready:", AppKit.NSApplicationWillFinishLaunchingNotification, None)
+    center.addObserver_selector_name_object_(listener, "ending:", AppKit.NSApplicationWillTerminateNotification, None)
+    _kept.append(listener)
+    return True
+
+
+def stay_awake(reason: str) -> bool:
+    """macOS ralentit une appli dont la fenêtre est cachée, et le jeu cache la nôtre : on lui dit qu'elle travaille."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        import Foundation
+        _kept.append(Foundation.NSProcessInfo.processInfo().beginActivityWithOptions_reason_(
+            Foundation.NSActivityUserInitiatedAllowingIdleSystemSleep, reason))
+        return True
+    except (ImportError, AttributeError):
+        return False
+
+
+def alert(title: str, message: str) -> None:
+    """Une petite fenêtre du système, quand l'appli n'a pas pu ouvrir la sienne. Ne fait rien là où on ne sait pas faire."""
+    if sys.platform != "darwin":
+        return
+    script = "on run argv\ndisplay alert (item 1 of argv) message (item 2 of argv) as critical\nend run"
+    try:
+        subprocess.run(["osascript", "-e", script, title, message], timeout=300, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
         pass
 
 
