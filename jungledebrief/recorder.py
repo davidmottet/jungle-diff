@@ -222,7 +222,7 @@ class Recorder:
                 self._record_manual()
             self._write_frames()
             self._save_meta(status="captured", frames=len(self._rows), captured_until=self.game_time)
-            lol.notify("Jungle Debrief", "Capture terminée. Tu peux revenir dans l'appli.", "Capture terminée")
+            lol.notify("Jungle Diff", "Capture terminée. Tu peux revenir dans l'appli.", "Capture terminée")
             if self.process_after:
                 self._process()
             self._set("done")
@@ -801,7 +801,7 @@ class Recorder:
         self._restore_interface()
         self._set("paused_hidden", "La minimap du jeu n'est plus visible : remets le jeu à l'écran, au même "
                                    "endroit, pour continuer.")
-        lol.notify("Jungle Debrief", "Capture en pause : la minimap de League of Legends n'est plus visible.")
+        lol.notify("Jungle Diff", "Capture en pause : la minimap de League of Legends n'est plus visible.")
         good = 0
         while good < 2:
             self._check()

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Lance Jungle Debrief.
+# Lance Jungle Diff.
 # Au premier lancement, crée un environnement Python dans le dossier .venv (à côté de ce fichier)
 # et y installe les quatre bibliothèques listées dans requirements.txt. Rien n'est installé ailleurs.
 

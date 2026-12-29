@@ -1,4 +1,4 @@
-# Jungle Debrief 0.4
+# Jungle Diff 0.4
 
 Tu rejoues un replay dans League of Legends, l'appli prend la main dessus (retour à 0:00, lecture en ×8), enregistre la minimap, suit les 10 champions et te sort un débrief de ton point de vue :
 
@@ -15,14 +15,19 @@ Tout se passe sur ton Mac. Rien n'est envoyé nulle part ; les seules connexions
 
 ## Lancer l'appli
 
-1. Décompresse le fichier zip (double-clic). Tu obtiens un dossier `jungle-debrief`.
-2. Ouvre l'application **Terminal** et colle cette commande, en adaptant le chemin à l'endroit où tu as rangé le dossier :
+1. Ouvre l'application **Terminal** et récupère le programme, par exemple dans ton dossier personnel :
 
    ```
-   bash ~/Downloads/jungle-debrief/lancer.sh
+   cd ~ && git clone https://github.com/davidmottet/jungle-diff.git
    ```
 
-3. Le premier lancement installe ce qu'il faut dans le dossier `jungle-debrief/.venv` (une à deux minutes, avec Internet). Ensuite ton navigateur s'ouvre sur l'appli, à l'adresse `http://127.0.0.1:8765`.
+2. Lance-le, en adaptant le chemin à l'endroit où tu as rangé le dossier :
+
+   ```
+   bash ~/jungle-diff/lancer.sh
+   ```
+
+3. Le premier lancement installe ce qu'il faut dans le dossier `jungle-diff/.venv` (une à deux minutes, avec Internet). Ensuite ton navigateur s'ouvre sur l'appli, à l'adresse `http://127.0.0.1:8765`.
 4. Laisse la fenêtre du Terminal ouverte tant que tu utilises l'appli. `Ctrl+C` pour quitter.
 
 Il faut Python 3.9 ou plus récent. Si macOS propose d'installer les « outils de ligne de commande », accepte, attends la fin, puis relance la commande.
@@ -32,8 +37,10 @@ Tu peux aussi double-cliquer sur `Lancer.command`. Au premier essai, macOS refus
 ## Mettre à jour depuis une version précédente
 
 1. Quitte l'appli (`Ctrl+C` dans le Terminal).
-2. Supprime l'ancien dossier `jungle-debrief` et mets le nouveau au même endroit.
-3. Relance la même commande qu'avant. Le premier lancement réinstalle le dossier `.venv` (une à deux minutes).
+2. Récupère la dernière version : `cd ~/jungle-diff && git pull`.
+3. Relance la même commande qu'avant.
+
+Si tu utilisais un dossier `jungle-debrief` reçu en zip (l'appli s'appelait « Jungle Debrief » jusqu'à la 0.4.0) : installe-la comme ci-dessus, vérifie que tes débriefs sont bien là, puis supprime l'ancien dossier.
 
 Tes captures et tes débriefs ne sont pas dans ce dossier (voir « Où sont les données ») : ils sont conservés.
 
@@ -237,15 +244,15 @@ Dans tous les cas, le bouton **« Télécharger le fichier de diagnostic »** (o
 ## Essayer sans le jeu
 
 ```
-bash ~/Downloads/jungle-debrief/lancer.sh --demo
+bash ~/jungle-diff/lancer.sh --demo
 ```
 
 League of Legends est remplacé par un replay simulé de 7 minutes. Deux cases permettent d'essayer les trois situations : « simuler les données du jeu pendant le replay » et « simuler la chronologie du client ». Tout ce qui s'affiche alors est marqué « partie simulée » : les champions et les résultats sont fictifs.
 
 ## Où sont les données, comment tout enlever
 
-- Captures et débriefs : `~/Library/Application Support/JungleDebrief/`. Une capture pèse de l'ordre de 100 Mo pour une partie de 30 minutes ; à chaque nouvelle capture, l'appli ne garde les images que des deux débriefs les plus récents. Les débriefs plus anciens restent, et leur analyse peut toujours être relancée à partir des trajets déjà reconstitués (seule la reconnaissance des champions sur les images ne peut plus être refaite).
-- Pour désinstaller : supprime ce dossier et le dossier `jungle-debrief`. Pour remettre le jeu comme avant, remplace `game.cfg` par sa copie `game.cfg.avant-jungledebrief` (ou enlève simplement la ligne `EnableReplayApi=1`).
+- Captures et débriefs : `~/Library/Application Support/JungleDebrief/` (l'ancien nom de l'appli, gardé pour ne pas perdre les débriefs déjà faits). Une capture pèse de l'ordre de 100 Mo pour une partie de 30 minutes ; à chaque nouvelle capture, l'appli ne garde les images que des deux débriefs les plus récents. Les débriefs plus anciens restent, et leur analyse peut toujours être relancée à partir des trajets déjà reconstitués (seule la reconnaissance des champions sur les images ne peut plus être refaite).
+- Pour désinstaller : supprime ce dossier et le dossier `jungle-diff`. Pour remettre le jeu comme avant, remplace `game.cfg` par sa copie `game.cfg.avant-jungledebrief` (ou enlève simplement la ligne `EnableReplayApi=1`).
 
 ## Pour les curieux
 
@@ -254,4 +261,4 @@ League of Legends est remplacé par un replay simulé de 7 minutes. Deux cases p
 - L'API de replay et les données du jeu pendant un replay sont celles que Riot documente pour ses outils (adresse locale `https://127.0.0.1:2999`). Les portraits et la liste des objets viennent de Data Dragon.
 - Règles de Riot à lire avant d'activer la chronologie du client : `https://developer.riotgames.com/league-client-apis.html` et `https://developer.riotgames.com/policies/general`.
 
-Jungle Debrief n'est ni approuvé ni soutenu par Riot Games.
+Jungle Diff n'est ni approuvé ni soutenu par Riot Games.

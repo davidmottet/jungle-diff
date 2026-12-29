@@ -14,7 +14,7 @@ import urllib.request
 from . import settings
 
 BASE = "https://ddragon.leagueoflegends.com"
-USER_AGENT = "JungleDebrief/0.2"
+USER_AGENT = "JungleDiff/0.4"
 ALIASES = {
     "wukong": "MonkeyKing", "nunuwillump": "Nunu", "nunuetwillump": "Nunu", "renataglasc": "Renata",
     "drmundo": "DrMundo", "fiddlesticks": "Fiddlesticks",

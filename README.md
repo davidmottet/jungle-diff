@@ -1,4 +1,4 @@
-# Jungle Debrief
+# Jungle Diff
 
 Une appli Mac qui rejoue un replay de League of Legends, suit les dix champions sur la minimap et en tire un débrief d'après-partie, pensé pour les junglers : où la partie s'est jouée, moments clés, bilan de fin, duels par rôle, or et objets, parcours en jungle.
 
@@ -24,4 +24,4 @@ Le mode d'emploi complet est dans [LISEZMOI.md](LISEZMOI.md) : réglages, autori
 
 Projet personnel en cours. Les seuils ont été réglés sur des parties fabriquées et restent à ajuster sur de vraies parties ; LISEZMOI.md détaille ce qui a été vérifié et ce qui ne l'a pas été.
 
-Jungle Debrief n'est ni approuvé ni soutenu par Riot Games.
+Jungle Diff n'est ni approuvé ni soutenu par Riot Games.

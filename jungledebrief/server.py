@@ -633,7 +633,7 @@ def make_handler(app: App):
                 data = app.diagnostic_zip(sid)
                 if data:
                     return self._send(200, data, "application/zip", {
-                        "Content-Disposition": f'attachment; filename="jungle-debrief-diagnostic-{sid}.zip"'})
+                        "Content-Disposition": f'attachment; filename="jungle-diff-diagnostic-{sid}.zip"'})
             self._json({"error": "introuvable"}, 404)
 
         # -- actions
@@ -688,7 +688,7 @@ def serve(port: int = 8765, demo: bool = False, open_browser: bool = True) -> No
     if httpd is None:
         raise SystemExit("Impossible d'ouvrir un port local pour l'interface.")
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
-    print(f"\n  Jungle Debrief {__version__} est lancé : {url}")
+    print(f"\n  Jungle Diff {__version__} est lancé : {url}")
     print("  Laisse cette fenêtre ouverte pendant que tu utilises l'appli. Ctrl+C pour quitter.\n", flush=True)
     if open_browser:
         try:

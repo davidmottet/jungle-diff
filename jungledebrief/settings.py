@@ -7,7 +7,7 @@ import sys
 import threading
 import time
 
-APP_NAME = "JungleDebrief"
+APP_NAME = "JungleDebrief"      # nom d'origine, gardé pour que les débriefs déjà faits restent en place
 
 DEFAULTS = {
     "speed": 8,            # vitesse de lecture du replay pendant la capture

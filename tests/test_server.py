@@ -54,7 +54,7 @@ def test_state_shows_install_and_replays(running):
 
 def test_pages_and_static_files(running):
     status, page = call(running["port"], "GET", "/")
-    assert status == 200 and b"Jungle Debrief" in page
+    assert status == 200 and b"Jungle Diff" in page
     for name in ("app.js", "style.css"):
         status, body = call(running["port"], "GET", "/static/" + name)
         assert status == 200 and len(body) > 500
