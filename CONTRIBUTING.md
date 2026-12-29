@@ -1,0 +1,93 @@
+# Proposer une amélioration
+
+Les idées et les PR sont bienvenues, surtout sur le système de notation : ses valeurs sont des choix, réglés sur des parties
+fabriquées. Une vraie partie qui donne une conclusion fausse est déjà une contribution utile.
+
+## Signaler une conclusion fausse
+
+Ouvre une issue avec :
+
+- ce que l'appli a conclu, et ce que tu aurais conclu en regardant le replay ;
+- l'heure des moments en cause ;
+- les chiffres de l'onglet « Bilan de fin » et du duel concerné.
+
+Le fichier de diagnostic aide beaucoup, mais il contient une capture de ton écran où des pseudos peuvent rester lisibles :
+regarde ce qu'il contient avant de le publier, et ne mets jamais les données d'autres personnes dans une issue.
+
+## Proposer un autre barème
+
+Les règles appliquées aujourd'hui sont dans [docs/REGLES.md](docs/REGLES.md). Chaque seuil est une constante en tête d'un module :
+
+| Ce que tu veux changer | Où |
+|---|---|
+| Points des duels, poste désigné, conclusion | `jungledebrief/lineup.py` |
+| Ce qui fait un moment clé, son poids, « tu pouvais y faire quelque chose ? » | `jungledebrief/story.py` |
+| Camps, passages en lane, morts lues sur la minimap | `jungledebrief/jungle.py` |
+| Or gardé, passages à la boutique | `jungledebrief/economy.py` |
+| Chiffres du bilan de fin et leur ordre | `jungledebrief/scoreboard.py` |
+| Résumé du style de jeu | `jungledebrief/style.py` |
+
+Dans la PR, explique :
+
+1. le cas où la règle actuelle se trompe ;
+2. ce que tu changes, et pourquoi cette valeur plutôt qu'une autre ;
+3. ce que ça change sur les parties d'exemple des tests, y compris là où c'est moins bien.
+
+Une règle doit pouvoir s'expliquer en une phrase à la personne qui joue. Après un changement, mets à jour `rules.py` si le
+texte ne suit plus, puis lance `python outils/regles_en_markdown.py`.
+
+## Idées ouvertes
+
+Rien de ce qui suit n'existe encore. Si tu en prends une, ouvre d'abord une issue pour dire comment tu comptes t'y prendre.
+
+### La note de fin de partie du client
+
+Le client affiche une note par champion à la fin (S, A, B…). L'idée : la garder avec chaque partie, la montrer à côté du bilan,
+et voir par champion ce qui va avec les bonnes notes. À vérifier d'abord : où cette note se lit après la partie, et combien de temps
+elle reste disponible. Si elle ne se retrouve plus ensuite, une saisie à la main reste possible. Son calcul n'est pas public : on
+l'affiche, on ne prétend pas la reproduire.
+
+### Le build, partie après partie
+
+Pour chaque champion : l'ordre des objets, l'heure du premier, du deuxième et du troisième, et l'écart avec ton build habituel. Une
+grande partie des données est déjà là (`economy.py`, objets de fin). Il reste à les comparer d'une partie à l'autre. Faire toujours le
+même build n'est pas une faute : c'est un constat.
+
+### L'adaptation à l'équipe d'en face
+
+Certains champions changent d'objets selon l'adversaire (beaucoup de soins, de tanks, de dégâts magiques…), d'autres se jouent très
+bien avec un seul build. L'idée : décrire l'équipe d'en face et dire si le build a changé en conséquence, sans conclure que c'était
+une erreur quand le champion n'en a pas besoin. Il faut des données sur les objets et les champions, à jour à chaque version du jeu.
+
+### Se comparer à d'autres sur le même champion
+
+« Pour ce champion, à ce niveau, est-ce que c'est bien ? » L'appli ne compare qu'au vis-à-vis de la même partie, parce qu'elle n'a
+aucune moyenne. Il faudrait une source fiable, dont les conditions d'usage le permettent, avec la version du jeu, le rang et le nombre
+de parties affichés à côté de chaque moyenne.
+
+### Plusieurs barèmes au choix
+
+Pouvoir choisir un barème dans l'appli et comparer ce que deux barèmes disent de la même partie. C'est la bonne porte d'entrée
+pour un système de notation très différent de l'actuel.
+
+## Ce qui sera refusé
+
+- une aide pendant la partie, ou la lecture de la mémoire du jeu : le projet travaille après la partie, sur le replay ;
+- l'envoi de données hors du Mac sans action explicite de la personne ;
+- un chiffre inventé, ou une moyenne sans source ;
+- une phrase qui accuse un joueur sans montrer les chiffres et les heures.
+
+## Avant d'envoyer
+
+```
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt pytest
+.venv/bin/python -m pytest tests
+```
+
+Les tests n'ont besoin ni du jeu ni d'Internet et durent plusieurs minutes. Ceux du site se lancent à part, voir
+[site/README.md](site/README.md). L'appli doit marcher avec Python 3.9, et les textes sont en français.
+
+## Licence
+
+Le projet est sous licence [MIT](LICENSE). En envoyant une PR, tu acceptes que ta contribution soit publiée sous cette licence.
