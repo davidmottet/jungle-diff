@@ -306,7 +306,7 @@ async function renderRules(wanted) {
 }
 
 // ================================================================= débrief
-// `keep` : la page est refaite sur place (nouvelle analyse), à cette hauteur.
+// `keep` : la page est refaite sur place (nouvelle analyse), à cette hauteur (`y`) et avec le clavier au même endroit (`focus`).
 async function renderDebrief(id, keep) {
   let alive = true;
   const wantedHash = location.hash;
@@ -314,8 +314,13 @@ async function renderDebrief(id, keep) {
   stopView = () => { alive = false; cleanups.forEach(f => f()); };
   if (keep === undefined) put($app, h("p", {class: "muted", text: "Chargement du débrief…"}));
   let data;
-  try { data = await api("/api/session/" + id); } catch (e) { data = null; }
-  if (!alive) return;
+  for (;;) {
+    try { data = await api("/api/session/" + id); } catch (e) { data = null; }
+    if (!alive) return;
+    if (data || keep === undefined) break;
+    await new Promise(done => setTimeout(done, LOOK_EVERY));        // un trou de réseau : ce qui est affiché reste, on redemande
+    if (!alive) return;
+  }
   const back = h("a", {href: "#/", text: "← Retour"});
   if (!data || data.error) {
     put($app, h("div", {class: "stack"}, back, h("p", {text: "Ce débrief est introuvable."})));
@@ -346,10 +351,20 @@ async function renderDebrief(id, keep) {
   const coming = !!JOB && (JOB.state === "waiting" || JOB.state === "running");
   const canChoose = !READONLY || !!(JOB && JOB.state !== "alone");
   const TOO_OLD = "Cette partie vient d'une ancienne version de l'appli. Pour changer de joueur ou refaire l'analyse, renvoie-la depuis l'appli à jour.";
-  const again = () => { const y = window.scrollY; stopView(); renderDebrief(id, y); };
+  const again = () => {
+    const el = document.activeElement, held = el && el !== document.body && $app.contains(el);
+    // Un bouton qui vient de servir est désactivé, et a donc déjà perdu le clavier : on revient alors à ce qui l'a ouvert.
+    const focus = !held ? (used && (() => $app.querySelector(used))) : el.id ? () => document.getElementById(el.id)
+      : () => [...$app.querySelectorAll(el.tagName)].find(x => x.textContent === el.textContent && x.className === el.className);
+    const y = window.scrollY;
+    stopView();
+    renderDebrief(id, {y, focus});
+  };
+  let used = null;
   const jobSay = h("p", {class: "small wrong", role: "alert", hidden: true});
   const askButton = (label, cls) => h("button", {text: label, class: cls || null, onclick: async e => {
     e.target.disabled = true;
+    used = "[role=tab][aria-selected=true]";
     let r;
     try { r = await api("/api/session/" + id + "/analyse", {}); } catch (err) { r = {}; }
     if (!alive) return;
@@ -572,6 +587,7 @@ async function renderDebrief(id, keep) {
     let r;
     try { r = await api("/api/session/" + id + "/me", {champion: p.champion}); } catch (e) { r = {ok: false}; }
     if (!alive) return;
+    used = ".me-box button";
     if (r.ok) { if (SITE) again(); else route(); return; }
     put(whoState, r.error || "Le changement n'a pas pu être fait. " + NO_ANSWER);
     whoCard.querySelectorAll("button").forEach(b => { b.disabled = false; });
@@ -1985,7 +2001,11 @@ async function renderDebrief(id, keep) {
   setTime(fc0 ? Math.min(length, fc0.t_end) : Math.min(length, 200));
   // Lien direct vers un moment clé, depuis le résumé : #/d/<id>/moments/<numéro>
   const aimed = (wantedHash.match(/^#\/d\/[^/]+\/moments\/(\d+)$/) || [])[1];
-  if (keep !== undefined) window.scrollTo(0, keep);
+  if (keep !== undefined) {
+    window.scrollTo(0, keep.y);
+    const el = keep.focus && keep.focus();
+    if (el) el.focus({preventScroll: true});
+  }
   else if (aimed !== undefined) openMoment(moments.find(m => String(m.id) === aimed), "open");
 }
 
