@@ -1,0 +1,49 @@
+"""La page des règles décrit ce qui est appliqué : ses nombres viennent des modules qui calculent."""
+from __future__ import annotations
+
+import json
+import re
+
+from jungledebrief import economy, jungle, lineup, rules, scoreboard, story
+from test_longgame import BAD_TEXT, strings
+
+
+def _section(sid):
+    return json.dumps(next(s for s in rules.build()["sections"] if s["id"] == sid), ensure_ascii=False)
+
+
+def test_the_page_is_complete_and_clean():
+    page = rules.build()
+    ids = [s["id"] for s in page["sections"]]
+    assert len(ids) == len(set(ids)) and all(re.match(r"^[a-z]+$", i) for i in ids)
+    for s in page["sections"]:
+        assert s["title"] and s["items"]
+        for item in s["items"]:
+            assert item["q"] and item["a"]
+            for block in item["a"]:
+                assert isinstance(block, str) or block.get("list") or all(len(r) == len(block["head"]) for r in block["rows"])
+    for path, text in strings(page):
+        assert not BAD_TEXT.search(text), (path, text)
+
+
+def test_every_link_from_the_debrief_leads_to_a_section():
+    with open(rules.__file__.replace("rules.py", "web/app.js"), encoding="utf-8") as f:
+        wanted = set(re.findall(r'ruleLink\("([a-z]+)"', f.read()))
+    assert len(wanted) >= 6 and wanted <= {s["id"] for s in rules.build()["sections"]}
+
+
+def test_changing_a_threshold_changes_the_page(monkeypatch):
+    for module, name, sid, value, shown in (
+            (economy, "UNSPENT", "or", 1750, "1\u202f750 po"), (story, "GAP_FIGHT", "moments", 37.0, "37 s"),
+            (jungle, "CAMP_CLEAR_STAY", "jungle", 9.0, "9 s"), (lineup, "THROW", "conclusion", 4321, "4\u202f321 po"),
+            (lineup, "TOWER_RANGE", "morts", 777.0, "777 unités"), (scoreboard, "SAME", "bilan", 0.17, "17\u00a0%"),
+            (lineup, "DEATHS_CAP", "duels", 6.5, "6,5 points")):
+        assert shown not in _section(sid)
+        monkeypatch.setattr(module, name, value)
+        assert shown in _section(sid), name
+
+
+def test_each_key_figure_is_explained():
+    text = _section("bilan")
+    for key in scoreboard.KEYS_JUNGLE:
+        assert scoreboard.ROWS[key][0] in text and scoreboard.WHY[key] in text

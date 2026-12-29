@@ -1,0 +1,707 @@
+"""Serveur web local de l'appli. Il n'écoute que sur cette machine (127.0.0.1)."""
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import re
+import shutil
+import sys
+import threading
+import traceback
+import time
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlparse
+
+from . import __version__, ddragon, gameapi, lcu, lol, recorder, rofl, rules, screen, settings
+
+WEB_DIR = os.path.join(os.path.dirname(__file__), "web")
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+NAME_RE = re.compile(r"^[A-Za-z0-9]{1,40}$")
+MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml"}
+KEEP_FRAMES = 2      # avant une nouvelle capture, on ne garde les images que des 2 derniers débriefs
+
+
+#: champs qui portent un pseudo dans les fichiers d'une capture (comparés en minuscules)
+NAME_KEYS = {"name", "me", "riotid", "riotidgamename", "summonername", "gamename", "killername", "victimname",
+             "assisters", "recipient", "acer", "riot_id", "player", "pseudo"}
+#: mots qu'on ne remplace jamais dans un texte libre, même si un joueur s'appelle ainsi
+RESERVED = {"blue", "red", "top", "mid", "bot", "jungle", "middle", "bottom", "utility", "support", "true", "false",
+            "none", "null", "tower", "dragon", "baron", "herald", "minimap", "events", "client", "live", "replay"}
+
+
+class NameScrubber:
+    """Remplace les pseudos des joueurs par « Joueur 1 », « Joueur 2 »… dans le fichier de diagnostic.
+
+    Dans les champs connus pour porter un pseudo, la valeur est remplacée telle quelle. Ailleurs (journal,
+    phrases), on ne remplace que les pseudos complets « Nom#TAG » et les noms d'au moins 4 caractères qui ne
+    sont ni un nom de champion de la partie ni un mot courant des fichiers.
+    """
+
+    def __init__(self, players: list[dict]):
+        self.exact: dict[str, str] = {}
+        champions = set()
+        for p in players:
+            champions.update(str(p.get(k) or "").casefold() for k in ("champion", "champion_name"))
+        free: dict[str, str] = {}
+        for i, p in enumerate(players, 1):
+            full = str(p.get("name") or "").strip()
+            if not full:
+                continue
+            alias = "Joueur %d" % i
+            short = full.split("#")[0].strip()
+            for variant in {full, short}:
+                if variant:
+                    self.exact[variant.casefold()] = alias
+            if "#" in full:
+                free[full.casefold()] = alias
+            if len(short) >= 4 and short.casefold() not in champions and short.casefold() not in RESERVED:
+                free[short.casefold()] = alias
+        self.free = free
+        names = sorted(free, key=len, reverse=True)
+        self.pattern = re.compile(r"(?<!\w)(?:%s)(?!\w)" % "|".join(re.escape(n) for n in names),
+                                  re.IGNORECASE) if names else None
+
+    def text(self, value: str) -> str:
+        if not self.pattern:
+            return value
+        return self.pattern.sub(lambda m: self.free[m.group(0).casefold()], value)
+
+    def walk(self, obj, key: str = ""):
+        if isinstance(obj, dict):
+            return {k: self.walk(v, str(k).lower()) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [self.walk(v, key) for v in obj]
+        if isinstance(obj, str):
+            if key in NAME_KEYS and obj.strip().casefold() in self.exact:
+                return self.exact[obj.strip().casefold()]
+            return self.text(obj)
+        return obj
+
+    def json_text(self, raw: str) -> str:
+        """Un fichier JSON (ou une ligne JSON) sans les pseudos ; le texte tel quel s'il n'est pas lisible."""
+        try:
+            return json.dumps(self.walk(json.loads(raw)), ensure_ascii=False)
+        except ValueError:
+            return self.text(raw)
+
+
+def _sim_client_fetch(game_id, length) -> dict:
+    """La chronologie de la partie simulée, lue comme l'appli lirait celle du vrai client (mode démonstration)."""
+    from . import sim
+    game = sim.SimGame()
+    server = sim.SimClientServer(game).start()
+    try:
+        port, password, scheme = lcu._parse_lockfile(server.lockfile())
+        client = lcu.Lcu(port, password, scheme)
+        game_id = game_id or lcu._find_game(client, length)
+        if not game_id:
+            raise lcu.LcuError("je n'ai pas retrouvé cette partie dans l'historique du client")
+        return {"game_id": game_id,
+                "game": lcu.sanitize(client.get("/lol-match-history/v1/games/%d" % game_id)),
+                "timeline": lcu.sanitize(client.get("/lol-match-history/v1/game-timelines/%d" % game_id))}
+    finally:
+        server.stop()
+
+
+class App:
+    def __init__(self, demo: bool = False):
+        self.demo = demo
+        self.recorder: recorder.Recorder | None = None
+        self.lock = threading.Lock()
+        self._replay_cache: dict = {}
+        self._probe: tuple[float, dict] = (0.0, {})
+        self._sim = None
+        self._jobs: dict[str, dict] = {}
+        self._client: tuple[float, bool] = (0.0, False)
+
+    # ------------------------------------------------------------- état
+    def config(self) -> dict:
+        return settings.load_config()
+
+    def probe(self) -> dict:
+        now = time.time()
+        if now - self._probe[0] > 2.0:
+            cfg = self.config()
+            try:
+                result = gameapi.GameApi(cfg.get("api_url") or settings.DEFAULTS["api_url"], timeout=0.8).probe()
+            except Exception as e:
+                result = {"replay": False, "live": False, "running": False, "detail": str(e)}
+            self._probe = (now, result)
+        return self._probe[1]
+
+    def client_open(self) -> bool:
+        """Le client League of Legends est-il ouvert ? (regardé seulement si la lecture du client est activée)"""
+        now = time.time()
+        if now - self._client[0] > 5.0:
+            try:
+                found = lcu.credentials(self.config()) is not None
+            except Exception:
+                found = False
+            self._client = (now, found)
+        return self._client[1]
+
+    def replays(self) -> list[dict]:
+        cfg = self.config()
+        out = []
+        for r in lol.list_replays(cfg, limit=12):
+            key = (r["path"], r["mtime"])
+            if key not in self._replay_cache:
+                try:
+                    meta = rofl.read(r["path"])
+                    self._replay_cache[key] = {
+                        "length": meta.get("game_length"), "version": meta.get("game_version"),
+                        "players": [{k: p.get(k) for k in ("name", "champion", "team", "position", "win",
+                                                            "kills", "deaths", "assists")}
+                                    for p in meta.get("players", [])]}
+                except Exception as e:
+                    self._replay_cache[key] = {"error": str(e)}
+            item = dict(r)
+            item.update(self._replay_cache[key])
+            out.append(item)
+        return out
+
+    def state(self) -> dict:
+        cfg = self.config()
+        app = lol.find_app(cfg)
+        rec = self.recorder.status() if self.recorder else None
+        return {
+            "version": __version__, "platform": sys.platform, "demo": self.demo,
+            "lol": {"app": app, "cfg": lol.cfg_state(cfg), "replay_dirs": lol.replay_dirs(cfg)},
+            "replays": self.replays(),
+            "screen_permission": screen.permission_state(),
+            "api": self.probe() if not self.demo else {"replay": True, "live": False, "running": True},
+            "config": {"me": cfg.get("me"), "speed": cfg.get("speed"), "client_data": bool(cfg.get("client_data"))},
+            "client": {"enabled": bool(cfg.get("client_data")),
+                       "open": (self.client_open() if cfg.get("client_data") and not self.demo else None)},
+            "recorder": rec,
+            "sessions": self.sessions(),
+        }
+
+    def sessions(self) -> list[dict]:
+        root = settings.sessions_dir()
+        out = []
+        for name in sorted(os.listdir(root), reverse=True):
+            if not ID_RE.match(name):
+                continue
+            d = os.path.join(root, name)
+            job = self.job_state(name)          # avant la lecture des fichiers, comme dans session_payload
+            meta = settings.read_json(os.path.join(d, "meta.json"))
+            if not isinstance(meta, dict):
+                continue
+            out.append({
+                "id": name, "created": meta.get("created"), "status": meta.get("status"),
+                "simulated": bool(meta.get("simulated")), "summary": meta.get("summary") or {},
+                "replay": (meta.get("replay") or {}).get("file"), "error": meta.get("error"),
+                "length": meta.get("length"), "has_frames": os.path.isdir(os.path.join(d, "frames")),
+                "job": job,
+            })
+        return out
+
+    def session_dir(self, sid: str) -> str | None:
+        if not ID_RE.match(sid or ""):
+            return None
+        d = os.path.join(settings.sessions_dir(), sid)
+        return d if os.path.isdir(d) else None
+
+    # ---------------------------------------------------------- actions
+    def start_recording(self, body: dict) -> dict:
+        with self.lock:
+            if self.recorder and self.recorder.alive():
+                return {"ok": False, "error": "Une capture est déjà en cours."}
+            cfg = self.config()
+            self.prune_frames()
+            if body.get("speed"):
+                cfg["speed"] = max(1.0, min(16.0, float(body["speed"])))
+            kwargs = dict(mode=body.get("mode") or "auto", replay_path=body.get("replay") or None,
+                          until=float(body["until"]) if body.get("until") else None,
+                          manual_start=float(body.get("manual_start") or 0.0),
+                          manual_end=float(body["manual_end"]) if body.get("manual_end") else None)
+            if self.demo:
+                from . import sim
+                if self._sim:
+                    try:
+                        self._sim[1].stop()
+                    except Exception:
+                        pass
+                game = sim.SimGame()
+                server = sim.SimApiServer(game, live_ok=bool(body.get("demo_live"))).start()
+                scr = sim.SimScreen(game)
+                self._sim = (game, server)
+                cfg["client_data"] = False        # en démonstration, on ne lit jamais le vrai client
+                kwargs.update(api=gameapi.GameApi(server.base_url),
+                              capturer_factory=lambda: sim.SimCapturer(scr, server.clock, server.render),
+                              simulated=True, preset_meta=game.metadata(),
+                              client_fetch=_sim_client_fetch if body.get("demo_client") else None)
+                if kwargs["mode"] == "manual":
+                    server.clock.update({"speed": cfg["speed"], "paused": False})
+            self.recorder = recorder.Recorder(cfg, **kwargs)
+            self.recorder.start()
+            return {"ok": True, "session": self.recorder.session_id}
+
+    def stop_recording(self, action: str) -> dict:
+        rec = self.recorder
+        if not rec or not rec.alive():
+            return {"ok": False, "error": "Aucune capture en cours."}
+        if action == "finish":
+            rec.finish_now()
+        else:
+            rec.cancel()
+        return {"ok": True}
+
+    def test_capture(self) -> dict:
+        import cv2
+        from . import locate
+        out: dict = {"ok": False, "permission": screen.permission_state()}
+        if self.demo:
+            from . import sim
+            game = sim.SimGame()
+            shots = [sim.SimScreen(game).frame(30.0)]
+            out["method"] = "simulation"
+        else:
+            if out["permission"] is False:
+                screen.request_permission()
+            try:
+                cap = screen.open_capturer()
+            except Exception as e:
+                out["error"] = str(e)
+                return out
+            try:
+                shots = [cap.grab(mon) for mon in cap.monitors()]      # tous les écrans, le principal d'abord
+                out["method"] = cap.name
+            except Exception as e:
+                out["error"] = str(e)
+                return out
+            finally:
+                cap.close()
+        # On montre l'écran où se trouve la minimap ; à défaut, l'écran principal.
+        index, img, loc = 0, shots[0], None
+        for i, shot in enumerate(shots):
+            found = locate.find_minimap(shot)
+            if found:
+                index, img, loc = i, shot, found
+                break
+        out.update({"ok": True, "found": bool(loc), "width": int(img.shape[1]), "height": int(img.shape[0]),
+                    "screens": len(shots), "screen": index + 1})
+        f = min(1.0, 1100.0 / img.shape[1])
+        small = cv2.resize(img, None, fx=f, fy=f, interpolation=cv2.INTER_AREA) if f < 1 else img.copy()
+        if loc:
+            out.update({"matched": loc.matched})
+            cv2.rectangle(small, (int(loc.x * f), int(loc.y * f)),
+                          (int((loc.x + loc.size) * f), int((loc.y + loc.size) * f)), (0, 255, 255), 3)
+        ok, buf = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 70])
+        if ok:
+            out["image"] = "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode()
+        return out
+
+    def reprocess(self, sid: str) -> dict:
+        d = self.session_dir(sid)
+        if not d:
+            return {"ok": False, "error": "Débrief introuvable."}
+        if self._jobs.get(sid, {}).get("running"):
+            return {"ok": True}
+        if not os.path.isdir(os.path.join(d, "frames")):
+            if os.path.exists(os.path.join(d, "tracks.json")) and os.path.exists(os.path.join(d, "analysis.json")):
+                return self._start_job(sid, d, light=True)      # les trajets suffisent pour refaire l'analyse
+            return {"ok": False, "error": "Les images de cette capture ont été supprimées : "
+                                          "l'analyse ne peut plus être relancée."}
+        return self._start_job(sid, d, light=False)
+
+    def _start_job(self, sid: str, d: str, light: bool) -> dict:
+        job = {"running": True, "progress": 0.0, "label": "Analyse", "error": None}
+        self._jobs[sid] = job
+
+        log = settings.session_log(d)
+
+        def run():
+            from . import pipeline
+            log("Analyse relancée (%s), version %s." % ("à partir des trajets" if light else "à partir des images",
+                                                        __version__))
+            try:
+                work = pipeline.reanalyse if light else pipeline.process
+                work(d, progress=lambda f, label: job.update(progress=f, label=label), log=log)
+            except Exception as e:
+                job["error"] = str(e)
+                log("ERREUR : " + "".join(traceback.format_exception(type(e), e, e.__traceback__))[-1800:])
+            job["running"] = False
+
+        threading.Thread(target=run, daemon=True).start()
+        return {"ok": True}
+
+    def fetch_client_data(self, sid: str) -> dict:
+        """Lit la chronologie de cette partie dans le client League of Legends, puis refait l'analyse."""
+        d = self.session_dir(sid)
+        if not d:
+            return {"ok": False, "error": "Débrief introuvable."}
+        if self._jobs.get(sid, {}).get("running"):
+            return {"ok": False, "error": "Une analyse est déjà en cours pour ce débrief."}
+        meta = settings.read_json(os.path.join(d, "meta.json"), {}) or {}
+        cfg = self.config()
+        replay = meta.get("replay") or {}
+        if meta.get("simulated"):
+            fetch = _sim_client_fetch
+        elif not cfg.get("client_data"):
+            return {"ok": False, "error": "La lecture du client League of Legends n'est pas activée."}
+        else:
+            fetch = lambda game_id, length: lcu.fetch(cfg, game_id, length)     # noqa: E731
+        game_id = replay.get("game_id") or rofl.game_id_from_name(replay.get("file") or "")
+        length = replay.get("game_length") or meta.get("replay_length") or meta.get("length")
+        ok, error = recorder.save_client_data(d, fetch, game_id, length)
+        meta["client_data"] = {"ok": ok, "error": error}
+        settings.write_json(os.path.join(d, "meta.json"), meta)
+        if not ok:
+            return {"ok": False, "error": "Chronologie non récupérée : %s." % error}
+        light = os.path.exists(os.path.join(d, "tracks.json")) and os.path.exists(os.path.join(d, "analysis.json"))
+        if not light and not os.path.isdir(os.path.join(d, "frames")):
+            return {"ok": False, "error": "Chronologie récupérée, mais cette capture ne peut plus être analysée."}
+        return self._start_job(sid, d, light=light)
+
+    def delete_session(self, sid: str) -> dict:
+        d = self.session_dir(sid)
+        if not d:
+            return {"ok": False, "error": "Débrief introuvable."}
+        if self.recorder and self.recorder.alive() and self.recorder.session_id == sid:
+            return {"ok": False, "error": "Cette capture est en cours."}
+        shutil.rmtree(d, ignore_errors=True)
+        return {"ok": True}
+
+    def update_config(self, body: dict) -> dict:
+        changes: dict = {}
+        if "me" in body:
+            changes["me"] = str(body["me"] or "")[:60]
+        if "speed" in body:
+            try:
+                changes["speed"] = max(1.0, min(16.0, float(body["speed"])))
+            except (TypeError, ValueError):
+                return {"ok": False, "error": "Vitesse invalide."}
+        if "client_data" in body:
+            changes["client_data"] = body["client_data"] is True
+            self._client = (0.0, False)
+        if "game_cfg" in body:
+            path = os.path.expanduser(str(body["game_cfg"] or "").strip())
+            if path and (os.path.basename(path).lower() != "game.cfg" or not os.path.isfile(path)):
+                return {"ok": False, "error": "Ce chemin ne mène pas à un fichier game.cfg."}
+            changes["game_cfg"] = path
+        for key in ("replays_dir", "lol_app"):
+            if key in body:
+                path = os.path.expanduser(str(body[key] or "").strip())
+                if path and not os.path.isdir(path):
+                    return {"ok": False, "error": "Ce dossier n'existe pas."}
+                changes[key] = path
+        return {"ok": True, "config": settings.save_config(changes)}
+
+    def set_me(self, sid: str, champion: str) -> dict:
+        """Retient quel joueur tu étais dans cette partie (et ton pseudo pour les suivantes)."""
+        d = self.session_dir(sid)
+        if not d or not NAME_RE.match(champion or ""):
+            return {"ok": False, "error": "Débrief introuvable."}
+        from . import pipeline
+        analysis = settings.read_json(os.path.join(d, "analysis.json"))
+        meta = settings.read_json(os.path.join(d, "meta.json"), {}) or {}
+        player = next((p for p in (analysis or {}).get("players", []) if p.get("champion") == champion), None)
+        if not player:
+            return {"ok": False, "error": "Champion inconnu dans cette partie."}
+        for p in analysis["players"]:
+            p["me"] = p is player
+        analysis["me"] = {"champion": player["champion"], "team": player["team"], "source": "choice"}
+        meta["me_source"] = "choice"
+        meta["me"] = player.get("name") or meta.get("me")
+        meta["players"] = analysis["players"]
+        meta["summary"] = pipeline.summarize(meta, analysis)
+        settings.write_json(os.path.join(d, "analysis.json"), analysis)
+        settings.write_json(os.path.join(d, "meta.json"), meta)
+        if player.get("name") and not meta.get("simulated"):
+            settings.save_config({"me": player["name"]})
+        if "story" in analysis:            # débrief d'une version précédente : il sera refait à la demande
+            log = settings.session_log(d)
+            try:
+                pipeline.reanalyse(d, log=log)     # les moments clés se lisent du point de vue de ce joueur
+            except Exception as e:
+                log("Changement de joueur : l'analyse n'a pas pu être refaite (%s : %s)." % (type(e).__name__, e))
+        return {"ok": True}
+
+    def prune_frames(self) -> None:
+        """Avant une nouvelle capture : on ne garde les images que des derniers débriefs, et celles des
+        dernières captures qui n'ont pas abouti (elles servent au fichier de diagnostic)."""
+        with_frames = [s for s in self.sessions() if s["has_frames"]]
+        done = [s for s in with_frames if s["status"] == "done"]
+        other = [s for s in with_frames if s["status"] != "done"]
+        for s in done[KEEP_FRAMES:] + other[KEEP_FRAMES:]:
+            shutil.rmtree(os.path.join(settings.sessions_dir(), s["id"], "frames"), ignore_errors=True)
+
+    def job_state(self, sid: str) -> dict | None:
+        """Copie de l'état du travail en cours (ou du dernier) pour ce débrief."""
+        job = self._jobs.get(sid)
+        return dict(job) if job else None
+
+    def session_payload(self, sid: str) -> dict | None:
+        d = self.session_dir(sid)
+        if not d:
+            return None
+        # L'état du travail est relevé AVANT de lire les fichiers : s'il dit « terminé », l'analyse lue
+        # ensuite est bien la nouvelle. Dans l'autre ordre, une analyse qui se termine entre les deux
+        # lectures donnerait « terminé » avec l'ancien débrief.
+        job = self.job_state(sid)
+        return {"id": sid, "meta": settings.read_json(os.path.join(d, "meta.json"), {}),
+                "analysis": settings.read_json(os.path.join(d, "analysis.json")),
+                "tracks": settings.read_json(os.path.join(d, "tracks.json")),
+                "camps": __import__("jungledebrief.geo", fromlist=["geo"]).load_camps(),
+                "has_frames": os.path.isdir(os.path.join(d, "frames")),
+                "client": {"enabled": bool(self.config().get("client_data")),
+                           "have": os.path.exists(os.path.join(d, "client_timeline.json"))},
+                "version": __version__,
+                "job": job}
+
+    def portrait(self, sid: str, champion: str) -> bytes | None:
+        d = self.session_dir(sid)
+        if not d or not NAME_RE.match(champion or ""):
+            return None
+        meta = settings.read_json(os.path.join(d, "meta.json"), {}) or {}
+        if meta.get("simulated"):
+            import cv2
+            from . import sim
+            ok, buf = cv2.imencode(".png", sim.synthetic_portrait(champion))
+            return buf.tobytes() if ok else None
+        version = meta.get("ddragon_version")
+        if not version:
+            return None
+        try:
+            with open(ddragon.portrait_path(version, champion), "rb") as f:
+                return f.read()
+        except Exception:
+            return None
+
+    def diagnostic_zip(self, sid: str) -> bytes | None:
+        d = self.session_dir(sid)
+        if not d:
+            return None
+        buf = io.BytesIO()
+        home = os.path.expanduser("~")
+
+        def anonymous(text: str) -> str:
+            # Le chemin du dossier personnel contient le nom du compte du Mac : on l'écrit « ~ ».
+            if len(home) < 4:
+                return text
+            return text.replace(home, "~").replace(json.dumps(home)[1:-1], "~")
+
+        meta = settings.read_json(os.path.join(d, "meta.json"), {}) or {}
+        known = list(meta.get("players") or []) + list(((meta.get("replay") or {}).get("players")) or [])
+        seen, players = set(), []
+        for p in known:                              # les mêmes dix joueurs, une seule fois chacun
+            if isinstance(p, dict) and p.get("name") and str(p["name"]).casefold() not in seen:
+                seen.add(str(p["name"]).casefold())
+                players.append(p)
+        scrub = NameScrubber(players)
+        with_names = {"meta.json", "analysis.json", "facts.json", "live_final.json", "client_game.json",
+                      "client_timeline.json"}
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for name in ("meta.json", "log.txt", "frames.csv", "analysis.json", "tracks.json", "markers.json",
+                         "structs.json", "facts.json", "live.jsonl", "live_final.json", "client_game.json",
+                         "client_timeline.json", "screenshot.jpg", "map.jpg"):
+                path = os.path.join(d, name)
+                if not os.path.exists(path):
+                    continue
+                if name.endswith(".jpg"):
+                    z.write(path, name)
+                    continue
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+                if name in with_names:
+                    text = scrub.json_text(text)
+                elif name == "live.jsonl":
+                    text = "\n".join(scrub.json_text(line) for line in text.splitlines() if line.strip()) + "\n"
+                elif name == "log.txt":
+                    text = scrub.text(text)
+                z.writestr(name, anonymous(text))
+            frames = os.path.join(d, "frames")
+            if os.path.isdir(frames):
+                names = sorted(os.listdir(frames))
+                step = max(1, len(names) // 16)
+                for name in names[::step][:18]:
+                    z.write(os.path.join(frames, name), "frames/" + name)
+            env = {"app_version": __version__, "python": sys.version, "platform": sys.platform,
+                   "lol": {"app": lol.find_app(self.config()), "cfg": lol.cfg_state(self.config())}}
+            try:
+                import platform
+                env["mac_ver"] = platform.mac_ver()[0]
+                env["machine"] = platform.machine()
+            except Exception:
+                pass
+            z.writestr("environnement.json", anonymous(json.dumps(env, ensure_ascii=False, indent=2)))
+        return buf.getvalue()
+
+
+def make_handler(app: App):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "JungleDebrief"
+
+        def log_message(self, *args):
+            pass
+
+        # -- utilitaires
+        def _host_ok(self) -> bool:
+            host = (self.headers.get("Host") or "").split(":")[0].strip("[]")
+            return host in ("127.0.0.1", "localhost", "::1")
+
+        def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+        def _json(self, obj, code: int = 200) -> None:
+            self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+        def _body(self) -> dict:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n <= 0 or n > 1_000_000:
+                return {}
+            try:
+                data = json.loads(self.rfile.read(n).decode("utf-8"))
+                return data if isinstance(data, dict) else {}
+            except ValueError:
+                return {}
+
+        # -- lecture
+        def do_GET(self):
+            if not self._host_ok():
+                return self._json({"error": "hôte refusé"}, 403)
+            path = unquote(urlparse(self.path).path)
+            try:
+                if path in ("/", "/index.html"):
+                    return self._static("index.html")
+                if path.startswith("/static/"):
+                    return self._static(path[len("/static/"):])
+                if path == "/api/version":
+                    return self._json({"version": __version__, "demo": app.demo})
+                if path == "/api/state":
+                    return self._json(app.state())
+                if path == "/api/rules":
+                    return self._json(rules.build())
+                if path == "/api/record/status":
+                    return self._json(app.recorder.status() if app.recorder else {"state": "idle", "running": False})
+                if path == "/api/record/preview.jpg":
+                    data = app.recorder.preview() if app.recorder else None
+                    return self._send(200, data, "image/jpeg") if data else self._json({"error": "rien"}, 404)
+                m = re.match(r"^/api/session/([^/]+)(?:/(.*))?$", path)
+                if m:
+                    return self._session_get(m.group(1), m.group(2) or "")
+                self._json({"error": "introuvable"}, 404)
+            except Exception as e:
+                self._json({"error": str(e)}, 500)
+
+        def _static(self, rel: str) -> None:
+            rel = rel.replace("\\", "/")
+            if ".." in rel or rel.startswith("/"):
+                return self._json({"error": "chemin refusé"}, 400)
+            path = os.path.join(WEB_DIR, rel)
+            if not os.path.isfile(path):
+                return self._json({"error": "introuvable"}, 404)
+            with open(path, "rb") as f:
+                data = f.read()
+            self._send(200, data, MIME.get(os.path.splitext(path)[1], "application/octet-stream"))
+
+        def _session_get(self, sid: str, rest: str) -> None:
+            if rest == "":
+                payload = app.session_payload(sid)
+                return self._json(payload) if payload else self._json({"error": "introuvable"}, 404)
+            d = app.session_dir(sid)
+            if not d:
+                return self._json({"error": "introuvable"}, 404)
+            if rest in ("map.jpg", "screenshot.jpg"):
+                path = os.path.join(d, rest)
+                if os.path.exists(path):
+                    with open(path, "rb") as f:
+                        return self._send(200, f.read(), "image/jpeg")
+                return self._json({"error": "introuvable"}, 404)
+            m = re.match(r"^portrait/([A-Za-z0-9]+)\.png$", rest)
+            if m:
+                data = app.portrait(sid, m.group(1))
+                return self._send(200, data, "image/png") if data else self._json({"error": "introuvable"}, 404)
+            if rest == "diagnostic.zip":
+                data = app.diagnostic_zip(sid)
+                if data:
+                    return self._send(200, data, "application/zip", {
+                        "Content-Disposition": f'attachment; filename="jungle-debrief-diagnostic-{sid}.zip"'})
+            self._json({"error": "introuvable"}, 404)
+
+        # -- actions
+        def do_POST(self):
+            if not self._host_ok() or self.headers.get("X-Jungle-Debrief") != "1":
+                return self._json({"error": "requête refusée"}, 403)
+            path = unquote(urlparse(self.path).path)
+            body = self._body()
+            try:
+                if path == "/api/enable-replay-api":
+                    return self._json({"ok": True, "cfg": lol.enable_replay_api(app.config())})
+                if path == "/api/test-capture":
+                    return self._json(app.test_capture())
+                if path == "/api/record/start":
+                    return self._json(app.start_recording(body))
+                if path == "/api/record/stop":
+                    return self._json(app.stop_recording(str(body.get("action") or "cancel")))
+                if path == "/api/config":
+                    return self._json(app.update_config(body))
+                m = re.match(r"^/api/session/([^/]+)/(delete|reprocess|me|client-data)$", path)
+                if m:
+                    if m.group(2) == "delete":
+                        return self._json(app.delete_session(m.group(1)))
+                    if m.group(2) == "me":
+                        return self._json(app.set_me(m.group(1), str(body.get("champion") or "")))
+                    if m.group(2) == "client-data":
+                        return self._json(app.fetch_client_data(m.group(1)))
+                    return self._json(app.reprocess(m.group(1)))
+                self._json({"error": "introuvable"}, 404)
+            except FileNotFoundError as e:
+                self._json({"ok": False, "error": str(e)}, 200)
+            except PermissionError:
+                self._json({"ok": False, "error": (
+                    "macOS a refusé la modification du fichier. Deux solutions : autoriser « Terminal » dans "
+                    "Réglages Système → Confidentialité et sécurité → Gestion des apps puis réessayer, ou ajouter "
+                    "toi-même la ligne EnableReplayApi=1 sous [General] dans le fichier game.cfg.")}, 200)
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 200)
+
+    return Handler
+
+
+def serve(port: int = 8765, demo: bool = False, open_browser: bool = True) -> None:
+    app = App(demo=demo)
+    httpd = None
+    for candidate in range(port, port + 12):
+        try:
+            httpd = ThreadingHTTPServer(("127.0.0.1", candidate), make_handler(app))
+            break
+        except OSError:
+            continue
+    if httpd is None:
+        raise SystemExit("Impossible d'ouvrir un port local pour l'interface.")
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    print(f"\n  Jungle Debrief {__version__} est lancé : {url}")
+    print("  Laisse cette fenêtre ouverte pendant que tu utilises l'appli. Ctrl+C pour quitter.\n", flush=True)
+    if open_browser:
+        try:
+            import webbrowser
+            threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+        except Exception:
+            pass
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\n  À bientôt.")
+    finally:
+        if app.recorder and app.recorder.alive():
+            app.recorder.cancel()
+            app.recorder.join(5)
+        httpd.server_close()
