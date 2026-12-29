@@ -24,8 +24,8 @@
   </nav>
 {% endif %}</header>
 {% block main %}<main class="page{% block page_class %}{% endblock %}">
-{% for message in messages %}  <p class="banner" role="status">{{ message }}</p>
-{% endfor %}{% block content %}{% endblock %}
+{% if not bare %}{% for message in messages %}  <p class="banner" role="status">{{ message }}</p>
+{% endfor %}{% endif %}{% block content %}{% endblock %}
 </main>{% endblock %}
 {% block scripts %}<script src="{% static 'site-pages.js' %}"></script>{% endblock %}
 </body>

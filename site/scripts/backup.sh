@@ -1,18 +1,20 @@
 #!/bin/sh
 # Copie de la base dans un fichier, à lancer sur la machine qui héberge le site. Garde les 7 dernières copies.
 #
-#   scripts/backup.sh                                       site local (compose.yaml)
-#   COMPOSE_FILE=compose.proxy.yaml scripts/backup.sh       site derrière un reverse proxy
+#   scripts/backup.sh
 #
-# JD_BACKUP_DIR : dossier des copies (par défaut, site/backups).
+# Le site est celui que désigne COMPOSE_FILE (.env) ; sans .env, celui de compose.yaml.
+# JD_BACKUP_DIR (.env, ou devant la commande) : dossier des copies, site/backups par défaut.
 set -eu
 cd "$(dirname "$0")/.."
-DIR=${JD_BACKUP_DIR:-./backups}
+DIR=${JD_BACKUP_DIR:-$(sed -n 's/^JD_BACKUP_DIR=//p' .env 2>/dev/null | tail -n 1)}
+DIR=${DIR:-./backups}
 KEEP=7
 umask 077
 mkdir -p "$DIR"
 FILE="$DIR/jungle-diff-$(date +%Y%m%d-%H%M%S).dump"
 trap 'rm -f "$FILE.tmp"' EXIT
+trap 'exit 1' HUP INT TERM
 
 # Sans les navigateurs connectés : qui lirait la copie entrerait dans les comptes. Ni les compteurs d'essais, inutiles.
 docker compose exec -T db pg_dump -U jungle_owner -d jungle --format=custom --no-owner --no-privileges \

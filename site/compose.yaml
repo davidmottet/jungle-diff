@@ -4,7 +4,7 @@
 name: jungle-diff
 
 services:
-  web:
+  jungle-web:
     build: &build
       context: ..
       dockerfile: site/Dockerfile
@@ -122,6 +122,9 @@ services:
     tmpfs: ["/tmp:size=64m,mode=1777"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpu_shares: &shares 512                  # processeur saturé : les autres services de la machine passent d'abord
+    pids_limit: 128
 
   db-tests:
     <<: *db
@@ -139,6 +142,7 @@ services:
       - ./scripts/postgres/init-tests.sh:/docker-entrypoint-initdb.d/30-init-tests.sh:ro
     tmpfs: ["/tmp:size=64m,mode=1777", "/run/postgresql:size=1m,mode=1777", "/var/lib/postgresql/data:mode=0700,uid=70,gid=70"]
     networks: [tests]
+    cpu_shares: *shares
     restart: "no"
 
 networks:

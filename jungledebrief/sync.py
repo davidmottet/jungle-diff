@@ -518,10 +518,23 @@ def build(sid: str, session_dir: str, portrait=None, my_name=None) -> tuple[dict
     return package, content_key(meta), scrub
 
 
+def _texts(obj):
+    """Tous les textes, noms de champs compris. Pas les nombres : « 12345 » y serait un chiffre de jeu, pas un pseudo."""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            yield str(k)
+            yield from _texts(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _texts(v)
+    elif isinstance(obj, str):
+        yield obj
+
+
 def pack(package: dict, scrub: Anonymizer) -> bytes:
     """Le corps compressé. Dernière relecture avant l'envoi : s'il reste un pseudo, rien ne part."""
     light = {k: v for k, v in package.items() if k not in ("map", "portraits")}
-    if scrub.pattern and scrub.pattern.search(json.dumps(light, ensure_ascii=False)):
+    if scrub.pattern and any(scrub.pattern.search(text) for text in _texts(light)):
         raise SyncError("Un pseudo n'a pas pu être retiré de ce débrief : rien n'a été envoyé.")
     raw = json.dumps(package, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
     body = gzip.compress(raw, 6)

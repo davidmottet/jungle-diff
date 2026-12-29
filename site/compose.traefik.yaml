@@ -1,0 +1,15 @@
+# À ajouter à compose.proxy.yaml quand le reverse proxy est Traefik (v3, fournisseur « docker ») : ce sont des étiquettes que
+# Traefik lit tout seul, il n'y a rien à changer chez lui. Dans .env :
+#   COMPOSE_FILE=compose.proxy.yaml:compose.traefik.yaml
+# Le site n'a de route qu'en HTTPS : c'est à Traefik de renvoyer le port 80 vers le 443.
+services:
+  jungle-web:
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${JD_PROXY_NETWORK:-proxy}
+      - traefik.http.routers.${JD_PROJECT:-jungle-diff}.rule=${JD_TRAEFIK_RULE:-Host(`${JD_HOSTS}`)}
+      - traefik.http.routers.${JD_PROJECT:-jungle-diff}.entrypoints=${JD_TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.${JD_PROJECT:-jungle-diff}.tls=true
+      - traefik.http.routers.${JD_PROJECT:-jungle-diff}.tls.certresolver=${JD_TRAEFIK_RESOLVER-myresolver}
+      - traefik.http.routers.${JD_PROJECT:-jungle-diff}.service=${JD_PROJECT:-jungle-diff}
+      - traefik.http.services.${JD_PROJECT:-jungle-diff}.loadbalancer.server.port=8000

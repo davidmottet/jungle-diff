@@ -13,47 +13,50 @@ Il te faut Docker avec Compose. Toutes les commandes se lancent depuis le dossie
 
 ```sh
 docker compose up -d --build
-printf '%s\n' 'un mot de passe provisoire' | docker compose exec -T web /venv/bin/python manage.py create_account NOM
+printf '%s\n' 'un mot de passe provisoire' | docker compose exec -T jungle-web /venv/bin/python manage.py create_account NOM
 ```
 
 Ouvre http://localhost:8020 et connecte-toi. Le site te demande d'abord de choisir ton vrai mot de passe.
 Il ne répond qu'à cette machine.
 Port déjà pris : `JD_PORT=8021 docker compose up -d`.
 
-## L'installer derrière un reverse proxy
+## Installer sur un serveur
 
-Le reverse proxy (Caddy, Traefik, nginx…) s'occupe du HTTPS. Le site ne publie aucun port : le proxy le rejoint par un
-réseau Docker commun.
+Il faut Docker 25 ou plus récent, et un reverse proxy déjà en place pour le HTTPS. Le site ne publie aucun port : le proxy le rejoint
+par un réseau Docker commun. Le type de serveur ne change que `.env`. Prévois le nom du site dans le DNS avant de commencer.
 
-1. Copie les réglages, puis remplis `.env`. Chaque ligne y est expliquée.
+### Pour tous les serveurs
+
+1. Récupère le dépôt et prépare les réglages.
 
    ```sh
+   git clone ADRESSE_DU_DÉPÔT code
+   cd code/site
    cp .env.example .env
    chmod 600 .env
    ```
 
-2. Lance le site. Il refuse de démarrer s'il manque un secret ou si un secret est trop court.
+2. Remplis `.env`. Chaque ligne y est expliquée. Pour créer un secret, et pour connaître l'adresse à mettre dans `JD_TRUSTED_PROXY` :
 
    ```sh
-   docker compose -f compose.proxy.yaml up -d --build
+   head -c 48 /dev/urandom | base64
+   docker inspect -f '{{(index .NetworkSettings.Networks "NOM_DU_RÉSEAU").IPAddress}}' CONTENEUR_DU_PROXY
    ```
 
-   Crée ensuite ton compte (voir « Les comptes »).
+3. Fais les réglages propres à ton proxy, plus bas : Caddy, nginx ou Traefik.
 
-3. Dirige le nom du site vers `http://jungle-diff:8000`. Avec Caddy :
+4. Lance le site. Il refuse de démarrer s'il manque un secret ou si un secret est trop court.
 
+   ```sh
+   docker compose up -d --build --wait jungle-web
+   docker compose ps
    ```
-   jungle.example.com {
-       reverse_proxy jungle-diff:8000
-   }
-   ```
 
-   Le proxy doit transmettre `Host`, `X-Forwarded-Proto` et `X-Forwarded-For`. Caddy le fait déjà. Avec nginx, ajoute
-   aussi `client_max_body_size 5m;`.
+5. Crée ton compte (voir « Les comptes »), puis connecte-toi depuis ton téléphone, hors du Wi-Fi. Sur la page « Compte », le
+   réseau noté doit être celui du téléphone. Si c'est une adresse de Docker (172.…), le site ne voit pas les vrais visiteurs :
+   quelques erreurs d'une seule personne bloqueraient alors la connexion de tout le monde. Le journal du site le signale souvent aussi.
 
-4. Connecte-toi depuis ton téléphone, hors du Wi-Fi, et regarde « Activité du compte » : le réseau noté doit être celui du
-   téléphone. Si c'est une adresse de Docker (172.…), le proxy ne voit pas les visiteurs : quelques erreurs d'une seule
-   personne bloqueraient alors la connexion de tout le monde. Le journal du site le signale souvent aussi.
+`COMPOSE_FILE`, dans `.env`, dit quels fichiers compose servent ici. Lance donc toutes les commandes depuis `site/`, sans option `-f`.
 
 `JD_TRUSTED_PROXY` compte beaucoup. Trop étroit, le site renvoie sans fin vers le HTTPS. Trop large, un conteneur voisin peut se
 donner une fausse adresse et contourner la limite d'essais. Deux façons sûres de le remplir :
@@ -65,25 +68,71 @@ donner une fausse adresse et contourner la limite d'essais. Deux façons sûres 
   configuration du proxy (`networks: {proxy: {ipv4_address: 172.30.0.2}}`), sur un réseau créé avec `--subnet` : sinon,
   Docker choisit lui-même les adresses du réseau.
 
-Pour la suite, ajoute `-f compose.proxy.yaml` à chaque commande `docker compose`, ou lance une fois
-`export COMPOSE_FILE=compose.proxy.yaml`.
+### Avec Caddy ou nginx
+
+Dans `.env`, garde `COMPOSE_FILE=compose.proxy.yaml` et mets le réseau de Caddy dans `JD_PROXY_NETWORK`. Dans le Caddyfile :
+
+```
+jungle.exemple.org {
+    reverse_proxy jungle-diff:8000
+}
+```
+
+Avec un autre proxy, le principe est le même : il transmet `Host`, `X-Forwarded-Proto` et `X-Forwarded-For`. Caddy le fait déjà.
+Avec nginx, dans le `server` qui fait le HTTPS :
+
+```
+location / {
+    proxy_pass http://jungle-diff:8000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    client_max_body_size 5m;
+}
+```
+
+### Avec Traefik
+
+Pour Traefik v3 avec le fournisseur `docker`. Il lit tout seul les étiquettes du site. La seule chose à régler
+chez lui est une adresse fixe, si tu choisis cette façon de remplir `JD_TRUSTED_PROXY`. Dans `.env` :
+
+```sh
+COMPOSE_FILE=compose.proxy.yaml:compose.traefik.yaml
+JD_PROXY_NETWORK=traefik-net
+JD_TRAEFIK_ENTRYPOINT=websecure
+JD_TRAEFIK_RESOLVER=myresolver
+```
+
+Mets les noms de ta configuration : le réseau partagé, le point d'entrée HTTPS et le résolveur de certificats. Les deux derniers
+sont ici à leur valeur par défaut. Traefik demande le certificat tout seul au premier démarrage.
+
+- Le renvoi du HTTP vers le HTTPS se règle sur le point d'entrée du port 80, dans Traefik.
+- N'allume pas `forwardedHeaders.insecure` sur le point d'entrée HTTPS : les visiteurs pourraient se donner une fausse adresse.
+- Traefik n'envoie rien vers le site tant qu'il n'est pas prêt. Pendant une mise à jour, le visiteur voit donc une erreur 502 ou 404.
+
+### La place que ça prend
+
+Mesuré avec deux processus : environ 160 Mo de mémoire au repos (site et base), 340 Mo après beaucoup d'envois, et 530 Mo au plus fort,
+avec huit connexions en même temps. Les plafonds par défaut sont 512 Mo pour le site, 256 Mo pour la base et un cœur chacun. Quand le
+processeur est saturé, les autres services passent d'abord. Tout se règle dans `.env`. Compte environ 200 Mo de plus par processus
+ajouté avec `JD_WORKERS`.
 
 ## Les comptes
 
 Il n'y a pas de page d'inscription. Un compte se crée ici, avec un mot de passe provisoire :
 
 ```sh
-read -rs MDP; printf '%s\n' "$MDP" | docker compose exec -T web /venv/bin/python manage.py create_account NOM; unset MDP
+docker compose exec jungle-web /venv/bin/python manage.py create_account NOM
 ```
 
-La commande attend que tu tapes le mot de passe, sans l'afficher ni le laisser dans l'historique. À la première connexion, le
+La commande demande le mot de passe, sans l'afficher ni le laisser dans l'historique. À la première connexion, le
 site en demande un autre. D'ici là, rien d'autre ne s'ouvre : ni page, ni code pour un Mac, ni envoi. Si le compte existe déjà, la
 commande ne change rien.
 
 Mot de passe oublié (les navigateurs connectés à ce compte seront déconnectés) :
 
 ```sh
-read -rs MDP; printf '%s\n' "$MDP" | docker compose exec -T web /venv/bin/python manage.py create_account NOM --remplacer; unset MDP
+read -rs MDP; printf '%s\n' "$MDP" | docker compose exec -T jungle-web /venv/bin/python manage.py create_account NOM --remplacer; unset MDP
 ```
 
 Le nouveau mot de passe est provisoire lui aussi : la personne choisit le sien à la connexion.
@@ -109,31 +158,47 @@ scripts/backup.sh
 scripts/restore.sh backups/jungle-diff-AAAAMMJJ-HHMMSS.dump
 ```
 
-La copie contient les comptes et les parties, pas les navigateurs connectés ni les mots de passe de la base. Elle va dans `site/backups/`, ou dans le dossier donné par `JD_BACKUP_DIR`. Les 7 dernières sont gardées.
-Range-en une sur une autre machine. Pour une copie chaque nuit, avec cron :
+La copie contient les comptes et les parties, pas les navigateurs connectés ni les mots de passe de la base. Elle va dans
+`site/backups/`, ou dans le dossier donné par `JD_BACKUP_DIR` dans `.env`. Les 7 dernières sont gardées. Range-en une sur une autre
+machine.
 
-```
-30 4 * * * cd /chemin/vers/jungle-diff/site && COMPOSE_FILE=compose.proxy.yaml scripts/backup.sh
-```
+Rien n'est copié tout seul, sauf avant une mise à jour par `scripts/update.sh`. Pour une copie régulière, programme `scripts/backup.sh`
+comme tu le fais pour tes autres services.
 
 La remise en place efface ce qui est arrivé depuis la copie. Un fichier abîmé est refusé avant de toucher à la base.
 Tout le monde est déconnecté. Attention : un code révoqué ou un mot de passe changé depuis la copie vaut de nouveau. S'il avait
 été volé, révoque le code et change le mot de passe encore une fois.
 Garde aussi `.env` en lieu sûr : il n'est pas dans la copie.
 
+### Changer de serveur
+
+1. Sur l'ancien, lance `scripts/backup.sh` et récupère la copie.
+2. Installe le site sur le nouveau, avec des secrets neufs, sans créer de compte.
+3. Remets-y la copie avec `scripts/restore.sh`. Les comptes, les mots de passe, les parties et les appareils suivent.
+4. Si l'adresse du site change, crée un nouveau code pour chaque Mac. Les parties déjà envoyées sont reconnues, sans doublon.
+
+L'ancien site n'est pas touché. Arrête-le toi-même quand le nouveau te convient.
+
 ## Mettre à jour
 
 ```sh
-scripts/backup.sh
-git pull
-docker compose up -d --build
+scripts/update.sh
 ```
 
-Le service `migrate` met la base à jour, puis s'arrête ; le site démarre ensuite. Les tableaux et les résumés de style sont refaits
-pendant qu'il tourne. Pour tout refaire à la main :
+La commande ne pose aucune question. Elle copie la base, prend la dernière version de la branche principale et relance le site, coupé
+une dizaine de secondes. Si la nouvelle version ne répond pas, elle remet l'ancienne et finit en erreur. Le service `migrate` met la
+base à jour, puis s'arrête ; le site démarre ensuite.
+
+`scripts/update.sh VERSION` prend une version précise, y compris une plus ancienne. Si la base a changé de forme entre-temps et que
+l'ancienne version ne démarre pas, remets la copie faite juste avant avec `scripts/restore.sh`.
+
+Sur ta machine, sans `.env`, c'est `git pull` puis `docker compose up -d --build --remove-orphans`.
+Chaque mise à jour laisse d'anciennes images : `docker image prune -f` les efface.
+
+Les tableaux et les résumés de style sont refaits pendant que le site tourne. Pour tout refaire à la main :
 
 ```sh
-docker compose exec web /venv/bin/python manage.py refaire_calculs --tout
+docker compose exec jungle-web /venv/bin/python manage.py refaire_calculs --tout
 ```
 
 Si ta base date d'avant le script `20-roles.sh`, lance-le une fois : il retire au site un droit qui permettait de faire échouer
@@ -211,6 +276,19 @@ Pas protégé :
 - Le site ne résiste pas à une inondation de requêtes : c'est au reverse proxy, ou à un accès par VPN, de la filtrer.
 - Qui a un code valide peut inventer une partie, ou en remplacer une par n'importe quoi. Seul le compte de ce code est touché,
   et le débrief d'origine reste sur le Mac tant que tu ne l'y supprimes pas.
+
+## Une base d'essai
+
+Pour développer, des comptes et des parties à regarder tout de suite. Depuis le dossier `site/`, avec le Python de l'appli :
+
+```sh
+../.venv/bin/python ../outils/base_essai.py --fabriquees 20     # sans cette option : tes débriefs
+read -rs MDP; { printf '%s\n' "$MDP"; cat ../base-essai.jsonl.gz; } | docker compose exec -T jungle-web /venv/bin/python manage.py charger_essai - --vider; unset MDP
+```
+
+Le compte `joueur` a tes parties. Les comptes `adverse-01`, `adverse-02`… sont les junglers d'en face, avec les mêmes parties vues par
+eux. Ils ont tous le mot de passe que tu tapes (12 caractères au moins). La commande refuse de tourner hors du mode local et ne touche
+qu'aux comptes d'essai. `outils/atelier.sh nouveau` fait tout ça à ta place.
 
 ## Les tests
 

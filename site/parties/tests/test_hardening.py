@@ -11,6 +11,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+from django.db import OperationalError
 from django.test import Client, SimpleTestCase, override_settings
 
 from config import env
@@ -46,6 +47,15 @@ class Headers(SiteTest):
         for path in ("/", "/compte/", "/appareils/", "/rien"):
             page = self.client.get(path).content.decode()
             self.assertNotRegex(page, r"<style|\sstyle=|\son\w+=|<script>|https?://")
+
+    def test_error_page_without_the_database(self):
+        """Base arrêtée : la page d'erreur ne doit rien lui demander, ni session, ni messages."""
+        self.enter()
+        self.client.raise_request_exception = False
+        down = mock.patch("django.contrib.sessions.backends.db.SessionStore.load", side_effect=OperationalError)
+        with down, self.assertLogs("django.request", "ERROR"):
+            r = self.client.get("/compte/")
+        self.assertContains(r, "Le site a rencontré un problème", status_code=500)
 
     def test_admin_is_off(self):
         self.me.is_superuser = self.me.is_staff = True

@@ -93,13 +93,23 @@ def _games(request, device: Device):
 
 @transaction.atomic
 def store(request, device: Device, pack: package.Package) -> tuple[Game, bool]:
-    """Range la partie, ou remplace celle qui a le même identifiant dans ce compte."""
+    """Range la partie envoyée par cet appareil, s'il en a toujours le droit."""
     user = device.user
     user.lock()
     # Le corps peut finir d'arriver longtemps après le contrôle du code, qui a pu être révoqué entre-temps.
     if not Device.objects.filter(pk=device.pk, revoked=None, user__is_active=True,
                                  user__must_change_password=False).exists():
         raise package.Refused(_BAD_CODE, 401)
+    game, created = keep(user, pack)
+    if not created:
+        journal.note_once_a_day(request, EventKind.GAME_REPLACED, user, device.name)
+    return game, created
+
+
+@transaction.atomic
+def keep(user, pack: package.Package) -> tuple[Game, bool]:
+    """Range la partie, ou remplace celle qui a le même identifiant dans ce compte. Sert aussi à la base d'essai."""
+    user.lock()
     game, created = Game.objects.update_or_create(user=user, uid=pack.uid, defaults={
         "order": pack.order, "simulated": pack.simulated, "created": pack.created, "received": timezone.now(),
         "app_version": pack.app_version, "win": pack.win, "length": pack.length, "payload": pack.payload,
@@ -115,8 +125,6 @@ def store(request, device: Device, pack: package.Package) -> tuple[Game, bool]:
                               "supprimes-en sur le site.", 413)
     if usage["bytes"] > settings.JD_MAX_BYTES:
         raise package.Refused("Ton compte n'a plus de place : supprime des parties sur le site.", 413)
-    if not created:
-        journal.note_once_a_day(request, EventKind.GAME_REPLACED, user, device.name)
     return game, created
 
 

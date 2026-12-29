@@ -315,6 +315,13 @@ def full_game(tmp_path_factory):
             os.environ["JUNGLEDEBRIEF_HOME"] = old
 
 
+def test_a_name_made_of_digits_does_not_block_the_game():
+    scrub = sync.Anonymizer({"12345"}, [])
+    assert sync.pack({"tracks": {"gold": 12345}}, scrub)
+    with pytest.raises(sync.SyncError):
+        sync.pack({"analysis": {"text": "Mort de 12345."}}, scrub)
+
+
 def test_a_full_debrief_arrives_whole_except_the_names(full_game):
     package, _key, scrub = sync.build("20260101-100000", full_game, None, "Moi")
     body = sync.pack(package, scrub)

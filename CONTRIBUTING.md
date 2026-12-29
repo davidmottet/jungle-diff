@@ -85,6 +85,8 @@ python3 -m venv .venv
 .venv/bin/python -m pytest tests
 ```
 
+Pas de replay sous la main ? `outils/atelier.sh nouveau NOM` monte un espace avec le site et une base remplie de parties inventées.
+
 Les tests n'ont besoin ni du jeu ni d'Internet et durent plusieurs minutes. Ceux du site se lancent à part, voir
 [site/README.md](site/README.md). L'appli doit marcher avec Python 3.9, et les textes sont en français.
 

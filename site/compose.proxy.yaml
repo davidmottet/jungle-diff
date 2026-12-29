@@ -1,12 +1,14 @@
 # Le site derrière un reverse proxy qui fait le HTTPS (Caddy, Traefik, nginx…). Aucun port n'est publié :
 # le proxy rejoint le site par un réseau Docker commun, sur http://jungle-diff:8000.
 #
-#   cp .env.example .env                                     puis remplis .env
-#   docker compose -f compose.proxy.yaml up -d --build
+#   cp .env.example .env                     puis remplis .env : il dit aussi quels fichiers compose servent ici
+#   docker compose up -d --build --wait jungle-web
+#
+# Rien ici ne dépend du serveur. Avec Traefik, compose.traefik.yaml s'ajoute à celui-ci.
 name: ${JD_PROJECT:-jungle-diff}
 
 services:
-  web:
+  jungle-web:                                # pas « web » : Docker donne ce nom au site sur tout le réseau partagé
     build: &build
       context: ..
       dockerfile: site/Dockerfile
@@ -38,8 +40,10 @@ services:
     tmpfs: ["/tmp:size=64m,mode=1777"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: ${JD_WEB_MEMORY:-768m}
-    cpus: 2
+    healthcheck: {start_period: 60s, start_interval: 1s}     # le reste est dans l'image ; prêt dès qu'il répond, pas 30 s après
+    mem_limit: ${JD_WEB_MEMORY:-512m}
+    cpus: &cpus "${JD_CPUS:-1}"
+    cpu_shares: &shares 512                  # processeur saturé : les autres services de la machine passent d'abord
     pids_limit: 128
     restart: unless-stopped
     logging: &logs {driver: json-file, options: {max-size: 5m, max-file: "3"}}
@@ -66,7 +70,9 @@ services:
     tmpfs: ["/tmp:size=64m,mode=1777"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 512m
+    mem_limit: 256m
+    cpus: *cpus
+    cpu_shares: *shares
     pids_limit: 64
     restart: "no"
     logging: *logs
@@ -96,8 +102,9 @@ services:
     shm_size: 128m
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 512m
-    cpus: 2
+    mem_limit: ${JD_DB_MEMORY:-256m}
+    cpus: *cpus
+    cpu_shares: *shares
     pids_limit: 128
     healthcheck:                             # prête quand elle écoute sur le réseau et que les rôles du site existent
       test: [CMD-SHELL, "pg_isready -qh 127.0.0.1 -U jungle_app -d jungle && psql -U jungle_app -d jungle -qc 'select 1' >/dev/null"]

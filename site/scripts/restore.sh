@@ -1,6 +1,6 @@
 #!/bin/sh
 # Remet la base dans l'état d'une copie : scripts/restore.sh backups/jungle-diff-AAAAMMJJ-HHMMSS.dump [--oui]
-# Tout ce qui est arrivé sur le site depuis cette copie est perdu. Même COMPOSE_FILE que pour backup.sh.
+# Tout ce qui est arrivé sur le site depuis cette copie est perdu. Le site est choisi comme pour backup.sh.
 set -eu
 FILE=${1:-}
 [ -n "$FILE" ] && [ -f "$FILE" ] || { echo "Usage : scripts/restore.sh FICHIER.dump [--oui]" >&2; exit 2; }
@@ -17,13 +17,13 @@ if [ "${2:-}" != "--oui" ]; then
   read -r answer
   [ "$answer" = "oui" ] || { echo "Rien n'a été touché."; exit 1; }
 fi
-docker compose stop web
+docker compose stop jungle-web
 # Au redémarrage, le service « migrate » redonne ses droits au site et met la copie au niveau de cette version.
-trap 'docker compose up -d --wait web' EXIT
+trap 'docker compose up -d --wait --wait-timeout 90 jungle-web' EXIT
 # Un rôle a pu changer ses propres réglages : ils ne sont pas dans la copie, on remet ceux d'origine.
 docker compose exec -T db sh /docker-entrypoint-initdb.d/20-roles.sh < /dev/null
 # Une seule transaction, validée seulement si la copie a été lue jusqu'au bout. Sinon, la base reste comme avant.
-{ echo "BEGIN; DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+{ echo "SET client_min_messages = warning; BEGIN; DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
   docker compose exec -T db pg_restore --no-owner --no-privileges --file=- < "$FILE" \
     && echo "TRUNCATE public.django_session; COMMIT; SELECT 'remise-faite';"      # une session volée ne revient pas
 } | docker compose exec -T db psql -U jungle_owner -d jungle --quiet -v ON_ERROR_STOP=1 | grep -q "remise-faite" \
