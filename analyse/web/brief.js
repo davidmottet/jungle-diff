@@ -10,6 +10,8 @@ const BRIEF_MARKS = {good: ["ok", "✓", "réussi"], bad: ["bad", "×", "raté"]
 // Garde ensemble un nombre et son mot (« 1 200 po », « 4 morts »), et les deux-points avec le mot d'avant.
 const briefText = text => String(text).replace(/(\d) (?=[a-zà-ÿ%])/g, "$1\u00a0").replace(/ à (?=\d)/g, " à\u00a0").replace(/ ([:;])/g, "\u00a0$1");
 
+let briefSwitch = null;            // passer du premier jet au résumé complet sans recharger la page (accueil.js s'en sert)
+
 function renderBrief() {
   let alive = true, timer = null, misses = 0, stage = null;
   let id = (location.hash.match(/^#\/bref\/([A-Za-z0-9_-]+)/) || [])[1] || "";
@@ -42,7 +44,8 @@ function renderBrief() {
     }
     misses = 0;
     // Le premier jet d'une partie enregistrée depuis : on passe à elle. Pas pendant une partie : app.js le fera au retour.
-    if (data.brief.full && data.brief.full !== id && !(Chain.last && Chain.last.in_game)) { briefSwitch(data.brief.full); return; }
+    const chain = typeof Chain === "undefined" ? null : Chain.last;          // accueil.js, absent du site
+    if (data.brief.full && data.brief.full !== id && !(chain && chain.in_game)) { briefSwitch(data.brief.full); return; }
     draw(data);
     if (data.brief.pending) timer = setTimeout(load, BRIEF_EVERY);
   }

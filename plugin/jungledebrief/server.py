@@ -776,7 +776,7 @@ def make_handler(app: App):
             path = unquote(url.path)
             try:
                 if path in ("/", "/index.html"):            # un lien vers l'appli, lui, reste permis
-                    return self._static("index.html")
+                    return self._static("complet.html" if pont.present() else "index.html")
                 if self._from_elsewhere():
                     return self._json({"error": "requête refusée"}, 403)
                 if path.startswith("/static/"):

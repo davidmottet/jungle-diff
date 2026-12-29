@@ -34,7 +34,7 @@ def test_the_page_runs_under_a_strict_policy(running):      # noqa: F811
     conn.close()
     assert "script-src 'self'" in policy and "style-src 'self'" in policy and "unsafe" not in policy
     assert not re.search(r"\son\w+=|\sstyle=|<style|https?://", page) and "<script>" not in page
-    for name in ("app.js", "style.js", "brief.js", "style.css", "style-page.css", "brief.css"):
+    for name in ("app.js", "style.js", "brief.js", "accueil.js", "style.css", "style-page.css", "brief.css", "accueil.css"):
         assert '"/static/%s"' % name in page
     for name in ("app.js", "style.js", "brief.js"):
         script = open(os.path.join(pont.web_dir(), name), encoding="utf-8").read()
@@ -52,8 +52,13 @@ def test_reprocess_without_images_redoes_the_debrief_from_the_tracks(running, si
     payload = wait_job(port, sid)
     assert payload["job"]["error"] is None and payload["job"]["progress"] == 1.0
     assert payload["analysis"]["app_version"] == payload["version"] and payload["analysis"]["story"]["moments"]
-    # sans trajets ni images, il n'y a plus rien à refaire
+    # les trajets du débrief perdus, ceux de la reconnaissance suffisent encore
     os.remove(os.path.join(d, "tracks.json"))
+    assert call(port, "POST", "/api/session/%s/reprocess" % sid, {}, POST)[1] == {"ok": True}
+    assert wait_job(port, sid)["job"]["error"] is None and os.path.exists(os.path.join(d, "tracks.json"))
+    # sans aucun trajet ni image, il n'y a plus rien à refaire
+    for name in ("tracks.json", "positions.json"):
+        os.remove(os.path.join(d, name))
     out = call(port, "POST", "/api/session/%s/reprocess" % sid, {}, POST)[1]
     assert out["ok"] is False and "effacées" in out["error"]
 

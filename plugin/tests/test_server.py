@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
 import threading
 import time
 
@@ -20,6 +21,25 @@ def test_state_shows_install_and_replays(running):      # noqa: F811
     assert abs(state["replays"][0]["length"] - 1553.0) < 0.01
     assert len(state["replays"][0]["players"]) == 10
     assert state["api"]["replay"] is False and state["sessions"] == [] and state["demo"] is False
+
+
+def test_the_page_of_the_plugin_alone(running):      # noqa: F811
+    """Une page complète à elle seule : ni script ni style dans le HTML, aucune adresse extérieure, aucun fichier manquant."""
+    conn = http.client.HTTPConnection("127.0.0.1", running["port"], timeout=20)
+    conn.request("GET", "/")
+    resp = conn.getresponse()
+    page, policy = resp.read().decode("utf-8"), resp.getheader("Content-Security-Policy")
+    conn.close()
+    assert resp.status == 200 and "script-src 'self'" in policy and "style-src 'self'" in policy and "unsafe" not in policy
+    assert not re.search(r"\son\w+=|\sstyle=|<style|https?://", page) and "<script>" not in page
+    wanted = re.findall(r'"/static/([^"]+)"', page)
+    assert wanted == ["base.css", "accueil.css", "base.js", "accueil.js"]
+    for name in wanted:
+        status, body = call(running["port"], "GET", "/static/" + name)
+        assert status == 200 and len(body) > 500
+        assert not any(word in body.decode("utf-8") for word in ("innerHTML", "insertAdjacentHTML", "eval(", "@import", "url("))
+    assert call(running["port"], "GET", "/static/app.js")[0] == 404                 # les pages du débrief sont ailleurs
+    assert call(running["port"], "GET", "/static/../server.py")[0] in (400, 404)
 
 
 def test_chain_and_brief_routes(running):      # noqa: F811
@@ -323,7 +343,7 @@ def test_other_websites_learn_nothing(running):      # noqa: F811
             assert call(port, "GET", path, headers={"Sec-Fetch-Site": where})[0] == 403, path
         for where in own:
             assert call(port, "GET", path, headers={"Sec-Fetch-Site": where} if where else {})[0] in (200, 404), path
-    assert call(port, "GET", "/", headers={"Sec-Fetch-Site": "cross-site"})[0] != 403      # un lien vers l'appli
+    assert call(port, "GET", "/", headers={"Sec-Fetch-Site": "cross-site"})[0] == 200      # un lien vers l'appli
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
     conn.request("GET", "/api/version")
     assert conn.getresponse().getheader("Cross-Origin-Resource-Policy") == "same-origin"

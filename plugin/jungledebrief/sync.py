@@ -430,18 +430,18 @@ class Outbox:
         d = self.host.session_dir(sid)
         meta = settings.read_json(os.path.join(d, "meta.json")) if d else None
         if not isinstance(meta, dict):
-            return {"ok": False, "error": "Débrief introuvable."}
+            return {"ok": False, "error": "Partie introuvable."}
         if not site:
             return {"ok": False, "error": "Aucun site n'est connecté : colle ton code de connexion sur l'accueil."}
         if meta.get("status") != "done":
-            return {"ok": False, "error": "Cette capture n'a pas de débrief à envoyer."}
+            return {"ok": False, "error": "Cette capture n'est pas prête à partir : l'analyse n'est pas finie."}
         if not self.allowed(meta, site):
             return {"ok": False, "error": "Une partie simulée ne part pas sur le site."}
         if not me_known(meta):
-            return {"ok": False, "error": "Choisis d'abord ton joueur dans ce débrief."}
+            return {"ok": False, "error": "Choisis d'abord ton joueur dans cette partie."}
         if self._superseded(sid, meta):
-            return {"ok": False, "error": "Tu as capturé cette partie à nouveau depuis : envoie le débrief le plus "
-                                          "récent."}
+            return {"ok": False, "error": "Tu as capturé cette partie à nouveau depuis : envoie la dernière "
+                                          "capture."}
         self._enqueue([sid], now=True)
         return {"ok": True, "queued": 1}
 
@@ -535,7 +535,7 @@ class Outbox:
             except SyncError as e:
                 error = e
             except Exception as e:              # une donnée inattendue ne doit pas arrêter la file
-                error = SyncError("Ce débrief n'a pas pu être préparé pour l'envoi (%s)." % type(e).__name__)
+                error = SyncError("Cette partie n'a pas pu être préparée pour l'envoi (%s)." % type(e).__name__)
             self._settle(sid, error)
 
     def _deliver(self, sid: str) -> SyncError | None:

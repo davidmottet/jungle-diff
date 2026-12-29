@@ -5,6 +5,7 @@ import ast
 import gzip
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -82,6 +83,31 @@ def test_what_depends_on_the_system_is_in_one_module():
             assert not words & {"osascript", "darwin", "win32"}, path
 
 
+def web(*parts: str) -> str:
+    with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_what_the_pages_share_stays_the_same_on_both_sides():
+    """Le plugin a sa copie des aides et des formes communes, pour pouvoir partir seul. Elle ne doit pas diverger."""
+    base, app = web("plugin", "jungledebrief", "web", "base.js"), web("analyse", "web", "app.js")
+    names = re.findall(r"^function (\w+)\(", base, re.M)
+    assert {"h", "put", "fmt", "plural", "list", "face"} <= set(names)
+    for name in names:
+        one = re.search(r"^function %s\(.*?(?:^}|}$)" % name, base, re.S | re.M).group(0)
+        assert one in app, name
+    style = web("analyse", "web", "style.css").splitlines()
+    for line in web("plugin", "jungledebrief", "web", "base.css").splitlines()[1:]:
+        assert not line or line in style, line
+
+
+def test_the_site_does_not_need_the_home_page_of_the_plugin():
+    for name in ("app.js", "style.js", "brief.js"):
+        script = web("analyse", "web", name)
+        assert "accueil.css" not in script and "renderHome()" not in script
+    assert not os.path.exists(os.path.join(ROOT, "analyse", "web", "index.html"))
+
+
 # ------------------------------------------------------------ le plugin seul, pour de vrai
 @pytest.fixture
 def alone(tmp_path):
@@ -131,6 +157,7 @@ def test_the_plugin_alone_starts_films_and_sends(alone):
                 return None
         state = until(up, 30, "le démarrage")
         assert state["analysis"] is False and state["demo"] is True
+        assert "accueil.js" in ask(base + "/") and "app.js" not in ask(base + "/")
         assert ask(base + "/api/site/connect", {"code": site.code})["ok"]
         assert ask(base + "/api/record/start", {"mode": "auto", "simulated": True, "speed": 40})["ok"]
         done = until(lambda: next((s for s in ask(base + "/api/state")["sessions"] if s["status"] == "done"), None), 240,
