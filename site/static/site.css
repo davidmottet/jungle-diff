@@ -61,7 +61,7 @@ a.button.primary { background: var(--accent); color: var(--on-accent); border-co
   .site-filters { width: 100%; }
   .site-filters select { flex: 1 1 170px; min-width: 0; }
   .site-home .session { row-gap: 0; }
-  .site-home .session button.quiet { padding: 6px 10px 6px 0; }
+  .site-home .session .quiet { padding: 6px 10px 6px 0; }
   ul.events li .small { margin-left: 0; flex-basis: 100%; }
   .pager { justify-content: space-between; flex-wrap: nowrap; }
   .pager button { padding-inline: 10px; white-space: nowrap; }

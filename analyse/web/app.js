@@ -421,7 +421,7 @@ async function renderDebrief(id, keep) {
           h("p", {}, "Ta partie est bien arrivée. Le débrief s'affiche ici tout seul dès qu'il est prêt.", lateNote)]
         : [h("h1", {text: "Pas encore de débrief"}), h("p", {text: JOB.text + " La partie, elle, est bien gardée. Le site réessaiera de lui-même après sa prochaine mise à jour."}),
           h("div", {class: "row"}, askButton("Réessayer", "primary")), jobSay],
-      coming ? h("p", {}, h("a", {class: "button", href: "#/bref/" + id, text: "Lire le résumé court en attendant"})) : null)));
+      coming && (meta.players || []).some(p => known(p.gold) || known(p.win)) ? h("p", {}, h("a", {class: "button", href: "#/bref/" + id, text: "Lire le résumé court en attendant"})) : null)));
     return;
   }
   if (!A || !data.tracks) {

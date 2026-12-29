@@ -196,6 +196,7 @@ def brief_page(request, pk):
         if not coming:
             told["missing"] = analyses.status(game, job)["text"] + " Ouvre la partie pour la relancer."
             told["action"] = {"text": "Ouvrir la partie", "tab": "conclusion"}
+            told["title"] = "Pas de résumé pour l'instant." if out["stage"] == "attente" else told["title"]
     elif job is None and told["case"] == "incomplet":
         told["missing"] = style.RESEND
     return JsonResponse(out)

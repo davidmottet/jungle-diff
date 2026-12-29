@@ -7,7 +7,7 @@ standard. En cas d'échec, il n'écrit que le genre d'erreur et l'endroit du cod
 import sys
 
 MEMORY, FAILED = 3, 4               # codes de sortie
-MAX_RESULT = 16 * 1024 * 1024       # un débrief d'une heure pèse environ 1 Mo
+MAX_RESULT = 10 * 1024 * 1024       # un débrief d'une heure pèse environ 1 Mo ; le plus gros vu, sur un relevé piégé, 7,4 Mo
 
 
 def debrief(data: bytes, me: str = "") -> bytes:
