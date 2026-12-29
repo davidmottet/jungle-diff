@@ -47,7 +47,7 @@ def test_the_known_cause_is_found(what, cause, mode, seed):
 @pytest.mark.parametrize("mode", ["client", "live", "minimap"])
 def test_when_icons_hide_each_other_it_finds_the_cause_or_keeps_quiet(what, cause, mode):
     got = [view(repeat(what, seed=s, hide=True), mode)["duo"]["cause"] for s in range(20, 28)]
-    assert set(got) <= {cause, "open"} and got.count(cause) >= (5 if mode == "client" else 1), got
+    assert set(got) <= {cause, "open"} and got.count(cause) >= (7 if mode == "client" else 1), got
 
 
 def test_when_the_lane_is_won_the_same_rules_read_the_other_duo():

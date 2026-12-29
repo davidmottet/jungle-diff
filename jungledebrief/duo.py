@@ -290,8 +290,14 @@ def _stayed(lane: Lane, victim: dict, mate: str) -> bool | None:
     """
     ctx, champ, t, team = lane.ctx, victim["champion"], victim["t"], victim["team"]
     here, there = lane.spot(victim), lane.seen(mate, t)
-    ks = [k for k in range(int(t), int(t - PARTED) - 1, -1) if ctx.raw(champ, k) is not None and ctx.raw(mate, k) is not None]
-    if here is None or there is None or not any(k <= t - 5 for k in ks):
+    if here is None or there is None:
+        return None
+    ks = [k for k in range(int(t), int(t - PARTED) - 1, -1)]
+    was = {k: progress(p, team) for k in ks for p in [lane.seen(mate, k, 0)] if p is not None}
+    if any(k <= t - PARTED / 2 for k in was) and max(was.values()) - progress(there, team) < STEP_UP:
+        return False                                 # l'autre n'a pas reculé
+    ks = [k for k in ks if ctx.raw(champ, k) is not None and ctx.raw(mate, k) is not None]
+    if not any(k <= t - 5 for k in ks):
         return None
     k = next((k for k in ks if geo.dist(ctx.raw(champ, k), ctx.raw(mate, k)) <= TOGETHER), None)
     if k is None:
