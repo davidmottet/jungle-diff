@@ -1189,7 +1189,8 @@ async function renderDebrief(id, keep) {
         C.sub ? h("p", {class: "sub", text: C.sub}) : null,
         ends.length || inside.length ? h("p", {class: "small"},
           ends.length ? ["Voir sur la carte : ", jumps(ends)] : null,
-          inside.length ? [ends.length ? h("br") : null, "Moments perdus dans cet intervalle : ", h("span", {class: "jumps"}, ...inside.map(m => momentBtn(m)))] : null) : null),
+          inside.length ? [ends.length ? h("br") : null, "Moments perdus dans cet intervalle : ", h("span", {class: "jumps"}, ...inside.map(m => momentBtn(m)))] : null) : null,
+        C.sector === "bot" && T.duo ? h("button", {class: "quiet more", text: "Voir le duo bot en lane", onclick: () => openDuo()}) : null),
       pairs.length ? h("div", {class: "versus" + (pairs.length > 1 ? " many" : "")}, ...pairs.map(d => h("button", {class: "pair", title: "Ouvrir le duel " + d.label,
           onclick: () => { view.duel = d.role; drawDuels(); showTab("duels"); }},
         h("span", {class: "pair-role", text: d.label}),
@@ -1363,17 +1364,20 @@ async function renderDebrief(id, keep) {
       return;
     }
     const C = T.conclusion, focus = T.duels.filter(d => C.focus.includes(d.us)).map(d => d.role);
-    if (!T.duels.some(d => d.role === view.duel)) {
-      view.duel = focus[0] || (T.duels.find(d => d.us === hero()) || T.duels[0]).role;
+    if (view.duel !== "DUO" && !T.duels.some(d => d.role === view.duel)) {
+      view.duel = focus.length === 2 && T.duo ? "DUO" : focus[0] || (T.duels.find(d => d.us === hero()) || T.duels[0]).role;
     }
-    const D = T.duels.find(d => d.role === view.duel), a = row10(D.us) || {}, b = row10(D.them) || {};
-    const picker = h("div", {class: "roles", role: "group", "aria-label": "Rôle comparé"}, ...T.duels.map(d => {
+    const bot = T.sectors.find(q => q.key === "bot");
+    const choices = T.duels.concat(bot ? [{role: "DUO", label: "Duo bot", verdict: bot.verdict}] : []);
+    const picker = h("div", {class: "roles", role: "group", "aria-label": "Rôle comparé"}, ...choices.map(d => {
       const [cls, sym, label] = STATE[d.verdict] || STATE.even;
       return h("button", {"aria-pressed": String(d.role === view.duel), class: focus.includes(d.role) ? "focus" : null, "data-role": d.role,
         title: d.label + " : " + label + (focus.includes(d.role) ? ", poste cité dans la conclusion" : ""),
         onclick: () => { view.duel = d.role; drawDuels(); duelCard.querySelector(`[data-role="${d.role}"]`).focus(); }},
         h("span", {text: d.label}), mark(cls, sym), h("span", {class: "sr", text: label}));
     }));
+    if (view.duel === "DUO") return drawDuo(T, picker);
+    const D = T.duels.find(d => d.role === view.duel), a = row10(D.us) || {}, b = row10(D.them) || {};
     const side = (c, p, cls) => h("div", {class: "side " + cls}, pic(c, "huge"),
       h("div", {}, h("div", {class: "small muted", text: isMe(c) ? "Toi" : cls === "ours" ? "Ton équipe" : "En face"}),
         h("strong", {class: "side-name", text: cname(c)}),
@@ -1408,8 +1412,53 @@ async function renderDebrief(id, keep) {
         side(D.them, b, "theirs")),
       D.rows.length ? null : h("p", {class: "empty", text: "Aucun chiffre à comparer pour ce rôle."}),
       ...groups.map(([t, rows]) => h("div", {class: "dgroup"}, h("h3", {text: t}), h("ul", {class: "drows"}, ...rows.map(line)))),
+      T.duo && ["BOTTOM", "UTILITY"].includes(D.role) ? h("button", {class: "quiet more", text: "Voir le duo bot : les combats en lane et ce qu'ils disent", onclick: () => openDuo()}) : null,
       h("p", {class: "small muted", style: {marginTop: "12px"}, text: "✓ et gras : chiffre à l'avantage de ce joueur." + (starred ? " * Dépend aussi du champion joué." : "") + " Clique sur une heure pour voir l'instant sur la carte."}),
       h("div", {class: "cols tight"}, deathsOf(D.us, a), deathsOf(D.them, b)));
+  }
+
+  // ---- le duo bot : ses combats en lane, et si on peut dire à cause de quoi elle s'est perdue
+  function openDuo() { view.duel = "DUO"; drawDuels(); showTab("duels"); }
+  const LANE_RESULT = {good: ["ok", "✓", "gagné"], bad: ["bad", "×", "perdu"], even: ["unknown", "=", "à égalité"]};
+  function drawDuo(T, picker) {
+    const B = T.duo, top = h("div", {class: "row between"}, h("h2", {text: "Duels par rôle"}), ruleLink("duobot"));
+    if (!B) {
+      put(duelCard, top, picker, ...(B === undefined ? missingLineup("la partie « Duo bot »")
+        : [h("p", {class: "empty", text: "Le support et l'ADC de chaque équipe n'ont pas pu être reconnus : pas de lecture du duo bot."})]));
+      return;
+    }
+    const pair = (cs, cls) => h("div", {class: "side " + cls}, h("div", {class: "duo-faces"}, ...cs.map(c => pic(c))),
+      h("div", {}, h("div", {class: "small muted", text: cls === "ours" ? "Ton équipe" : "En face"}),
+        h("strong", {class: "side-name", text: cs.map((c, i) => (isMe(c) ? (i ? "toi" : "Toi") : cname(c))).join(" et ")})));
+    const said = ["open", "even"].includes(B.cause) ? "Sans verdict" : "Ce qui revient le plus";
+    const fight = f => {
+      const [cls, sym, label] = LANE_RESULT[f.verdict] || LANE_RESULT.even;
+      return h("li", {}, h("details", {class: "lane-fight"},
+        h("summary", {}, h("span", {class: "lane-when", text: fmt(f.t)}), h("span", {class: "verdict"}, mark(cls, sym), label), h("span", {class: "lane-title", text: f.title}),
+          f.tags.length ? h("span", {class: "tags"}, ...f.tags.map(t => h("span", {class: "tag", text: t}))) : null),
+        h("dl", {class: "facts"}, ...f.rows.flatMap(r => [h("dt", {text: r.label}), h("dd", {}, ...emph(r.text))])),
+        h("p", {class: "small"}, "Voir sur la carte : ", jumps([f.t]))));
+    };
+    const half = (n, times, cls) => h("div", {class: "dr " + cls}, h("div", {class: "dr-top"}, h("span", {class: "dr-v", text: String(n)})), jumps(times));
+    put(duelCard, top,
+      h("p", {class: "small muted", text: "Le support et l'ADC pris ensemble, surtout en début de partie. Les dix joueurs suivent les mêmes règles."}),
+      picker,
+      h("div", {class: "faceoff"}, pair(B.us, "ours"), h("div", {class: "faceoff-mid"}, stateBadge((T.sectors.find(q => q.key === "bot") || {}).verdict)), pair(B.them, "theirs")),
+      h("div", {class: "lane-verdict arg"}, h("div", {class: "small muted", text: said}), h("p", {class: "lane-say", text: B.headline}),
+        B.why ? h("p", {}, ...emph(B.why)) : null,
+        B.note ? h("p", {class: "small muted", text: B.note}) : null,
+        B.evidence.length ? h("ul", {}, ...B.evidence.map(e => h("li", {}, h("p", {}, ...emph(e.text)), jumps(e.times)))) : null,
+        B.jungler ? h("div", {class: "lane-jungle"}, h("h3", {text: "Et la jungle"}), h("p", {}, ...emph(B.jungler.text)), jumps(B.jungler.times)) : null,
+        h("p", {class: "limits", text: B.caution}),
+        B.missing.length ? h("ul", {class: "lane-missing small muted"}, ...B.missing.map(t => h("li", {text: t}))) : null),
+      h("div", {class: "dgroup"}, h("h3", {text: `Les combats au bot, de ${fmt(B.window[0])} à ${fmt(B.window[1])}`}),
+        B.fights.length ? h("ol", {class: "lane-fights"}, ...B.fights.map(fight)) : h("p", {class: "empty", text: "Aucune mort repérée au bot pendant ce temps."})),
+      !B.fights.length ? null : h("div", {class: "dgroup"}, h("h3", {text: "Les situations qui reviennent"}),
+        h("ul", {class: "drows"}, ...B.counts.filter(r => r.a || r.b).map(r => h("li", {}, half(r.a, r.times_a, "a"), h("div", {class: "dr-l", text: r.label}), half(r.b, r.times_b, "b")))),
+        h("p", {class: "small muted", text: "Ton équipe à gauche, celle d'en face à droite. Un même combat peut compter dans plusieurs lignes. Ce qui n'arrive à personne n'est pas affiché."})),
+      B.draft.length ? h("div", {class: "dgroup arg lane-draft"}, h("h3", {text: "Le contexte : l'assemblage des champions"}),
+        h("ul", {}, ...B.draft.map(i => h("li", {class: "with-icon"}, mark(i.sign ? "bad" : "unknown", i.sign ? "!" : "i"), h("div", {}, h("p", {}, ...emph(i.text), i.sign ? h("span", {class: "aside", text: " Joue contre ton équipe."}) : null))))),
+        h("p", {class: "small muted", text: "Chiffres de toute la partie. La draft aide à comprendre, elle n'excuse ni n'accuse. Les profils de champions sont des choix écrits à la main."})) : null);
   }
 
   // ---- tableau des dix joueurs

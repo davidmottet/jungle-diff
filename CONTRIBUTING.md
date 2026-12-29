@@ -25,6 +25,8 @@ Les règles appliquées aujourd'hui sont dans [docs/REGLES.md](docs/REGLES.md). 
 |---|---|
 | Points des duels, poste désigné, conclusion | `analyse/lineup.py` |
 | Ce qui fait un moment clé, son poids, « tu pouvais y faire quelque chose ? » | `analyse/story.py` |
+| Duo bot : combats de lane, cause d'une lane perdue, signes de draft | `analyse/duo.py` |
+| Profils de champions, écrits à la main | `analyse/data/profils.json` |
 | Camps, passages en lane, morts lues sur la minimap | `analyse/jungle.py` |
 | Or gardé, passages à la boutique | `analyse/economy.py` |
 | Chiffres du bilan de fin et leur ordre | `analyse/scoreboard.py` |
@@ -41,6 +43,33 @@ texte ne suit plus, puis lance `python outils/regles_en_markdown.py`.
 
 Pour voir l'effet de ta règle sur des dizaines de parties : change-la, puis relance ton site d'essai (`docker compose up -d --build` dans
 `site/`). Il refait toutes ses analyses tout seul, à partir des mêmes mesures.
+
+## Proposer un autre profil de champion
+
+La partie « Duo bot » donne un contexte de draft. Il s'appuie d'abord sur les chiffres de la partie, et un peu sur
+`analyse/data/profils.json` : un champion par ligne, avec quelques traits.
+
+```json
+"Jinx": ["portee_moyenne", "a_proteger", "cible", "anti_solide"],
+```
+
+Les traits possibles et leur sens sont en tête du fichier. Ce sont des choix, pas des chiffres du jeu.
+
+- Un champion absent ne produit aucune phrase : mieux vaut pas de ligne qu'une ligne au hasard.
+- Une liste vide (`[]`) veut dire : connu, mais aucun de ces traits ne le décrit bien.
+- Le nom est l'identifiant du champion dans les données du jeu, celui de son portrait (`LeeSin`, `MonkeyKing`).
+- Une seule portée par champion. `cible` et `a_viser` s'excluent : dans le doute, ne mets ni l'un ni l'autre. `engage_sur` va
+  toujours avec `engage`. Les autres traits se cumulent.
+- Dans la PR, dis pourquoi le profil actuel trompe, et sur quelle partie.
+
+`python -m pytest analyse/tests/test_duo.py` vérifie la forme du fichier.
+
+## Changer ce qui désigne quelqu'un au bot
+
+C'est l'endroit où une erreur blesse le plus. Avant de toucher à un seuil de `duo.py`, mesure deux choses avec
+`analyse/tests/duogame.py` : la cause connue est retrouvée ou tue, et une lane tirée au hasard n'accuse presque jamais personne.
+Donne les deux chiffres dans la PR. Pense aussi à qui fait bien son travail : tenir pendant que l'autre recule, revenir de la base,
+aider ailleurs, avancer avec son jungler. `test_nobody_is_blamed_for_the_right_move` les garde.
 
 ## Idées ouvertes
 
