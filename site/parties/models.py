@@ -1,7 +1,9 @@
 """Les tables du site : comptes, parties reçues, ce qu'on en tire, images dédoublonnées et appareils.
 
-Le débrief compressé (`Game.payload`) est la source. `PlayerStat`, `Moment` et `Game.digest` en sont tirés ici, dans la
-même transaction que la partie, et se refont à tout moment (commande `refaire_calculs`).
+Le relevé (`Releve.data`), ce que le plugin a mesuré, est la source. L'analyse en tire le débrief (`Game.payload`), et le
+débrief donne `PlayerStat`, `Moment` et `Game.digest`, dans la même transaction. Tout se refait à tout moment, sans le
+plugin (commande `reanalyser`). Les parties reçues avant la version 0.7 n'ont pas de relevé : leur débrief reste lisible,
+et seules leurs tables se refont.
 
 Les règles importantes sont aussi écrites dans la base (contraintes) : une erreur de code ne peut pas y ranger n'importe
 quoi. Un index n'existe que s'il sert à une requête du site ; ceux des contraintes d'unicité remplacent celui de la clé
@@ -50,8 +52,9 @@ class User(AbstractUser):
 
     def usage(self) -> dict:
         games = self.games.aggregate(n=models.Count("pk"), size=Sum("size"))
+        releves = Releve.objects.filter(game__user=self).aggregate(size=Sum("size"))
         pictures = self.pictures.aggregate(size=Sum("size"))
-        return {"games": games["n"], "bytes": (games["size"] or 0) + (pictures["size"] or 0)}
+        return {"games": games["n"], "bytes": sum(part["size"] or 0 for part in (games, releves, pictures))}
 
 
 class Picture(models.Model):
@@ -89,7 +92,7 @@ class Picture(models.Model):
 
 
 class Game(models.Model):
-    """Une partie analysée sur le Mac, telle qu'elle a été reçue. Qui l'a jouée est dans `PlayerStat` (is_me)."""
+    """Une partie et son débrief. Ce que le plugin a envoyé est dans `Releve` ; qui a joué, dans `PlayerStat` (is_me)."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="games", db_index=False)
     uid = models.CharField(max_length=64)                      # empreinte choisie par l'appli, la même à chaque renvoi
@@ -97,13 +100,13 @@ class Game(models.Model):
     simulated = models.BooleanField(default=False)
     created = models.DateTimeField()                           # date de la capture
     received = models.DateTimeField()
-    app_version = models.CharField(max_length=20)              # version de l'appli qui a fait l'analyse
+    app_version = models.CharField(max_length=20)              # version du plugin qui l'a envoyée
     win = models.BooleanField(null=True)                       # nul : résultat inconnu
     length = models.FloatField()                               # secondes de jeu
     digest = models.JSONField(null=True)                       # résumé de analyse.style, calculé ici
     skipped = models.CharField(max_length=20, blank=True)      # pourquoi elle ne compte pas dans le style de jeu
-    computed_version = models.CharField(max_length=20, blank=True)     # version du site qui a fait les calculs
-    payload = models.BinaryField()                             # {"meta", "analysis", "tracks"} compressé
+    computed_version = models.CharField(max_length=20, blank=True)     # l'analyse d'où viennent les calculs ; vide : aucune
+    payload = models.BinaryField()                             # {"meta", "analysis", "tracks"} compressé (analyses.py)
     size = models.PositiveIntegerField()
     map = models.ForeignKey(Picture, null=True, on_delete=models.SET_NULL, related_name="+")
 
@@ -122,6 +125,50 @@ class Game(models.Model):
 
     def documents(self) -> dict:
         return json.loads(self.payload_bytes())
+
+
+class State(models.TextChoices):
+    WAITING = "waiting", "en attente"
+    RUNNING = "running", "en cours"
+    DONE = "done", "faite"
+    FAILED = "failed", "ratée"
+
+
+class Releve(models.Model):
+    """Ce que le plugin a mesuré pendant une partie, sans les images, et où en est son analyse : c'est la file d'attente.
+
+    Une table à part : la version 0.6 du site, qui ne la connaît pas, marche encore après un retour en arrière. C'est
+    pour la même raison que la base efface elle-même un relevé avec sa partie (ON DELETE CASCADE, dans la migration).
+    """
+    game = models.OneToOneField(Game, primary_key=True, on_delete=models.CASCADE, related_name="releve",
+                                db_constraint=False)
+    plugin = models.CharField(max_length=20)                   # version du plugin
+    data = models.BinaryField()                                # docs/RELEVE.md, compressé, sans carte ni portraits
+    size = models.PositiveIntegerField()
+    sent_me = models.CharField(max_length=30, blank=True)      # le joueur désigné par le plugin ; vide : personne
+    chosen = models.CharField(max_length=30, blank=True)       # celui choisi sur le site, qui passe avant
+    state = models.CharField(max_length=7, choices=State.choices, default=State.WAITING)
+    ticket = models.PositiveIntegerField(default=1)            # change à chaque demande : un résultat périmé est jeté
+    background = models.BooleanField(default=False)            # personne n'attend : les autres passent devant
+    asked = models.DateTimeField()
+    started = models.DateTimeField(null=True)
+    tries = models.PositiveSmallIntegerField(default=0)
+    version = models.CharField(max_length=20, blank=True)      # l'analyse du dernier essai, réussi ou non
+    error = models.CharField(max_length=10, blank=True)        # clé de analyses.ERRORS
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(state__in=State.values), name="releve_etat"),
+            models.CheckConstraint(condition=Q(size__gt=0), name="releve_poids"),
+            models.CheckConstraint(condition=Q(sent_me="") | Q(sent_me__regex=CHAMPION), name="releve_joueur"),
+            models.CheckConstraint(condition=Q(chosen="") | Q(chosen__regex=CHAMPION), name="releve_choix"),
+        ]
+        indexes = [models.Index(fields=["background", "asked"], name="releve_file",
+                                condition=Q(state__in=("waiting", "running")))]
+
+    @property
+    def me(self) -> str:
+        return self.chosen or self.sent_me
 
 
 class Portrait(models.Model):

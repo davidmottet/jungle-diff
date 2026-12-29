@@ -284,7 +284,7 @@ def test_the_token_shows_up_nowhere(site, monkeypatch, capsys):      # noqa: F81
     assert TOKEN not in seen + out.out + out.err and TOKEN[3:20] not in seen + out.out + out.err
     with open(os.path.join(d, "log.txt"), encoding="utf-8") as f:
         log = f.read()
-    assert "Débrief envoyé au site." in log and "localhost" not in log                   # ni l'adresse du site
+    assert "Partie envoyée au site." in log and "localhost" not in log                   # ni l'adresse du site
     # le jeton part dans l'en-tête, jamais dans l'adresse ni dans le corps
     assert all(TOKEN not in path for _m, path, _h in site.requests) and TOKEN not in json.dumps(site.posts)
 

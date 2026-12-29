@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from simulation import app_home, fake_install, run_simulated_capture      # noqa: F401  (app_home, fake_install : fixtures)
+from simulation import app_home, fake_install, no_download, run_simulated_capture      # noqa: F401  (fixtures)
 from jungledebrief import pont
 
 

@@ -14,8 +14,8 @@ Riot, qui mènerait aux dix joueurs, est remplacé par un simple rang. Le fichie
 est lisible par toi seul, et l'outil refuse de l'écrire à un endroit que git pourrait envoyer.
 
 Le fichier : du JSON compressé, une ligne par partie, {"compte":"joueur","partie":{…}}, où « partie » est un relevé
-(docs/RELEVE.md), comme le plugin les envoie au site : c'est le site qui en fait l'analyse. « partie » vaut null pour un compte sans partie. Il se charge avec la commande
-`charger_essai` du site.
+(docs/RELEVE.md), comme le plugin les envoie au site : c'est le site qui en fait l'analyse, une fois le
+fichier chargé. « partie » vaut null pour un compte sans partie. Il se charge avec la commande `charger_essai` du site.
 """
 from __future__ import annotations
 

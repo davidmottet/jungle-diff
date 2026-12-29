@@ -1,9 +1,12 @@
-"""Réception des parties envoyées par l'appli Mac (jeton d'appareil, jamais de cookie)."""
+"""Réception des relevés envoyés par le plugin (jeton d'appareil, jamais de cookie).
+
+Rien n'est analysé ici : la partie est contrôlée, rangée, et mise dans la file du service d'analyse (analyses.py).
+"""
 from __future__ import annotations
 
 import logging
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
@@ -12,8 +15,8 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
-from . import errors, journal, limits, package, tables
-from .models import Device, EventKind, Game, Picture, Portrait
+from . import analyses, errors, journal, limits, package
+from .models import Device, EventKind, Game, Picture, Portrait, Releve, State
 
 log = logging.getLogger(__name__)
 _BEARER = re.compile(r"Bearer (jd_[A-Za-z0-9_-]{43})")
@@ -86,7 +89,7 @@ def _games(request, device: Device):
         game, created = store(request, device, package.read(body))
     except package.Refused as e:
         return _error(e.message, e.status)
-    log.info("Partie reçue (%s, %d Ko).", "nouvelle" if created else "remplacée", game.size // 1000)
+    log.info("Partie reçue (%s, %d Ko).", "nouvelle" if created else "remplacée", len(body) // 1000)
     return JsonResponse({"ok": True, "id": str(game.pk), "url": f"/#/d/{game.pk}", "created": created},
                         status=201 if created else 200)
 
@@ -110,11 +113,14 @@ def store(request, device: Device, pack: package.Package) -> tuple[Game, bool]:
 def keep(user, pack: package.Package) -> tuple[Game, bool]:
     """Range la partie, ou remplace celle qui a le même identifiant dans ce compte. Sert aussi à la base d'essai."""
     user.lock()
-    game, created = Game.objects.update_or_create(user=user, uid=pack.uid, defaults={
-        "order": pack.order, "simulated": pack.simulated, "created": pack.created, "received": timezone.now(),
-        "app_version": pack.app_version, "win": pack.win, "length": pack.length, "payload": pack.payload,
-        "size": len(pack.payload), "map": Picture.keep(user, pack.map) if pack.map else None})
-    tables.fill(game, pack.meta, pack.analysis)
+    releve = pack.releve
+    known = {"order": releve["order"], "simulated": releve["simulated"], "app_version": releve["plugin"],
+             "created": datetime.fromtimestamp(releve["created"], UTC), "received": timezone.now(),
+             "map": Picture.keep(user, pack.map) if pack.map else None}
+    game, created = Game.objects.defer("payload", "digest").update_or_create(
+        user=user, uid=releve["uid"], defaults=known,
+        create_defaults={**known, "length": releve["capture"]["length"], "payload": b"{}", "size": 1})
+    _queue(game, pack)
     game.portraits.all().delete()
     Portrait.objects.bulk_create(Portrait(game=game, champion=champion, picture=Picture.keep(user, image))
                                  for champion, image in pack.portraits.items())
@@ -126,6 +132,24 @@ def keep(user, pack: package.Package) -> tuple[Game, bool]:
     if usage["bytes"] > settings.JD_MAX_BYTES:
         raise package.Refused("Ton compte n'a plus de place : supprime des parties sur le site.", 413)
     return game, created
+
+
+def _queue(game: Game, pack: package.Package) -> None:
+    """Range le relevé et demande son analyse. Le débrief déjà là reste en place jusqu'au suivant."""
+    me = (pack.releve["me"] or {}).get("champion", "")
+    job = Releve.objects.select_for_update().filter(pk=game.pk).first() or Releve(game=game, ticket=0)
+    if job.ticket and bytes(job.data) == pack.data and job.state == State.DONE and game.computed_version == job.version:
+        return                                             # le même relevé, déjà analysé
+    if me != job.sent_me:                                  # joueur corrigé sur le Mac : c'est le dernier choix qui compte
+        job.chosen = ""
+    if job.chosen not in {p["champion"] for p in pack.releve["players"]}:
+        job.chosen = ""
+    job.data, job.size, job.plugin, job.sent_me = pack.data, len(pack.data), pack.releve["plugin"], me
+    job.state, job.ticket, job.background, job.asked = State.WAITING, job.ticket + 1, False, timezone.now()
+    job.started, job.tries, job.error = None, 0, ""
+    job.save()
+    if not game.computed_version:                          # jamais analysée : la liste montre au moins ses chiffres de fin
+        analyses.put_stand_in(game, job)
 
 
 ping = _with_device(_ping, ("GET",))

@@ -9,6 +9,4 @@ $PY manage.py migrate --check >/dev/null || {
   sleep 5
   exit 1
 }
-# Après une mise à jour, les calculs sont refaits pendant que le site tourne déjà.
-( $PY manage.py refaire_calculs || echo "Des parties n'ont pas pu être recalculées ; le site tourne quand même." >&2 ) &
 exec /venv/bin/gunicorn config.wsgi

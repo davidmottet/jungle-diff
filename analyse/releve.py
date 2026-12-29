@@ -394,6 +394,12 @@ def _held(item, what: str) -> list:
     return [_int(item[0], what, 0, 10 ** 9), _int(item[1], what, 0, 1000), _opt(item[2], what, 0, 1e6)]
 
 
+def _figures(row: dict, what: str) -> dict:
+    """Des chiffres du client, et parfois une position. Un texte ou une liste à la place d'un chiffre ne sert à rien."""
+    return {k: v for k, v in _flat(row, what).items()
+            if v is None or (type(v) is dict if k == "position" else not isinstance(v, (str, list, dict)))}
+
+
 def _flat(row: dict, what: str) -> dict:
     """Un objet du client : des nombres, des oui/non, des mots fixes du jeu, une position, une liste de numéros."""
     out = {}
@@ -426,13 +432,13 @@ def _client(c, known: list[str]) -> dict | None:
     for p in _list(c.get("participants") or [], what, 20):
         p = _dict(p, what)
         participants.append({"participantId": _int(p.get("participantId"), what, 0, 1000),
-                             "stats": None if p.get("stats") is None else _flat(p["stats"], what)})
+                             "stats": None if p.get("stats") is None else _figures(p["stats"], what)})
     frames, events = [], 0
     for f in _list(c.get("frames") or [], what, 2000):
         f = _dict(f, what)
         rows = {}
         for k, v in _dict(f.get("participantFrames") or {}, what, 20).items():
-            rows[_match(k, re.compile(r"[0-9]{1,3}"), what)] = _flat(v, what)
+            rows[_match(k, re.compile(r"[0-9]{1,3}"), what)] = _figures(v, what)
         told = [_flat(e, what) for e in _list(f.get("events") or [], what, MAX_EVENTS)]
         events += len(told)
         frames.append({"timestamp": _num(f.get("timestamp"), what, -1e6, 1e9), "participantFrames": rows, "events": told})

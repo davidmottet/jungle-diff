@@ -75,8 +75,8 @@ function renderBrief() {
 
   function draw({stage: now, brief: B, progress: P}) {
     const early = now !== "complet", waiting = B.pending && early;
-    const label = now === "premier" ? "Premier jet" : now === "attente" ? "En attente" : null;
-    fill("bar", [now, B.seconds, B.simulated], () => [
+    const label = now === "premier" ? "Premier jet" : now === "attente" && B.pending ? "En attente" : null;
+    fill("bar", [now, B.pending, B.seconds, B.simulated], () => [
       h("a", {class: "st-back", href: "#/", text: "← Accueil"}),
       h("span", {class: "br-when"}, label ? h("span", {class: "tag" + (waiting ? " br-live" : ""), text: label}) : null,
         B.simulated ? h("span", {class: "tag", text: "Partie simulée"}) : null,
@@ -93,7 +93,7 @@ function renderBrief() {
     fill("foot", [B.note, B.missing, B.action, now, id], () => [
       B.missing ? h("p", {class: early ? "br-missing" : "br-missing br-warn", text: B.missing}) : null,
       B.note ? h("p", {class: "muted", text: B.note}) : null,
-      now === "complet" ? h("p", {}, h("a", {class: "button br-open", href: "#/d/" + id + "/" + (B.action ? B.action.tab : "conclusion"),
+      now === "complet" || B.action ? h("p", {}, h("a", {class: "button br-open", href: "#/d/" + id + "/" + (B.action ? B.action.tab : "conclusion"),
         text: B.action ? B.action.text : "Ouvrir le débrief"})) : null]);
     fill("line", P, () => P ? line(P) : []);
     const open = S.more.querySelector("details[open]");

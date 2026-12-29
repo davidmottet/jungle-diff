@@ -3,7 +3,8 @@
 // Script classique : ses fonctions sont partagées avec style.js et brief.js, puis avec la page d'accueil : site.js sur le
 // site, accueil.js (dans le plugin) sur un ordinateur où les deux moitiés sont là.
 const SITE = document.body.dataset.site === "1";
-const ON_MAC = "ça se fait sur ton Mac, dans l'appli. Le débrief est ensuite renvoyé ici.";
+const ON_MAC = "ça se fait sur ton Mac, dans l'appli, qui renvoie ensuite la partie ici.";
+const LOOK_EVERY = 2000;           // ms entre deux regards sur une analyse en cours, sur le site
 const NO_ANSWER = SITE ? "Le site ne répond pas. Réessaie dans un instant."
   : "Vérifie que l'appli tourne toujours dans le Terminal.";
 const $app = document.getElementById("app");
@@ -241,7 +242,7 @@ function route() {
   const m = location.hash.match(/^#\/d\/([A-Za-z0-9_-]+)/);
   const rule = location.hash.match(/^#\/regles(?:\/([a-z]+))?/);
   const style = /^#\/style(?:$|[/?])/.test(location.hash);
-  const brief = !SITE && /^#\/bref\/[A-Za-z0-9_-]+/.test(location.hash);
+  const brief = /^#\/bref\/[A-Za-z0-9_-]+/.test(location.hash);
   document.querySelectorAll(".top-link").forEach(a => {
     const here = (style && a.hash === "#/style") || (rule && a.hash === "#/regles") || (!m && !rule && !style && !brief && a.hash === "#/");
     if (here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
@@ -305,15 +306,21 @@ async function renderRules(wanted) {
 }
 
 // ================================================================= débrief
-async function renderDebrief(id) {
+// `keep` : la page est refaite sur place (nouvelle analyse), à cette hauteur (`y`) et avec le clavier au même endroit (`focus`).
+async function renderDebrief(id, keep) {
   let alive = true;
   const wantedHash = location.hash;
   const cleanups = [];
   stopView = () => { alive = false; cleanups.forEach(f => f()); };
-  put($app, h("p", {class: "muted", text: "Chargement du débrief…"}));
+  if (keep === undefined) put($app, h("p", {class: "muted", text: "Chargement du débrief…"}));
   let data;
-  try { data = await api("/api/session/" + id); } catch (e) { data = null; }
-  if (!alive) return;
+  for (;;) {
+    try { data = await api("/api/session/" + id); } catch (e) { data = null; }
+    if (!alive) return;
+    if (data || keep === undefined) break;
+    await new Promise(done => setTimeout(done, LOOK_EVERY));        // un trou de réseau : ce qui est affiché reste, on redemande
+    if (!alive) return;
+  }
   const back = h("a", {href: "#/", text: "← Retour"});
   if (!data || data.error) {
     put($app, h("div", {class: "stack"}, back, h("p", {text: "Ce débrief est introuvable."})));
@@ -338,12 +345,57 @@ async function renderDebrief(id) {
     };
     setTimeout(wait, 500);
   }});
-  const READONLY = !!data.readonly;            // sur le site : tout se lit, rien ne se change
+  const READONLY = !!data.readonly;            // sur le site : pas d'images, ni de fichier de diagnostic
+  // Sur le site, l'analyse se fait à part. « alone » : partie envoyée par une ancienne appli, sans de quoi refaire l'analyse.
+  const JOB = data.site || null;
+  const coming = !!JOB && (JOB.state === "waiting" || JOB.state === "running");
+  const canChoose = !READONLY || !!(JOB && JOB.state !== "alone");
+  const TOO_OLD = "Cette partie vient d'une ancienne version de l'appli. Pour changer de joueur ou refaire l'analyse, renvoie-la depuis l'appli à jour.";
+  const again = () => {
+    const el = document.activeElement, held = el && el !== document.body && $app.contains(el);
+    // Un bouton qui vient de servir est désactivé, et a donc déjà perdu le clavier : on revient alors à ce qui l'a ouvert.
+    const focus = !held ? (used && (() => $app.querySelector(used))) : el.id ? () => document.getElementById(el.id)
+      : () => [...$app.querySelectorAll(el.tagName)].find(x => x.textContent === el.textContent && x.className === el.className);
+    const y = window.scrollY;
+    stopView();
+    renderDebrief(id, {y, focus});
+  };
+  let used = null;
+  const jobSay = h("p", {class: "small wrong", role: "alert", hidden: true});
+  const askButton = (label, cls) => h("button", {text: label, class: cls || null, onclick: async e => {
+    e.target.disabled = true;
+    used = "[role=tab][aria-selected=true]";
+    let r;
+    try { r = await api("/api/session/" + id + "/analyse", {}); } catch (err) { r = {}; }
+    if (!alive) return;
+    if (r.ok) { again(); return; }
+    jobSay.textContent = r.error || NO_ANSWER;
+    jobSay.hidden = false;
+    e.target.disabled = false;
+  }});
+  const lateNote = h("span", {hidden: !(JOB && JOB.late), text: " C'est plus long que d'habitude. Tu peux fermer cette page : l'analyse se fait sans elle."});
+  // Une analyse est en route : on regarde de temps en temps, et la page se refait quand elle est prête.
+  function watch() {
+    let timer = null;
+    cleanups.push(() => clearTimeout(timer));
+    const look = async () => {
+      let st = null;
+      if (!document.hidden) { try { st = await api("/api/session/" + id + "/state"); } catch (e) { st = null; } }
+      if (!alive) return;
+      if (st && (st.state === "done" || st.state === "failed" || st.state === "alone" || st.ok === false)) { again(); return; }
+      if (st) lateNote.hidden = !st.late;
+      timer = setTimeout(look, LOOK_EVERY);
+    };
+    timer = setTimeout(look, LOOK_EVERY);
+  }
+  if (coming) watch();
   const images = data.images || {};
   const canRedo = !READONLY && (data.has_frames || !!(A && data.tracks));
   const onMac = what => h("p", {class: "small muted", text: what + " " + ON_MAC});
   const redoButton = cls => jobButton("Relancer l'analyse", "reprocess", "Impossible de relancer l'analyse.", cls);
-  const actions = () => READONLY ? onMac("Relancer l'analyse, changer de joueur ou effacer les images :") : h("div", {class: "row"},
+  const actions = () => READONLY ? (canChoose ? h("div", {}, h("p", {class: "small muted", text: "Le site garde les mesures de cette partie : il peut refaire son analyse sans l'appli."}),
+    h("div", {class: "row"}, coming ? h("span", {class: "tag br-live", text: "Analyse en cours"}) : askButton("Refaire l'analyse")), jobSay)
+    : h("p", {class: "small muted", text: TOO_OLD})) : h("div", {class: "row"},
     canRedo ? redoButton() : null,
     h("a", {class: "button", href: "/api/session/" + id + "/diagnostic.zip", text: "Télécharger le fichier de diagnostic"}));
   // Images filmées : quand elles seront effacées, et ce qu'on perd avec elles.
@@ -372,6 +424,20 @@ async function renderDebrief(id) {
         say.hidden = false;
         e.target.disabled = false;
       }}), images.busy ? h("span", {class: "small muted", text: "Une analyse est en cours : attends qu'elle soit finie."}) : null), say);
+  }
+  if (JOB && (!A || !data.tracks)) {
+    const su = meta.summary || {}, name = su.champion_name || su.champion;
+    const res = su.win === true ? "Victoire" : su.win === false ? "Défaite" : null;
+    document.title = "Jungle Diff";
+    put($app, h("div", {class: "stack"}, back, h("section", {class: "card lead job-card", role: "status"},
+      h("div", {class: "row"}, su.champion ? face(id, su.champion, name) : null,
+        h("p", {class: "small muted", text: [name, res, fmtDate(meta.created), "durée " + fmt(meta.length)].filter(Boolean).join(" · ")})),
+      coming ? [h("h1", {}, h("span", {class: "br-live"}), "Analyse en cours"),
+          h("p", {}, "Ta partie est bien arrivée. Le débrief s'affiche ici tout seul dès qu'il est prêt.", lateNote)]
+        : [h("h1", {text: "Pas encore de débrief"}), h("p", {text: JOB.text + " La partie, elle, est bien gardée. Le site réessaiera de lui-même après sa prochaine mise à jour."}),
+          h("div", {class: "row"}, askButton("Réessayer", "primary")), jobSay],
+      coming && (meta.players || []).some(p => known(p.gold) || known(p.win)) ? h("p", {}, h("a", {class: "button", href: "#/bref/" + id, text: "Lire le résumé court en attendant"})) : null)));
+    return;
   }
   if (!A || !data.tracks) {
     put($app, h("div", {class: "stack"}, back,
@@ -504,6 +570,10 @@ async function renderDebrief(id) {
   if (meta.game_version) titleBits.push("version du jeu " + String(meta.game_version).split(".").slice(0, 2).join("."));
   const banners = h("div", {class: "stack"});
   if (meta.simulated) banners.append(h("div", {class: "banner", text: "Partie simulée, créée pour tester l'appli : ce n'est pas une vraie partie et les champions sont fictifs."}));
+  if (coming) banners.append(h("div", {class: "banner job-banner", role: "status"}, h("span", {class: "br-live"}), h("strong", {text: "Analyse en cours. "}),
+    JOB.chosen && !(A.me && A.me.champion === JOB.chosen) ? "Le débrief se refait du point de vue de " + cname(JOB.chosen) + "." : "Ce que tu lis est le débrief d'avant : le nouveau prendra sa place tout seul.", lateNote));
+  else if (JOB && JOB.state === "failed") banners.append(h("div", {class: "banner job-banner"}, h("p", {text: JOB.text + " Ce que tu lis est le débrief d'avant."}),
+    h("div", {class: "row"}, askButton("Réessayer")), jobSay));
   for (const w of A.warnings || []) banners.append(h("div", {class: "banner", text: w}));
 
   // Qui es-tu ? Le replay donne les dix joueurs, pas lequel l'a enregistré : ce choix se fait ici.
@@ -517,7 +587,8 @@ async function renderDebrief(id) {
     let r;
     try { r = await api("/api/session/" + id + "/me", {champion: p.champion}); } catch (e) { r = {ok: false}; }
     if (!alive) return;
-    if (r.ok) { route(); return; }
+    used = ".me-box button";
+    if (r.ok) { if (SITE) again(); else route(); return; }
     put(whoState, r.error || "Le changement n'a pas pu être fait. " + NO_ANSWER);
     whoCard.querySelectorAll("button").forEach(b => { b.disabled = false; });
   };
@@ -532,7 +603,7 @@ async function renderDebrief(id) {
     })));
   const whoCard = h("section", {class: "card who-card", id: "qui", hidden: !!A.me, "aria-label": "Choisir ton joueur"},
     h("h2", {text: "Qui étais-tu dans cette partie ?"}),
-    h("p", {class: "small muted", text: "Le replay contient les dix joueurs, mais il ne dit pas lequel est toi. Choisis-toi : le débrief est refait de ton point de vue, et ton pseudo est retenu pour les prochaines captures."
+    h("p", {class: "small muted", text: "Le replay contient les dix joueurs, mais il ne dit pas lequel est toi. Choisis-toi : le débrief est refait de ton point de vue" + (SITE ? "." : ", et ton pseudo est retenu pour les prochaines captures.")
       + (A.me ? "" : " En attendant, il suit le jungler de l'équipe bleue.")}),
     h("div", {class: "cols"}, whoTeam("blue"), whoTeam("red")), whoState);
   const whoBtn = h("button", {"aria-controls": "qui", "aria-expanded": String(!A.me), text: A.me ? "Changer" : "Choisir", onclick: () => toggleWho(whoCard.hidden)});
@@ -545,14 +616,14 @@ async function renderDebrief(id) {
   const meNote = h("div", {class: "small muted"});
   function updateMeNote() {
     const p = A.me && byChamp[A.me.champion], j = J(view.team) && J(view.team).champion;
-    put(meNote, READONLY ? "se change sur ton Mac" : !p ? "pas encore choisi" : (A.me.source === "choice" ? "choisi par toi" : A.me.source === "name" ? "reconnu à ton pseudo" : null),
+    put(meNote, !canChoose ? "se change dans l'appli" : !p ? "pas encore choisi" : (A.me.source === "choice" ? "choisi par toi" : A.me.source === "name" ? "reconnu à ton pseudo" : null),
       p && j && p.champion !== j ? h("div", {text: "« Ta jungle » suit " + cname(j) + ", le jungler de ton équipe."}) : null);
   }
   const periodSeg = h("div", {class: "segmented", role: "group", "aria-label": "Période affichée"},
     ...PERIODS.filter(p => p.id === "all" || p.end < length + 60).map(p => h("button", {
       text: p.label, "data-id": p.id, onclick: () => { view.period = p.id; renderAll(); }})));
   const meBox = h("div", {class: "me-box"}, h("div", {class: "filter-label", text: "Tu jouais"}),
-    h("div", {class: "row"}, h("strong", {text: A.me ? cname(A.me.champion) : "?"}), READONLY ? null : whoBtn), meNote);
+    h("div", {class: "row"}, h("strong", {text: A.me ? cname(A.me.champion) : "?"}), canChoose ? whoBtn : null), meNote);
   const head = h("div", {class: "masthead"});
 
   const tiles = h("div", {class: "tiles"});
@@ -642,8 +713,8 @@ async function renderDebrief(id) {
       return panels[key];
     })),
     h("aside", {class: "map-side"}, mapCard));
-  const top = h("div", {class: "debrief-top"}, back, SITE || READONLY ? null : h("a", {class: "button", href: "#/bref/" + id, text: "Résumé court"}));
-  put($app, h("div", {class: "debrief"}, top, head, READONLY ? null : whoCard, banners, layout));
+  const top = h("div", {class: "debrief-top"}, back, h("a", {class: "button", href: "#/bref/" + id, text: "Résumé court"}));
+  put($app, h("div", {class: "debrief"}, top, head, canChoose ? whoCard : null, banners, layout));
 
   function showTab(key, keepScroll) {
     view.tab = key;
@@ -1079,9 +1150,9 @@ async function renderDebrief(id) {
       meBox);
   }
 
-  const redoHow = () => READONLY ? "ça se fait sur ton Mac, puis le débrief est renvoyé ici."
+  const redoHow = () => READONLY ? (canChoose ? "le bouton est dans l'onglet « Fiabilité »." : "renvoie d'abord cette partie depuis l'appli à jour.")
     : data.has_frames ? "les images déjà enregistrées suffisent, pas besoin de rejouer le replay." : "elle repart des trajets déjà reconstitués, sans rejouer le replay.";
-  const errorNote = () => h("p", {class: "small muted", text: READONLY ? "Le détail de l'erreur est sur ton Mac, dans le fichier de diagnostic de ce débrief (onglet « Fiabilité »)."
+  const errorNote = () => h("p", {class: "small muted", text: READONLY ? (canChoose ? "Tu peux refaire l'analyse dans l'onglet « Fiabilité ». Si l'erreur revient, signale-la : une fois corrigée, le site refait l'analyse tout seul." : TOO_OLD)
     : "Le fichier de diagnostic, dans l'onglet « Fiabilité », contient le détail de l'erreur : c'est lui qui permet de la corriger."});
   function missingLineup(what) {
     return A.lineup_error
@@ -1118,7 +1189,8 @@ async function renderDebrief(id) {
         C.sub ? h("p", {class: "sub", text: C.sub}) : null,
         ends.length || inside.length ? h("p", {class: "small"},
           ends.length ? ["Voir sur la carte : ", jumps(ends)] : null,
-          inside.length ? [ends.length ? h("br") : null, "Moments perdus dans cet intervalle : ", h("span", {class: "jumps"}, ...inside.map(m => momentBtn(m)))] : null) : null),
+          inside.length ? [ends.length ? h("br") : null, "Moments perdus dans cet intervalle : ", h("span", {class: "jumps"}, ...inside.map(m => momentBtn(m)))] : null) : null,
+        C.sector === "bot" && T.duo ? h("button", {class: "quiet more", text: "Voir le duo bot en lane", onclick: () => openDuo()}) : null),
       pairs.length ? h("div", {class: "versus" + (pairs.length > 1 ? " many" : "")}, ...pairs.map(d => h("button", {class: "pair", title: "Ouvrir le duel " + d.label,
           onclick: () => { view.duel = d.role; drawDuels(); showTab("duels"); }},
         h("span", {class: "pair-role", text: d.label}),
@@ -1292,17 +1364,20 @@ async function renderDebrief(id) {
       return;
     }
     const C = T.conclusion, focus = T.duels.filter(d => C.focus.includes(d.us)).map(d => d.role);
-    if (!T.duels.some(d => d.role === view.duel)) {
-      view.duel = focus[0] || (T.duels.find(d => d.us === hero()) || T.duels[0]).role;
+    if (view.duel !== "DUO" && !T.duels.some(d => d.role === view.duel)) {
+      view.duel = focus.length === 2 && T.duo ? "DUO" : focus[0] || (T.duels.find(d => d.us === hero()) || T.duels[0]).role;
     }
-    const D = T.duels.find(d => d.role === view.duel), a = row10(D.us) || {}, b = row10(D.them) || {};
-    const picker = h("div", {class: "roles", role: "group", "aria-label": "Rôle comparé"}, ...T.duels.map(d => {
+    const bot = T.sectors.find(q => q.key === "bot");
+    const choices = T.duels.concat(bot ? [{role: "DUO", label: "Duo bot", verdict: bot.verdict}] : []);
+    const picker = h("div", {class: "roles", role: "group", "aria-label": "Rôle comparé"}, ...choices.map(d => {
       const [cls, sym, label] = STATE[d.verdict] || STATE.even;
       return h("button", {"aria-pressed": String(d.role === view.duel), class: focus.includes(d.role) ? "focus" : null, "data-role": d.role,
         title: d.label + " : " + label + (focus.includes(d.role) ? ", poste cité dans la conclusion" : ""),
         onclick: () => { view.duel = d.role; drawDuels(); duelCard.querySelector(`[data-role="${d.role}"]`).focus(); }},
         h("span", {text: d.label}), mark(cls, sym), h("span", {class: "sr", text: label}));
     }));
+    if (view.duel === "DUO") return drawDuo(T, picker);
+    const D = T.duels.find(d => d.role === view.duel), a = row10(D.us) || {}, b = row10(D.them) || {};
     const side = (c, p, cls) => h("div", {class: "side " + cls}, pic(c, "huge"),
       h("div", {}, h("div", {class: "small muted", text: isMe(c) ? "Toi" : cls === "ours" ? "Ton équipe" : "En face"}),
         h("strong", {class: "side-name", text: cname(c)}),
@@ -1337,8 +1412,53 @@ async function renderDebrief(id) {
         side(D.them, b, "theirs")),
       D.rows.length ? null : h("p", {class: "empty", text: "Aucun chiffre à comparer pour ce rôle."}),
       ...groups.map(([t, rows]) => h("div", {class: "dgroup"}, h("h3", {text: t}), h("ul", {class: "drows"}, ...rows.map(line)))),
+      T.duo && ["BOTTOM", "UTILITY"].includes(D.role) ? h("button", {class: "quiet more", text: "Voir le duo bot : les combats en lane et ce qu'ils disent", onclick: () => openDuo()}) : null,
       h("p", {class: "small muted", style: {marginTop: "12px"}, text: "✓ et gras : chiffre à l'avantage de ce joueur." + (starred ? " * Dépend aussi du champion joué." : "") + " Clique sur une heure pour voir l'instant sur la carte."}),
       h("div", {class: "cols tight"}, deathsOf(D.us, a), deathsOf(D.them, b)));
+  }
+
+  // ---- le duo bot : ses combats en lane, et si on peut dire à cause de quoi elle s'est perdue
+  function openDuo() { view.duel = "DUO"; drawDuels(); showTab("duels"); }
+  const LANE_RESULT = {good: ["ok", "✓", "gagné"], bad: ["bad", "×", "perdu"], even: ["unknown", "=", "à égalité"]};
+  function drawDuo(T, picker) {
+    const B = T.duo, top = h("div", {class: "row between"}, h("h2", {text: "Duels par rôle"}), ruleLink("duobot"));
+    if (!B) {
+      put(duelCard, top, picker, ...(B === undefined ? missingLineup("la partie « Duo bot »")
+        : [h("p", {class: "empty", text: "Le support et l'ADC de chaque équipe n'ont pas pu être reconnus : pas de lecture du duo bot."})]));
+      return;
+    }
+    const pair = (cs, cls) => h("div", {class: "side " + cls}, h("div", {class: "duo-faces"}, ...cs.map(c => pic(c))),
+      h("div", {}, h("div", {class: "small muted", text: cls === "ours" ? "Ton équipe" : "En face"}),
+        h("strong", {class: "side-name", text: cs.map((c, i) => (isMe(c) ? (i ? "toi" : "Toi") : cname(c))).join(" et ")})));
+    const said = ["open", "even"].includes(B.cause) ? "Sans verdict" : "Ce qui revient le plus";
+    const fight = f => {
+      const [cls, sym, label] = LANE_RESULT[f.verdict] || LANE_RESULT.even;
+      return h("li", {}, h("details", {class: "lane-fight"},
+        h("summary", {}, h("span", {class: "lane-when", text: fmt(f.t)}), h("span", {class: "verdict"}, mark(cls, sym), label), h("span", {class: "lane-title", text: f.title}),
+          f.tags.length ? h("span", {class: "tags"}, ...f.tags.map(t => h("span", {class: "tag", text: t}))) : null),
+        h("dl", {class: "facts"}, ...f.rows.flatMap(r => [h("dt", {text: r.label}), h("dd", {}, ...emph(r.text))])),
+        h("p", {class: "small"}, "Voir sur la carte : ", jumps([f.t]))));
+    };
+    const half = (n, times, cls) => h("div", {class: "dr " + cls}, h("div", {class: "dr-top"}, h("span", {class: "dr-v", text: String(n)})), jumps(times));
+    put(duelCard, top,
+      h("p", {class: "small muted", text: "Le support et l'ADC pris ensemble, surtout en début de partie. Les dix joueurs suivent les mêmes règles."}),
+      picker,
+      h("div", {class: "faceoff"}, pair(B.us, "ours"), h("div", {class: "faceoff-mid"}, stateBadge((T.sectors.find(q => q.key === "bot") || {}).verdict)), pair(B.them, "theirs")),
+      h("div", {class: "lane-verdict arg"}, h("div", {class: "small muted", text: said}), h("p", {class: "lane-say", text: B.headline}),
+        B.why ? h("p", {}, ...emph(B.why)) : null,
+        B.note ? h("p", {class: "small muted", text: B.note}) : null,
+        B.evidence.length ? h("ul", {}, ...B.evidence.map(e => h("li", {}, h("p", {}, ...emph(e.text)), jumps(e.times)))) : null,
+        B.jungler ? h("div", {class: "lane-jungle"}, h("h3", {text: "Et la jungle"}), h("p", {}, ...emph(B.jungler.text)), jumps(B.jungler.times)) : null,
+        h("p", {class: "limits", text: B.caution}),
+        B.missing.length ? h("ul", {class: "lane-missing small muted"}, ...B.missing.map(t => h("li", {text: t}))) : null),
+      h("div", {class: "dgroup"}, h("h3", {text: `Les combats au bot, de ${fmt(B.window[0])} à ${fmt(B.window[1])}`}),
+        B.fights.length ? h("ol", {class: "lane-fights"}, ...B.fights.map(fight)) : h("p", {class: "empty", text: "Aucune mort repérée au bot pendant ce temps."})),
+      !B.fights.length ? null : h("div", {class: "dgroup"}, h("h3", {text: "Les situations qui reviennent"}),
+        h("ul", {class: "drows"}, ...B.counts.filter(r => r.a || r.b).map(r => h("li", {}, half(r.a, r.times_a, "a"), h("div", {class: "dr-l", text: r.label}), half(r.b, r.times_b, "b")))),
+        h("p", {class: "small muted", text: "Ton équipe à gauche, celle d'en face à droite. Un même combat peut compter dans plusieurs lignes. Ce qui n'arrive à personne n'est pas affiché."})),
+      B.draft.length ? h("div", {class: "dgroup arg lane-draft"}, h("h3", {text: "Le contexte : l'assemblage des champions"}),
+        h("ul", {}, ...B.draft.map(i => h("li", {class: "with-icon"}, mark(i.sign ? "bad" : "unknown", i.sign ? "!" : "i"), h("div", {}, h("p", {}, ...emph(i.text), i.sign ? h("span", {class: "aside", text: " Joue contre ton équipe."}) : null))))),
+        h("p", {class: "small muted", text: "Chiffres de toute la partie. La draft aide à comprendre, elle n'excuse ni n'accuse. Les profils de champions sont des choix écrits à la main."})) : null);
   }
 
   // ---- tableau des dix joueurs
@@ -1896,7 +2016,7 @@ async function renderDebrief(id) {
       table(["Champion", READONLY ? null : "Joueur", "Équipe", "Vu directement"].filter(Boolean),
         players.map(p => [cname(p.champion), ...(READONLY ? [] : [p.name || "–"]), p.team === "blue" ? "bleue" : "rouge", pct((A.seen || {})[p.champion] || 0)]), ""),
       h("h3", {text: "Images filmées"}), imagesBlock(),
-      h("h3", {text: READONLY ? "Modifier ce débrief" : "Analyse et diagnostic"}), actions(),
+      h("h3", {text: READONLY ? "Refaire l'analyse" : "Analyse et diagnostic"}), actions(),
       READONLY ? null : h("p", {class: "small muted", style: {marginTop: "10px"},
         text: "Le fichier de diagnostic contient le journal, les résultats, quelques images de la minimap, une capture de ton écran au début de l'enregistrement et, si tu as activé cette option, la chronologie lue dans le client (sans identifiant de compte ni mot de passe). Les pseudos des dix joueurs y sont remplacés par « Joueur 1 », « Joueur 2 »…, et le numéro de la partie est retiré. Les pseudos peuvent rester lisibles sur la capture d'écran, si le jeu les affichait. Il ne quitte ton Mac que si tu l'envoies toi-même."}));
   }
@@ -1930,7 +2050,12 @@ async function renderDebrief(id) {
   setTime(fc0 ? Math.min(length, fc0.t_end) : Math.min(length, 200));
   // Lien direct vers un moment clé, depuis le résumé : #/d/<id>/moments/<numéro>
   const aimed = (wantedHash.match(/^#\/d\/[^/]+\/moments\/(\d+)$/) || [])[1];
-  if (aimed !== undefined) openMoment(moments.find(m => String(m.id) === aimed), "open");
+  if (keep !== undefined) {
+    window.scrollTo(0, keep.y);
+    const el = keep.focus && keep.focus();
+    if (el) el.focus({preventScroll: true});
+  }
+  else if (aimed !== undefined) openMoment(moments.find(m => String(m.id) === aimed), "open");
 }
 
 api("/api/version").then(v => {

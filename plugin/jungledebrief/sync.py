@@ -1,7 +1,8 @@
 """Envoi des parties vers ton site.
 
 Le plugin mesure, le site analyse, garde et affiche. Ce qui part : le relevé (docs/RELEVE.md), c'est-à-dire les trajets,
-les événements, les chiffres de la partie, le fond de carte et les portraits des champions. Ce qui ne part jamais : les images filmées, la capture d'écran et les pseudos (ni le tien, ni les autres).
+les événements, les chiffres de la partie, le fond de carte et les portraits des champions. Ce qui ne part jamais :
+les images filmées, la capture d'écran et les pseudos (ni le tien, ni les autres).
 Le code de connexion est rangé dans site.json, lisible par toi seul ; il n'est repris ni dans l'état de l'appli,
 ni dans le journal, ni dans le fichier de diagnostic, ni dans un message d'erreur.
 """
@@ -642,7 +643,7 @@ class Outbox:
         self._note(sid, site=site["url"], uid=doc["uid"], id=str(answer["id"]), key=key, sent_at=now, error=None,
                    pending=False)
         self._update_site(last_sent=now)
-        settings.session_log(d)("Débrief envoyé au site.")
+        settings.session_log(d)("Partie envoyée au site.")
         return None
 
     def _settle(self, sid: str, error: SyncError | None) -> None:

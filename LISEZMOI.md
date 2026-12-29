@@ -62,6 +62,8 @@ Tes captures et tes débriefs ne sont pas dans ce dossier (voir « Où sont les 
 
 La 0.5 ajoute la page « Style de jeu », l'effacement des images après quelques jours et l'envoi vers ton propre site. Au premier lancement, les images filmées de plus de 7 jours sont effacées. Tes débriefs, eux, restent tous.
 
+Avec la 0.7, ton site fait l'analyse lui-même. Si tu en as un, mets-le à jour avant l'appli (voir « Ton site »).
+
 Un débrief fait avec une version précédente s'ouvre toujours. Clique sur **« Relancer l'analyse »** pour qu'il gagne le bilan de fin, la conclusion, la comparaison des joueurs et (s'il date de la 0.1) les moments clés : pas besoin de rejouer le replay. Les chiffres de fin de partie sont relus dans le fichier du replay, s'il est toujours dans ton dossier Replays. Si la relance échoue, le débrief d'avant reste en place.
 
 ## Faire un débrief
@@ -156,6 +158,20 @@ Pour chaque rôle, les deux joueurs côte à côte. Pour chaque joueur, la liste
 - **sans allié à proximité** : aucun coéquipier vivant repéré à moins de 2 500 unités, soit environ trois portées de tourelle ;
 - **en premier** : première mort d'un combat qui en compte au moins deux.
 
+### Le duo bot
+
+Un bouton « Duo bot », à côté des cinq rôles, prend le support et l'ADC ensemble. La conclusion y mène quand le bot a le plus pesé.
+
+- **Un verdict**, quand une même situation revient : support seul devant, ADC seul devant, duo pris ensemble, infériorité (gank), ou assemblage des champions. Il vient avec ses preuves, leurs heures, et le compte de l'autre duo. Si le bot est gagné, la même règle s'applique au duo d'en face.
+- **« Rien ne permet de trancher »**, dans tous les autres cas, avec la raison. C'est la réponse la plus fréquente.
+- **La jungle** : tes passages près du duo d'en face, et combien de fois tu étais là, ou à portée, sur les combats perdus.
+- **Les combats au bot**, de 1:30 à 10:00 : qui était là, les niveaux, la distance entre l'ADC et le support, qui s'avance, qui tombe et dans quel ordre, ce qui est pris ensuite.
+- **La draft**, comme un contexte : d'abord les chiffres de la partie, puis quelques phrases tirées d'un petit fichier de profils écrits à la main. Elles commencent par « Selon nos profils ». Elles comparent les deux équipes : qui tient devant, qui lance un combat, qui fait tomber les champions solides, et si l'ADC dépend de sorts à viser. Un champion absent du fichier ne produit rien. L'appli ne voit pas les sorts ratés : elle ne sépare pas un mauvais choix de champion d'une mauvaise visée.
+
+N'est jamais dit « seul devant » : quelqu'un qui tient pendant que l'autre recule, qui avance avec son jungler, ou qui tombe près d'un jungler adverse dont l'icône était cachée. Un ADC qui tombe sans son support ne désigne que le duo, jamais le support seul.
+
+Une position déduite (icône cachée) ne sert jamais à dire que quelqu'un était seul, loin ou devant. Sans la chronologie du client, il manque l'or et les niveaux minute par minute, et parfois les heures exactes des morts : l'appli dit ce qui manque et demande plus de répétitions avant de conclure.
+
 ### Le fil de la partie
 
 Un résumé en quelques lignes : victoire ou défaite, combien de moments clés ton équipe gagne et perd, le passage où l'écart se creuse, ce que tu faisais dans les moments perdus (tu tombes en premier, tu attendais de réapparaître, tu étais trop loin, à portée sans y être, sur place) et dans les moments gagnés. À côté, une petite carte montre où ces moments se sont joués (▲ gagné, ▼ perdu, ◆ partagé ; plus le signe est gros, plus le moment a pesé). En dessous : les trois moments les plus coûteux, les trois plus rentables, et un tableau phase par phase.
@@ -222,11 +238,17 @@ Pour relier ton Mac avec la petite appli, il suffit de cliquer sur « Autoriser 
 2. Dans l'appli, sur l'accueil, colle-le dans « Ton site ». L'appli te dit combien de parties tu as déjà.
 3. Clique sur « Tout envoyer » pour les mettre sur le site. Les suivantes partent toutes seules ; une case permet de couper cet envoi.
 
+Le site fait l'analyse lui-même. Une partie qui vient d'arriver porte « Analyse en cours », et son débrief s'affiche tout seul, d'ordinaire en quelques secondes. Le résumé court et la page « Style de jeu » y sont aussi.
+
+- **Tu n'étais pas ce joueur ?** Clique sur « Changer », en haut du débrief sur le site. Le débrief se refait de ton point de vue ; celui d'avant reste lisible en attendant.
+- **Après une mise à jour du site**, il refait ses analyses tout seul. Ton Mac n'a rien à renvoyer.
+
 **Ce qui part :** ce que la capture a mesuré (les trajets, les événements, les chiffres de la partie), le fond de carte, les portraits des champions et le numéro de la partie. Le débrief n'en fait pas partie : c'est ton site qui le refait. La liste exacte est dans [docs/RELEVE.md](docs/RELEVE.md). Ce numéro suffit à retrouver la partie chez Riot, avec les pseudos des dix joueurs : ne donne pas une copie de ton site à n'importe qui.
 
 **Ce qui ne part jamais :** les images filmées, la capture de ton écran, les pseudos (le tien et les autres), les chemins de ton Mac.
 
-- Les parties déjà envoyées par une version précédente repartent une fois avec « Tout envoyer », dans la nouvelle forme. Celles d'une ancienne version de l'appli aussi : le site leur fait un débrief complet.
+- Les parties déjà envoyées par une version d'avant la 0.7 restent lisibles sur le site. « Tout envoyer » les renvoie une fois dans la nouvelle forme : le site peut alors refaire leur analyse et te laisser changer de joueur.
+- Mets le site à jour avant l'appli. Un site à jour refuse les envois d'une appli d'avant la 0.7 : rien n'est perdu, les parties attendent sur ton Mac.
 - Tant que tu n'as pas dit qui tu étais dans une partie, l'interface complète ne l'envoie pas. La petite appli l'envoie : ça se choisit sur le site.
 - Une partie capturée deux fois ne compte qu'une fois : c'est le débrief le plus récent qui part.
 - Les parties simulées ne partent que vers un site ouvert sur ce Mac.
@@ -273,7 +295,7 @@ Les positions viennent de la minimap, à raison d'une position par seconde de je
 - **Conclusion** : elle s'appuie sur des seuils réglés sur des parties fabriquées. Elle classe les postes ; elle ne connaît ni les consignes de l'équipe ni les sorts utilisés.
 - **Or non dépensé** : signalé quand tu gardes plus de 1 300 po pendant au moins deux relevés d'affilée, ou plus de 1 000 po au moment de mourir. Il faut la chronologie du client.
 - **Tourelles lues sur la minimap** : l'appli repère la disparition de l'icône, à quelques secondes près, et écarte les détections incohérentes (une tourelle qui tomberait avant celle qui la protège, plusieurs bâtiments au même instant).
-- Tous ces seuils ont été réglés sur des parties simulées. Ils sont regroupés en tête des fichiers `analyse/lineup.py`, `jungle.py`, `story.py`, `economy.py` et `buildings.py`, et devront sans doute être ajustés sur de vraies parties.
+- Tous ces seuils ont été réglés sur des parties simulées. Ils sont regroupés en tête des fichiers `analyse/lineup.py`, `duo.py`, `jungle.py`, `story.py`, `economy.py` et `buildings.py`, et devront sans doute être ajustés sur de vraies parties.
 
 L'appli ne te dit pas quoi faire en jeu : elle travaille après la partie, sur le replay, et ne lit pas la mémoire du jeu.
 
@@ -286,12 +308,14 @@ Vérifié :
 - la chaîne complète (pilotage du replay, capture, suivi des 10 champions, analyse, interface) sur une **partie simulée** de 7 minutes dont le scénario est connu ;
 - les moments clés, l'or et les objets sur des **parties fabriquées** de 30 minutes (plusieurs dizaines de variantes), dans les trois situations : minimap seule, données du jeu simulées, chronologie d'un client simulé ;
 - la conclusion sur des parties fabriquées où l'on connaît la réponse : un support qui meurt six fois seul sous la tourelle adverse, une avance perdue, une partie sans poste qui ressort, des rôles inconnus ;
+- le duo bot sur des parties fabriquées. Quand la cause est connue (support seul devant, ADC seul devant, gank), elle est presque toujours retrouvée avec la chronologie du client (95 fois sur 96) ; sans elle, l'appli la retrouve ou se tait, et n'en a jamais donné une autre. Dans des lanes où quelqu'un tombe en faisant ce qu'il faut (tenir pendant que l'autre recule, revenir de la base, aider ailleurs, avancer avec son jungler) ou devant un jungler caché, la partie « Duo bot » n'a désigné personne. La conclusion générale, elle, compare toute la partie et peut encore citer quelqu'un ; une nuance le dit alors. Sur 2 000 lanes tirées au hasard, sans aucune cause voulue, aucune n'a accusé une personne seule : un verdict sort quand même dans 4 % des 723 lanes perdues ou gagnées avec la chronologie du client (29 ganks, 3 fois le duo), 7 % des 300 avec les données du jeu (11 et 10), et jamais sur les 279 avec la minimap seule ;
 - le bilan de fin et la page des règles : les totaux correspondent aux parties fabriquées, et les nombres de la page suivent ceux du calcul ;
 - la relance de l'analyse d'une capture existante, avec ou sans ses images, et depuis des débriefs faits par les versions 0.1 à 0.3 ;
 - le style de jeu sur 24 parties fabriquées, dont on connaît les habitudes ;
 - le résumé court sur deux soirées fabriquées de 30 et 28 parties, lu en entier, ses chiffres recomptés à part ;
 - le mode « J'enchaîne » face à un Mac simulé : deux parties de suite, replay fermé en route, partie qui commence trop tôt, vieux replay, deux replays de même durée ;
-- l'envoi vers le site, de bout en bout : 29 débriefs envoyés depuis l'appli (ceux des anciennes versions compris), relus sur le site avec les mêmes chiffres, en local et derrière un reverse proxy en HTTPS ;
+- l'envoi vers le site, de bout en bout, avec des parties fabriquées : 30 parties envoyées par le plugin seul, analysées par le site et relues dans un navigateur ; puis une règle changée, et tout refait sans le plugin ;
+- la mise à jour d'un site 0.6.0 derrière un reverse proxy en HTTPS, le retour à la 0.6.0, et une appli 0.6.0 face à un site à jour ;
 - les cas gênants d'une capture, toujours en simulation : une fenêtre qui passe devant le jeu, un replay qui s'arrête avant la durée annoncée, une capture annulée, le mode manuel, un client fermé ;
 - la capture avec deux écrans, en simulation aussi : le jeu sur un second écran placé à gauche de l'écran principal, une image fixe du jeu sur l'autre écran, un jeu caché au départ puis affiché, un jeu qui n'obéit pas quand on lui demande de masquer sa minimap, un affichage qui se fige en cours de route ;
 - qu'aucune page du débrief n'est prise pour la minimap du jeu, sur cinq tailles d'écran ;
@@ -307,6 +331,8 @@ Pas encore vérifié, parce que ça demande un Mac avec le jeu :
 - que le jeu fournit ses données (objets, niveaux, éliminations, objectifs) pendant un replay ;
 - la lecture des chiffres de fin de partie dans un vrai fichier `.rofl` (tout le bilan de fin en dépend : si un chiffre n'est pas trouvé, il s'affiche « – ») ;
 - la chronologie du client : l'emplacement de son fichier de connexion sur macOS et la forme exacte de ses réponses. Cette partie est écrite d'après la documentation de la communauté et testée face à un client simulé ;
+- le duo bot sur une vraie partie : les seuils, la distance réelle entre un ADC et son support, et la part des positions lisibles quand les icônes se recouvrent. Ces pourcentages viennent de parties inventées, pas de vraies soirées ;
+- les profils de champions : écrits de mémoire. Leurs noms ont été comparés à une liste publique, leurs traits n'ont été relus par personne ;
 - la détection des tourelles sur une vraie minimap ;
 - le suivi des champions sur une vraie partie entière, avec les vrais portraits ;
 - le style de jeu et l'envoi au site avec de vraies parties, depuis un vrai Mac ;
@@ -328,6 +354,8 @@ Attends-toi donc à des ratés. Le fichier de diagnostic sert à les corriger.
 - **« L'analyse a échoué »** après « Relancer l'analyse » : le message dit pourquoi, et le journal de la capture (dans le fichier de diagnostic) contient le détail.
 - **« Le site ne reconnaît plus ton code de connexion »** : il a été révoqué. Crées-en un autre sur le site, page « Appareils », et colle-le dans « Ton site ».
 - **Un débrief reste « Envoi raté »** : la raison est écrite à côté, avec un bouton pour réessayer.
+- **« Ce site attend une version plus récente de l'appli »** : quitte l'appli, mets-la à jour, relance-la, puis clique sur « Tout envoyer ». Les parties en attente partent.
+- **Sur le site, une partie reste « Analyse en cours » ou affiche « Analyse ratée »** : la partie est bien gardée. Ouvre-la, la raison y est écrite, avec un bouton « Réessayer ». Si rien n'avance, le service d'analyse est peut-être arrêté : [site/README.md](site/README.md#lanalyse-des-parties).
 - **Débrief incohérent** : regarde l'onglet « Fiabilité » du débrief (part du temps où chaque champion a été vu), et la ligne « D'où ça vient » sous le fil de la partie.
 
 Dans tous les cas, le bouton **« Télécharger le fichier de diagnostic »** (onglet « Fiabilité » d'un débrief, ou sur l'écran d'erreur) fabrique un zip avec le journal, les résultats, les données de partie que l'appli a lues, une vingtaine d'images de la minimap et une capture de ton écran prise au début de l'enregistrement. Dans les fichiers, les pseudos des joueurs sont remplacés par « Joueur 1 », « Joueur 2 »…, le numéro de la partie est retiré, et le nom de ton compte Mac est retiré des chemins. Les pseudos peuvent rester lisibles sur la capture d'écran : regarde ce que le zip contient avant de l'envoyer à qui que ce soit.

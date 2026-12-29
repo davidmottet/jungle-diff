@@ -17,9 +17,9 @@ if [ "${2:-}" != "--oui" ]; then
   read -r answer
   [ "$answer" = "oui" ] || { echo "Rien n'a été touché."; exit 1; }
 fi
-docker compose stop jungle-web
+docker compose stop jungle-web jungle-analyse
 # Au redémarrage, le service « migrate » redonne ses droits au site et met la copie au niveau de cette version.
-trap 'docker compose up -d --wait --wait-timeout 90 jungle-web' EXIT
+trap 'docker compose up -d --wait --wait-timeout 90 jungle-web jungle-analyse' EXIT
 # Un rôle a pu changer ses propres réglages : ils ne sont pas dans la copie, on remet ceux d'origine.
 docker compose exec -T db sh /docker-entrypoint-initdb.d/20-roles.sh < /dev/null
 # Une seule transaction, validée seulement si la copie a été lue jusqu'au bout. Sinon, la base reste comme avant.

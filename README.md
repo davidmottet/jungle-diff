@@ -25,6 +25,8 @@ Tout se passe **après** la partie, sur le replay. Aucune consigne en jeu, aucun
 - **Les moments clés** : quand et où ça a basculé, où tu étais, et si tu pouvais y faire quelque chose.
 - **Le bilan de fin** : tes chiffres face à l'autre jungler, dans l'ordre qui compte pour ce rôle.
 - **Les duels par rôle**, l'or, les objets, les passages à la boutique.
+- **Le duo bot** : quand la lane est perdue, ce qui revient dans ses combats (support seul devant, ADC seul devant, infériorité,
+  draft), avec les heures. Souvent, la réponse est que rien ne permet de trancher.
 - **Ta jungle** : premier clear, camps, passages en lane, trajets sur la carte.
 - **Le résumé entre deux parties** : 120 mots au plus, à lire pendant la file et la draft. Pourquoi c'est gagné ou perdu, un point
   réussi, un point raté comparés à tes habitudes, et un objectif pour la suivante. Avec « J'enchaîne », tu télécharges le replay, tu
@@ -71,9 +73,9 @@ flowchart LR
     releve -.->|si l'analyse est là| page["Débrief sur ton Mac"]
   end
   subgraph serveur["Ton serveur"]
-    proxy["Reverse proxy HTTPS"] --> site["Site Django"]
-    site --> analyse["Analyse"]
-    site --> base[("PostgreSQL")]
+    proxy["Reverse proxy HTTPS"] --> site["Site : comptes, parties, pages"]
+    site -->|range le relevé| base[("PostgreSQL")]
+    base <-->|une partie à la fois| analyse["Service d'analyse"]
   end
   releve -->|HTTPS| proxy
 ```
@@ -86,21 +88,24 @@ flowchart LR
 | relevé et envoi | Range ce qui a été mesuré, sans aucun pseudo, puis l'envoie au site | `releve.py`, `sync.py` |
 | petite appli | Relier l'ordinateur, attendre le replay, dire ce qui se passe | `guide.py`, `appairage.py`, `web/petite.js` |
 | interface complète, enchaînement des parties | Préparation, capture, « J'enchaîne », envoi | `web/accueil.js`, `session.py` |
-| **Analyse** | Jungle, moments clés, or, duels, bilan, style de jeu | `analyse/run.py`, `jungle.py`, `story.py`, `economy.py`, `lineup.py`, `scoreboard.py`, `style.py` |
+| **Analyse** | Jungle, moments clés, or, duels, duo bot, bilan, style de jeu | `analyse/run.py`, `jungle.py`, `story.py`, `economy.py`, `lineup.py`, `duo.py`, `scoreboard.py`, `style.py` |
 | résumé court | Le texte, les habitudes, l'objectif | `brief.py` |
 | règles | Le texte du barème, tiré des seuils du code | `rules.py`, [docs/REGLES.md](docs/REGLES.md) |
 | pages du débrief | Les mêmes sur le site et sur le Mac, sans bibliothèque externe | `analyse/web/` |
 | **Site** | Comptes, appareils, parties, limites | `site/` (Django 5.2, PostgreSQL 17, Docker) |
+| service d'analyse | Fait le débrief des parties reçues, à part des pages | `site/parties/analyses.py`, `calcul.py` |
 
 Le plugin et l'analyse ne se connaissent que par [le relevé](docs/RELEVE.md), un format décrit champ par champ. Les tables du site sont décrites
 dans [site/README.md](site/README.md#la-base-de-données).
+
+Le site garde le relevé à côté du débrief. Quand une règle change, il refait donc toutes les analyses tout seul, sans le plugin.
 
 ### Où vont tes données
 
 - **Les images filmées** restent sur ton Mac et s'effacent après 7 jours (réglable), avec 2 débriefs illustrés au plus. Ensuite, tu peux encore
   relancer l'analyse ; pour refaire la reconnaissance des champions, il faut rejouer le replay.
-- **Le site** reçoit les mesures (trajets, événements, chiffres), un fond de carte et les portraits. Jamais les images filmées ni les pseudos. Il
-  reçoit le numéro de la partie, qui permet de retrouver les joueurs chez Riot.
+- **Le site** reçoit et garde les mesures (trajets, événements, chiffres), un fond de carte et les portraits. Jamais les images filmées ni les
+  pseudos. Il reçoit le numéro de la partie, qui permet de retrouver les joueurs chez Riot.
 - **Sans site**, aucun débrief ne quitte le Mac.
 
 ## Le système de notation
@@ -112,6 +117,7 @@ invente pas.
 |---|---|
 | Un poste | 1 point par 1 000 po d'écart (5 au plus), l'or à 14:00 pesant 1,6 fois plus que l'or de fin, plus 60 % du duel |
 | Un duel | Morts, participation, dégâts, contrôle, soins, vision ; un support est jugé sur d'autres chiffres qu'un ADC |
+| Une lane bot perdue | La même situation au moins 2 fois, dans 60 % des combats perdus, et 2 fois de plus qu'en face. Sinon, pas de verdict |
 | Un moment clé | Ce que chaque équipe y prend : élimination 1, dragon 1,3, baron 3, tourelle de 1,2 à 1,8… gagné à partir de 0,9 d'écart |
 | « Tu pouvais y faire quelque chose ? » | Selon ta distance, ton temps de trajet et le nombre de joueurs autour de toi |
 | Une habitude | Elle revient dans au moins 65 % des parties, et au moins 4 fois |

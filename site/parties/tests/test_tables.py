@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
-import json
 import os
 from datetime import datetime, timezone as tz
 from unittest import mock
@@ -14,16 +12,15 @@ from django.db import IntegrityError, connection, transaction
 from django.db.migrations.recorder import MigrationRecorder
 from django.test import Client, TransactionTestCase
 
-from parties import package as pack, tables
-from parties.models import Device, Game, Moment, Picture, PlayerStat, User
+from parties import tables
+from parties.models import Device, Game, Moment, Picture, PlayerStat, Releve, User
 
-from .tools import PASSWORD, SiteTest, package
+from .tools import PASSWORD, SiteTest, analyse_all, debrief, packed, releve
 
 
 class Computed(SiteTest):
     def test_ten_players_and_the_moments(self):
-        self.sent()
-        game = Game.objects.get()
+        game = self.stored()
         self.assertEqual(game.players.count(), 10)
         me = game.players.get(is_me=True)
         self.assertEqual(
@@ -55,12 +52,18 @@ class Computed(SiteTest):
         self.enter()
         self.assertEqual(self.client.get("/api/games").json()["games"][0]["moments"], {"won": 1, "lost": 1})
 
-    def test_sending_again_replaces_them(self):
-        self.sent()
-        data = package()
-        data["analysis"]["me"] = {"champion": "LeeSin", "team": "red"}
-        data["analysis"]["story"]["moments"].pop()
-        self.sent(data)
+    def test_from_a_releve(self):
+        game = Game.objects.get(pk=self.sent())
+        self.assertEqual((game.players.count(), game.moments.count()), (10, 4))
+        me = game.players.get(is_me=True)
+        self.assertEqual((me.champion, me.role, me.kills, me.gold, me.cs, me.vision), ("Evelynn", "JUNGLE", 3, 9000, 150, 20))
+        self.assertEqual((game.digest["champion"], game.skipped), ("Evelynn", ""))
+
+    def test_doing_it_again_replaces_them(self):
+        game, docs = self.stored(), debrief()
+        docs["analysis"]["me"] = {"champion": "LeeSin", "team": "red"}
+        docs["analysis"]["story"]["moments"].pop()
+        tables.fill(game, docs["meta"], docs["analysis"], "autre")
         self.assertEqual((PlayerStat.objects.count(), PlayerStat.objects.get(is_me=True).champion), (10, "LeeSin"))
         self.assertEqual(list(Moment.objects.values_list("verdict", "case")), [("bad", "absent_far")])
 
@@ -68,7 +71,7 @@ class Computed(SiteTest):
         """Des chiffres absents, absurdes ou d'un autre type : nuls, et la partie est gardée quand même."""
         bad = ("beaucoup", -1, 1e14, [1], {"a": 1}, True, None)
         for n, value in enumerate(bad, 1):
-            data = package(n)
+            data = debrief(n)
             a = data["analysis"]
             a["scoreboard"] = {"players": {"Evelynn": dict.fromkeys((*tables.COUNTS, "level", "kp"), value)}}
             a["lineup"] = {"roles": value, "players": value}
@@ -87,41 +90,21 @@ class Computed(SiteTest):
                 ]
             }
             a["final_stats"] = {"Evelynn": value}
-            game = Game.objects.get(pk=self.sent(data))
+            game = self.stored(n, data)
             me = game.players.get(is_me=True)
             self.assertEqual({getattr(me, c) for c in tables.COUNTS} | {me.level, me.kp}, {None}, value)
             self.assertFalse(me.deaths_exact or me.time_dead_exact)
             self.assertEqual((me.role, game.moments.count()), ("", 1))
-        for part in ("scoreboard", "lineup", "story", "final_stats", "me"):
-            data = package(50)
+        for n, part in enumerate(("scoreboard", "lineup", "story", "final_stats", "me"), 50):
+            data = debrief(n)
             data["analysis"][part] = None
-            self.sent(data)
+            self.stored(n, data)
 
-    def test_a_failure_keeps_the_previous_state(self):
-        self.sent()
-        with (
-            mock.patch.object(tables, "moments", side_effect=RuntimeError),
-            self.assertRaises(RuntimeError),
-            self.assertLogs("django.request", "ERROR"),
-        ):
-            self.send(package(win=False))
-        game = Game.objects.get()
-        self.assertEqual((game.win, game.players.count(), game.moments.count()), (True, 10, 2))
-
-    def test_command_rebuilds_them_from_the_debrief(self):
-        self.sent(package(1))
-        self.sent(package(2))
-        before = list(PlayerStat.objects.order_by("game", "champion").values_list("game", "champion", "kills", "kp"))
-        PlayerStat.objects.all().delete()
-        Moment.objects.all().delete()
-        call_command("refaire_calculs", stdout=mock.Mock())
-        self.assertFalse(PlayerStat.objects.exists())  # déjà faites par cette version : rien à refaire
-        broken = Game.objects.order_by("created").first()
-        Game.objects.filter(pk=broken.pk).update(payload=b"abime")
-        call_command("refaire_calculs", "--tout", stdout=mock.Mock(), stderr=mock.Mock())
-        after = list(PlayerStat.objects.order_by("game", "champion").values_list("game", "champion", "kills", "kp"))
-        self.assertEqual(after, [row for row in before if row[0] != broken.pk])
-        self.assertEqual(Moment.objects.count(), 2)
+    def test_a_huge_story_does_not_fill_the_base(self):
+        data = debrief()
+        data["analysis"]["story"]["moments"] = data["analysis"]["story"]["moments"][:1] * 3000
+        self.stored(1, data)
+        self.assertEqual(Moment.objects.count(), tables.MAX_MOMENTS)
 
 
 class Constraints(SiteTest):
@@ -132,8 +115,7 @@ class Constraints(SiteTest):
             action()
 
     def test_players_and_moments(self):
-        self.sent()
-        game = Game.objects.get()
+        game = self.stored()
         other = game.players.filter(is_me=False).first()
         change = lambda **values: lambda: PlayerStat.objects.filter(pk=other.pk).update(**values)  # noqa: E731
         for values in (
@@ -166,12 +148,14 @@ class Constraints(SiteTest):
 
     def test_games_devices_pictures_events(self):
         self.sent()
-        self.sent(package(2))
+        self.sent(releve(2))
         first = Game.objects.order_by("created").first()
-        for values in ({"uid": package(2)["uid"]}, {"uid": "x"}, {"length": 0}, {"length": 1e6}, {"order": -1}):
+        for values in ({"uid": releve(2)["uid"]}, {"uid": "x"}, {"length": 0}, {"length": 1e6}, {"order": -1}):
             self.refused(lambda: Game.objects.filter(pk=first.pk).update(**values))  # noqa: B023
         self.refused(lambda: Device.objects.update(token_hash="a" * 64))
         self.refused(lambda: Device.objects.filter(pk=self.device.pk).update(token_hash=self.token))
+        for values in ({"state": "perdue"}, {"size": 0}, {"chosen": "<b>"}, {"sent_me": "../x"}):
+            self.refused(lambda: Releve.objects.filter(pk=first.pk).update(**values))  # noqa: B023
         for values in ({"mime": "image/svg+xml"}, {"width": 5000}, {"size": 0}):
             self.refused(lambda: Picture.objects.update(**values))  # noqa: B023
         self.refused(lambda: self.me.events.create(at=datetime.now(tz.utc), kind="autre"))
@@ -186,6 +170,17 @@ class Constraints(SiteTest):
                     connection.check_constraints()
 
                 self.refused(remove)
+
+
+    def test_the_base_itself_removes_the_releve_with_its_game(self):
+        """La version 0.6 ne connaît pas cette table : après un retour en arrière, elle doit pouvoir effacer une partie."""
+        pk = self.sent()
+        with connection.cursor() as cur:
+            for table in ("playerstat", "moment", "portrait"):
+                cur.execute(f"DELETE FROM parties_{table}")  # noqa: S608
+            cur.execute("DELETE FROM parties_game WHERE id = %s", [pk])
+            connection.check_constraints()
+        self.assertFalse(Releve.objects.exists())
 
 
 class Roles(TransactionTestCase):
@@ -293,15 +288,22 @@ class Roles(TransactionTestCase):
             token = "jd_" + page.split("#jd_")[1].split('"')[0]
             send = lambda data: Client().post(
                 "/api/v1/games",
-                gzip.compress(json.dumps(data).encode()),  # noqa: E731
+                packed(data),  # noqa: E731
                 content_type="application/json",
                 headers={"Authorization": "Bearer " + token, "Content-Encoding": "gzip"},
             )
-            self.assertEqual([send(package(n)).status_code for n in (1, 1, 2)], [201, 200, 201])
+            self.assertEqual([send(releve(n)).status_code for n in (1, 1, 2)], [201, 200, 201])
             for path in ("/api/games", "/api/style", "/api/rules", "/compte/", "/", "/sante/"):
                 self.assertEqual(web.get(path).status_code, 200, path)
-            call_command("refaire_calculs", "--tout", stdout=mock.Mock())
+            self.assertEqual(analyse_all(), 2)
+            call_command("reanalyser", "--tout", stdout=mock.Mock())
+            call_command("travailler", "--une-fois", stdout=mock.Mock())  # le vrai, avec son processus à part
+            self.assertEqual(set(Releve.objects.values_list("state", flat=True)), {"done"})
             pk = web.get("/api/games").json()["games"][0]["id"]
+            for path in (f"/api/session/{pk}", f"/api/session/{pk}/state", f"/api/brief/{pk}"):
+                self.assertEqual(web.get(path).status_code, 200, path)
+            chosen = web.post(f"/api/session/{pk}/me", {"champion": "Zed"}, content_type="application/json")
+            self.assertEqual((chosen.status_code, analyse_all()), (200, 1))
             self.assertEqual(web.post(f"/api/games/{pk}/delete").status_code, 200)
             self.assertGreater(len(b"".join(web.post("/compte/export/").streaming_content)), 1000)
             self.assertEqual(web.post(f"/appareils/{user.devices.get().pk}/revoquer/").status_code, 302)
@@ -318,14 +320,3 @@ class Roles(TransactionTestCase):
         finally:
             connection.close()
             connection.settings_dict.update(owner)
-
-
-class Limits(SiteTest):
-    def test_huge_story(self):
-        """Un envoi plein de moments ne remplit pas la base."""
-        data = package()
-        one = data["analysis"]["story"]["moments"][0]
-        data["analysis"]["story"]["moments"] = [one] * 3000
-        self.assertLess(len(json.dumps(data)), pack.MAX_JSON)
-        self.sent(data)
-        self.assertEqual(Moment.objects.count(), tables.MAX_MOMENTS)

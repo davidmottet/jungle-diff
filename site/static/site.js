@@ -4,11 +4,13 @@
 // Chargé après app.js, dont il réutilise les fonctions (h, put, api, face, fmt, known, plural…).
 (() => {
 const ROLES = {TOP: "top", JUNGLE: "jungle", MIDDLE: "mid", BOTTOM: "ADC", UTILITY: "support"};
+const TAGS = {waiting: "Analyse en cours", running: "Analyse en cours", failed: "Analyse ratée"};
+const SOON = 3000, LATER = 20000;                    // ms entre deux regards sur la liste
 const view = {champion: "", win: "", page: 1};       // gardé quand on revient d'un débrief
 
 async function renderSiteHome() {
-  let alive = true, turn = 0;
-  stopView = () => { alive = false; };
+  let alive = true, turn = 0, timer = null, last = "", listed = "", waiting = 0;
+  stopView = () => { alive = false; clearTimeout(timer); };
   document.title = "Jungle Diff";
   const preview = h("section", {class: "card lead style-preview", hidden: true, "aria-label": "Ton style de jeu"});
   const list = h("div", {class: "sessions"});
@@ -27,7 +29,14 @@ async function renderSiteHome() {
   put($app, h("p", {class: "muted", text: "Chargement de tes parties…"}));
   let shown = false;
 
-  async function load(focusTitle) {
+  // La liste se tient à jour seule : vite tant qu'une analyse est en route ou qu'on attend la première partie.
+  function later(data) {
+    clearTimeout(timer);
+    timer = setTimeout(() => (document.hidden ? later(data) : load(false, true)),
+        data && data.pending ? SOON : data && data.all ? LATER : SOON);
+  }
+
+  async function load(focusTitle, quiet) {
     const mine = ++turn;
     const query = new URLSearchParams({page: view.page});
     if (view.champion) query.set("champion", view.champion);
@@ -35,12 +44,20 @@ async function renderSiteHome() {
     let data;
     try { data = await api("/api/games?" + query); } catch (e) { data = null; }
     if (!alive || mine !== turn) return;
+    later(data && data.games ? data : null);
+    if (quiet) {                                   // rien de neuf, ou un trou de réseau : on ne touche à rien
+      if (!data || !data.games || JSON.stringify(data) === last) return;
+    }
     if (!data || !data.games) {
+      clearTimeout(timer);
       put($app, h("section", {class: "card"}, h("p", {text: "Tes parties n'ont pas pu être chargées."}),
         h("button", {text: "Réessayer", onclick: () => route()})));
       return;
     }
+    last = JSON.stringify(data);
     if (!data.all) { put($app, welcome(data.devices)); return; }
+    if (waiting > data.pending) loadStyle();       // une analyse vient de finir : ton style de jeu a pu changer
+    waiting = data.pending;
     if (!shown) { put($app, h("div", {class: "stack site-home"}, preview, games)); shown = true; }
     if (view.champion && !data.champions.some(c => c.champion === view.champion)) {
       view.champion = "";
@@ -48,13 +65,25 @@ async function renderSiteHome() {
       return;
     }
     view.page = data.page;
-    put(champion, h("option", {value: "", text: "Tous les champions"}),
-      ...data.champions.map(c => h("option", {value: c.champion, text: c.champion_name + " (" + c.games + ")"})));
+    const names = JSON.stringify(data.champions);
+    if (names !== listed) {                        // refaire un menu ouvert le fermerait
+      put(champion, h("option", {value: "", text: "Tous les champions"}),
+        ...data.champions.map(c => h("option", {value: c.champion, text: c.champion_name + " (" + c.games + ")"})));
+      listed = names;
+    }
     champion.value = view.champion;
     status.textContent = view.champion || view.win ? plural(data.total, "partie", "parties") + " sur " + data.all
         : plural(data.all, "partie", "parties");
+    if (data.pending) status.append(" · " + plural(data.pending, "analyse en cours", "analyses en cours"));
+    const held = quiet && list.contains(document.activeElement) ? document.activeElement : null;
     put(list, ...(data.games.length ? data.games.map(row) : [h("p", {class: "empty",
         text: "Aucune partie ne correspond à ces filtres."})]));
+    if (held) {                                    // le clavier reste où il était
+      const same = [...list.querySelectorAll("a, button")].find(el => el.textContent === held.textContent
+          && el.getAttribute("href") === held.getAttribute("href")
+          && el.getAttribute("aria-label") === held.getAttribute("aria-label"));
+      if (same) same.focus({preventScroll: true});
+    }
     const go = step => { view.page += step; load(true); };
     pager.hidden = data.pages < 2;
     put(pager, h("button", {text: "← Récentes", disabled: data.page <= 1, onclick: () => go(-1)}),
@@ -81,13 +110,17 @@ async function renderSiteHome() {
               text: result[1]}), result[2]) : null,
           known(g.kills) ? h("span", {class: "kda", title: "éliminations / morts / assistances",
               text: g.kills + " / " + g.deaths + " / " + g.assists}) : null,
+          TAGS[g.analysis] ? h("span", {class: "tag" + (g.analysis === "failed" ? "" : " br-live"),
+              text: TAGS[g.analysis]}) : null,
           g.simulated ? h("span", {class: "tag", text: "partie simulée"}) : null),
         h("div", {class: "small muted", text: bits.join(" · ")})),
       h("div", {class: "row"},
+        h("a", {class: "button quiet", href: "#/bref/" + g.id, text: "Résumé court",
+            "aria-label": "Résumé court : " + name + ", " + fmtDate(g.created)}),
         h("button", {class: "quiet", text: "Supprimer",
             "aria-label": "Supprimer la partie : " + name + ", " + fmtDate(g.created), onclick: async e => {
           if (!confirm("Supprimer cette partie du site ?\n\n"
-              + "Le débrief reste sur ton Mac, qui pourra l'envoyer à nouveau.")) return;
+              + "L'appli la garde sur ton Mac et pourra l'envoyer à nouveau.")) return;
           e.target.disabled = true;
           let r;
           try { r = await api("/api/games/" + g.id + "/delete", {}); } catch (err) { r = null; }
@@ -139,21 +172,22 @@ async function renderSiteHome() {
 function welcome(devices) {
   const button = (cls, text) => h("a", {class: "button" + cls, href: "/appareils/", text});
   if (devices) return h("section", {class: "card lead site-welcome"}, h("h1", {text: "Aucune partie pour l'instant"}),
-    h("p", {text: "Un code de connexion existe déjà. S'il est collé dans l'appli, ton prochain débrief "
-        + "arrivera ici tout seul."}),
-    h("p", {text: "Pour les débriefs que tu as déjà : sur l'accueil de l'appli, dans « Ton site », "
+    h("p", {text: "Un code de connexion existe déjà. S'il est collé dans l'appli, ta prochaine partie "
+        + "arrivera ici toute seule."}),
+    h("p", {text: "Pour les parties que tu as déjà : sur l'accueil de l'appli, dans « Ton site », "
         + "clique sur « Tout envoyer »."}),
     h("p", {}, button("", "Voir tes appareils")));
   return h("section", {class: "card lead site-welcome"}, h("h1", {text: "Relie ton Mac à ce site"}),
-    h("p", {text: "L'appli Jungle Diff analyse tes replays sur ton Mac, puis envoie les débriefs ici."}),
+    h("p", {text: "L'appli Jungle Diff filme tes replays sur ton Mac, puis envoie ce qu'elle a mesuré. "
+        + "C'est ici que tu lis ton débrief, ton résumé court et ton style de jeu."}),
     h("ol", {class: "steps"},
       h("li", {text: "Crée un code de connexion sur la page « Appareils »."}),
       h("li", {text: "Sur ton Mac, ouvre l'appli et colle ce code dans « Ton site »."}),
-      h("li", {text: "Clique sur « Tout envoyer » pour les débriefs que tu as déjà. "
-          + "Les suivants partiront tout seuls."})),
+      h("li", {text: "Clique sur « Tout envoyer » pour les parties que tu as déjà. "
+          + "Les suivantes partiront toutes seules."})),
     h("p", {}, button(" primary", "Créer un code de connexion")),
     h("p", {class: "small muted",
-        text: "Le site reçoit le débrief, les trajets et le fond de carte. "
+        text: "Le site reçoit les trajets, les événements, les chiffres de la partie et le fond de carte. "
         + "Ni les images filmées ni les pseudos ne quittent ton Mac."}));
 }
 

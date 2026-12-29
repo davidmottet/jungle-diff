@@ -8,8 +8,8 @@ from pathlib import Path
 from . import env
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-if importlib.util.find_spec("analyse") is None:            # hors conteneur : les modules sont à la racine du dépôt
-    sys.path += [str(BASE_DIR.parent), str(BASE_DIR.parent / "plugin")]
+if importlib.util.find_spec("analyse") is None:            # hors conteneur : l'analyse est à la racine du dépôt
+    sys.path.append(str(BASE_DIR.parent))
 
 JD_ENV = env.mode()
 LOCAL = JD_ENV == "local"
@@ -26,6 +26,9 @@ JD_MAX_GAMES = env.number("JD_MAX_GAMES", 1000, 1, 100_000)            # parties
 JD_MAX_BYTES = env.number("JD_MAX_MB", 500, 1, 100_000) * 1_000_000    # place par compte
 JD_UPLOADS_PER_HOUR = env.number("JD_UPLOADS_PER_HOUR", 240, 1, 100_000)   # envois par appareil
 JD_MAX_DEVICES = env.number("JD_MAX_DEVICES", 10, 1, 1000)             # appareils actifs par compte
+JD_ANALYSE_SECONDS = env.number("JD_ANALYSE_SECONDS", 30, 1, 3600)     # processeur permis à l'analyse d'une partie
+JD_ANALYSE_MB = env.number("JD_ANALYSE_MB", 256, 64, 16_384)           # mémoire permise à l'analyse d'une partie
+JD_ACTIONS_PER_HOUR = env.number("JD_ACTIONS_PER_HOUR", 120, 1, 100_000)   # analyses demandées depuis la page, par compte
 
 INSTALLED_APPS = [
     "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "django.contrib.messages",

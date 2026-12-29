@@ -5,7 +5,7 @@ Un site à héberger chez toi. Il reçoit les parties envoyées par [le plugin](
 Chaque compte ne voit que ses parties.
 
 L'appli envoie ce qu'elle a mesuré (trajets, événements, chiffres), le fond de carte et les portraits des champions : c'est
-[le relevé](../docs/RELEVE.md). Elle n'envoie ni les images filmées, ni les pseudos. Elle envoie aussi le numéro de la partie : avec lui, on peut retrouver
+[le relevé](../docs/RELEVE.md). Le site le garde. Elle n'envoie ni les images filmées, ni les pseudos. Elle envoie aussi le numéro de la partie : avec lui, on peut retrouver
 les pseudos des dix joueurs chez Riot. Ne partage donc ni la base, ni une copie, ni un export avec n'importe qui.
 
 Il te faut Docker avec Compose. Toutes les commandes se lancent depuis le dossier `site/`.
@@ -113,10 +113,37 @@ sont ici à leur valeur par défaut. Traefik demande le certificat tout seul au 
 
 ### La place que ça prend
 
-Mesuré avec deux processus : environ 160 Mo de mémoire au repos (site et base), 340 Mo après beaucoup d'envois, et 530 Mo au plus fort,
-avec huit connexions en même temps. Les plafonds par défaut sont 512 Mo pour le site, 256 Mo pour la base et un cœur chacun. Quand le
-processeur est saturé, les autres services passent d'abord. Tout se règle dans `.env`. Compte environ 200 Mo de plus par processus
-ajouté avec `JD_WORKERS`.
+Mesuré avec deux processus, sur des parties fabriquées :
+
+| | Au repos | Après 30 envois | Au plus fort | Plafond |
+|---|---|---|---|---|
+| Site | 105 Mo | 130 Mo | 290 Mo, avec huit connexions en même temps | 512 Mo |
+| Service d'analyse | 45 Mo | 50 Mo | 190 Mo, sur un relevé fait pour le gêner | 384 Mo |
+| Base | 75 Mo | 100 Mo | | 256 Mo |
+
+Chacun a droit à un cœur. Quand le processeur est saturé, les autres services passent d'abord. Tout se règle dans `.env`. Compte environ
+200 Mo de plus par processus ajouté avec `JD_WORKERS`. Dans la base, une partie prend environ 270 Ko.
+
+## L'analyse des parties
+
+Le site range le relevé et répond aussitôt. Un service à part, `jungle-analyse`, prend ensuite les parties une par une : une partie
+fabriquée de 30 minutes lui demande environ une demi-seconde. La page affiche « Analyse en cours », puis le débrief, sans être rechargée.
+
+- **Une règle a changé ?** Au démarrage, le service compare la version de l'analyse à celle qui a fait chaque débrief, et refait les
+  autres. Le plugin n'a rien à renvoyer. Tes parties qui arrivent passent devant, et l'ancien débrief reste lisible jusqu'au nouveau.
+- **Plusieurs comptes ?** Ils passent à tour de rôle : un gros envoi ne bloque pas les autres.
+- **Une partie pose problème ?** Son analyse est arrêtée au bout de 30 secondes de calcul ou de 256 Mo (`JD_ANALYSE_SECONDS`,
+  `JD_ANALYSE_MB`). La page le dit, garde le débrief d'avant et propose de réessayer. Les autres parties continuent.
+- **Le service est arrêté ?** Le site marche, les parties arrivent et attendent.
+
+```sh
+docker compose logs jungle-analyse                                                  # ce qu'il fait, sans aucun nom
+docker compose exec jungle-web /venv/bin/python manage.py reanalyser                # ce qui n'est pas à jour ou a échoué
+docker compose exec jungle-web /venv/bin/python manage.py reanalyser --tout         # tout ; ou --compte NOM
+```
+
+Les parties reçues avant la version 0.7 n'ont pas de relevé. Elles restent lisibles, avec leur débrief d'origine. Pour que le site puisse
+refaire leur analyse, clique sur « Tout envoyer » dans l'appli à jour.
 
 ## Les comptes
 
@@ -188,7 +215,8 @@ scripts/update.sh
 
 La commande ne pose aucune question. Elle copie la base, prend la dernière version de la branche principale et relance le site, coupé
 une dizaine de secondes. Si la nouvelle version ne répond pas, elle remet l'ancienne et finit en erreur. Le service `migrate` met la
-base à jour, puis s'arrête ; le site démarre ensuite.
+base à jour, puis s'arrête ; le site et le service d'analyse démarrent ensuite. Si les règles ont changé, les analyses sont refaites pendant que
+le site tourne.
 
 `scripts/update.sh VERSION` prend une version précise, y compris une plus ancienne. Si la base a changé de forme entre-temps et que
 l'ancienne version ne démarre pas, remets la copie faite juste avant avec `scripts/restore.sh`.
@@ -196,11 +224,14 @@ l'ancienne version ne démarre pas, remets la copie faite juste avant avec `scri
 Sur ta machine, sans `.env`, c'est `git pull` puis `docker compose up -d --build --remove-orphans`.
 Chaque mise à jour laisse d'anciennes images : `docker image prune -f` les efface.
 
-Les tableaux et les résumés de style sont refaits pendant que le site tourne. Pour tout refaire à la main :
+### Passer à la version 0.7
 
-```sh
-docker compose exec jungle-web /venv/bin/python manage.py refaire_calculs --tout
-```
+Depuis la 0.6.0, `scripts/update.sh` suffit : il n'y a rien à ajouter dans `.env`. Un service de plus apparaît, `jungle-analyse`.
+
+- **Mets le site à jour avant l'appli.** Une appli plus ancienne reçoit un message clair, et ses parties attendent sur le Mac.
+- **Tes parties restent lisibles**, et les codes des Mac ne changent pas.
+- **Revenir en arrière** marche avec `scripts/update.sh VERSION` : la 0.6.0 lit les débriefs faits entre-temps. L'appli 0.7, elle, ne peut
+  rien lui envoyer.
 
 Si ta base date d'avant le script `20-roles.sh`, lance-le une fois : il retire au site un droit qui permettait de faire échouer
 les copies.
@@ -211,14 +242,15 @@ docker compose exec db sh /docker-entrypoint-initdb.d/20-roles.sh
 
 ## La base de données
 
-PostgreSQL 17. Le débrief reçu est gardé tel quel, compressé. Les autres tables en sont tirées à la réception, dans la même
-transaction : si un calcul échoue, rien n'est enregistré à moitié.
+PostgreSQL 17. Le relevé reçu et le débrief sont gardés à part, compressés. Le service d'analyse écrit le débrief et les tables qui en
+sont tirées dans la même transaction : si un calcul échoue, rien n'est enregistré à moitié.
 
 | Table | Ce qu'elle contient |
 |---|---|
 | `parties_user` | Les comptes : nom, mot de passe haché, mot de passe à changer ou non |
 | `parties_device` | Les Mac reliés : nom, empreinte du code, dernière utilisation, date de révocation |
 | `parties_game` | Une ligne par partie : date, durée, résultat, débrief compressé, résumé de style |
+| `parties_releve` | Ce que l'appli a mesuré, compressé, et où en est l'analyse : en attente, en cours, faite ou ratée, avec quelle version |
 | `parties_playerstat` | Les dix joueurs d'une partie, sans pseudo : champion, équipe, rôle, chiffres de fin. Un seul est « toi » |
 | `parties_moment` | Les moments clés : heure, genre, gagné ou perdu, où tu étais, poids |
 | `parties_picture` | Les fonds de carte et les portraits, rangés une seule fois par compte |
@@ -237,7 +269,7 @@ Trois rôles, avec des droits différents :
 |---|---|---|
 | `postgres` | Personne à distance | Administrer. Il n'a pas de mot de passe : il n'existe que depuis l'intérieur du conteneur de la base |
 | `jungle_owner` | `migrate`, sauvegardes | Créer et modifier les tables. Mot de passe : `JD_DB_OWNER_PASSWORD` |
-| `jungle_app` | Le site | Lire et écrire des lignes, rien d'autre. Mot de passe : `JD_DB_PASSWORD` |
+| `jungle_app` | Le site et le service d'analyse | Lire et écrire des lignes, rien d'autre. Mot de passe : `JD_DB_PASSWORD` |
 
 Le conteneur du site ne reçoit pas le mot de passe de `jungle_owner`. Pour changer un mot de passe plus tard, change-le dans `.env`,
 puis lance ces trois commandes. Elles remettent aussi les réglages d'origine des deux rôles, à faire si quelqu'un a pu agir à
@@ -263,7 +295,8 @@ Protégé :
 - Les essais de connexion sont limités par adresse et par compte. Quelqu'un qui s'acharne sur ton compte ne bloque pas
   un navigateur où tu t'es déjà connecté avec ton mot de passe actuel.
 - Une session volée ne peut ni deviner ton mot de passe, ni t'empêcher de le changer, ce qui la ferme.
-- Chaque partie reçue est contrôlée : taille, contenu, images, pseudos retirés s'il en restait.
+- Chaque partie reçue est contrôlée : taille, contenu, images. Un champ inconnu n'est pas gardé.
+- L'analyse d'une partie se fait dans un processus à part, sans accès à la base, avec un temps et une mémoire limités.
 - Le site tourne sans droits d'administration, sur un disque en lecture seule. La base n'a pas accès à Internet.
 - Le site ne peut ni créer, ni modifier, ni supprimer une table, ni lire les mots de passe de la base.
 - La page « Compte » montre les 20 derniers événements (connexions, appareils, parties remplacées) et, à part, le nombre
@@ -304,10 +337,13 @@ Ces tests n'ont besoin que des dossiers `site/` et `analyse/`. Ceux de l'analyse
 
 | Ce que tu cherches | Où |
 |---|---|
-| Recevoir et contrôler une partie envoyée | `parties/package.py`, `parties/api.py` |
-| Les tables | `parties/tables.py` |
+| Recevoir et contrôler une partie envoyée | `parties/package.py`, `parties/upload.py` |
+| La file d'attente et le service d'analyse | `parties/analyses.py`, `parties/calcul.py` |
+| Ce que lisent les pages | `parties/api.py` |
+| Les tables | `parties/models.py`, `parties/tables.py` |
 | Les pages de comptes et d'appareils | `parties/templates/`, `static/` |
 | Les pages du débrief | `../analyse/web/` |
 | Les réglages, le numéro de version du site | `config/` |
 
-Le numéro de version du site est dans `config/__init__.py`. Celui de l'analyse est à part, dans `analyse/__init__.py`.
+Le numéro de version du site est dans `config/__init__.py`. Celui de l'analyse est à part, dans `analyse/__init__.py`. Pour savoir quelles
+parties refaire, le site regarde ce numéro et le contenu des fichiers de l'analyse : changer un seul seuil suffit.

@@ -22,6 +22,10 @@ urlpatterns = [
     path("api/games", api.games),
     path("api/games/<uuid:pk>/delete", api.delete_game),
     path("api/session/<uuid:pk>", api.session),
+    path("api/session/<uuid:pk>/state", api.state),
+    path("api/session/<uuid:pk>/me", api.choose_me),
+    path("api/session/<uuid:pk>/analyse", api.analyse_again),
+    path("api/brief/<uuid:pk>", api.brief_page),
     path("api/session/<uuid:pk>/map.jpg", api.game_map),
     path("api/session/<uuid:pk>/portrait/<str:champion>.png", api.portrait),
 
