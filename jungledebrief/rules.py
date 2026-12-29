@@ -99,7 +99,9 @@ def _conclusion() -> dict:
             "Sinon, elle parle du duo." % (_pts(L.FOCUS_MIN), _n(L.FOCUS_RATIO), _pts(L.FOCUS_MIN)),
             "Si la lecture de la lane montre une autre cause (ganks, l'autre joueur, le duo entier, l'assemblage des champions), "
             "elle parle aussi du duo, sans désigner quelqu'un. Pareil pour quelqu'un qui tombe au moins %s fois en lane en tenant pendant "
-            "que l'autre recule." % _n(duo.LEAST)]},
+            "que l'autre recule." % _n(duo.LEAST),
+            "En cas de défaite, si la lane ne permet pas de trancher, elle ne désigne personne non plus. Les chiffres des deux joueurs "
+            "restent affichés dessous."]},
         {"q": "Comment sont comptées tes venues sur le poste qui a pesé ?", "a": [
             "Avant %s : un passage en lane au contact d'un adversaire, ou une élimination où tu tombes, tues ou assistes avec un joueur "
             "de cette lane, à moins de %s d'elle, rivière et jungle comprises. Deux actions à moins de %s s font une seule venue. "

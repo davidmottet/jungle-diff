@@ -729,7 +729,7 @@ def conclusion(ctx: Ctx, rows: dict, duels: dict, secs: list[dict], jungle: dict
         out["confidence"] = "clear" if score >= NET * max(next_score, 0.01) and known_gold else "shared"
         out["sector"] = top["key"]
         focus = list(top["us"])
-        name = None
+        name = unsure = None                          # unsure : ses chiffres ressortent, mais la lane ne tranche pas
         told = lane["cause"] if lane and top["key"] == "bot" else None        # ce que dit la lane, voir duo.py
         if len(top["players"]) == 2:
             pa, pb = sorted(top["players"], key=lambda p: -sign * p["points"])
@@ -738,6 +738,8 @@ def conclusion(ctx: Ctx, rows: dict, duels: dict, secs: list[dict], jungle: dict
                 # La lane montre une autre cause, ou quelqu'un qui tombe en tenant pour l'autre : on parle du duo, sans désigner.
                 if not win and lane and pa["us"] in lane["excused"]:
                     pass
+                elif not win and told == "open":
+                    unsure = pa
                 elif told not in bot_lane.BLAMES or told == {"UTILITY": "support", "BOTTOM": "adc"}[pa["role"]] \
                         or lane["side"] != team:
                     focus = [pa["us"]]
@@ -803,9 +805,11 @@ def conclusion(ctx: Ctx, rows: dict, duels: dict, secs: list[dict], jungle: dict
                 fmt_time(bot_lane.WINDOW[1]), lane["headline"][0].lower(), lane["headline"][1:]),
                 "times": [], "champion": None, "depends": False})
         # Séparer la façon de jouer du rôle que l'assemblage des champions laissait à l'ADC.
-        if not win and lane and lane.get("hard") and len(focus) == 1 and name and name["role"] == "BOTTOM":
-            out["against"].insert(0, {"text": "%s rôle était peut-être plus difficile dans cet assemblage. %s" % (
-                "Ton" if me_there else "Son", lane["hard"]), "times": [], "champion": focus[0], "depends": True})
+        adc = name or unsure
+        if not win and lane and lane.get("hard") and adc and adc["role"] == "BOTTOM":
+            whose = "Ton rôle" if rows[adc["us"]]["me"] else "Son rôle" if name else "Le rôle de l'ADC (%s)" % ctx.label[adc["us"]]
+            out["against"].insert(0, {"text": "%s était peut-être plus difficile dans cet assemblage. %s" % (
+                whose, lane["hard"]), "times": [], "champion": adc["us"], "depends": True})
         if len(top["players"]) == 2 and len(focus) == 1:
             mate = next(p for p in top["players"] if p["us"] not in focus)
             if sign * mate["points"] >= 0.8:
