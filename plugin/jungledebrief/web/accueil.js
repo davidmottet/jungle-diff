@@ -394,7 +394,7 @@ function renderHome() {
       else items.push(check("unknown", "Enregistrement de l'écran", "Sera vérifié au premier essai.", testBtn));
       const n = st.replays.length;
       items.push(n ? check("ok", plural(n, "replay téléchargé", "replays téléchargés"),
-          h("div", {}, ...st.replays.slice(0, 4).map(r => h("div", {text: replayLabel(r) + (r.error ? " — fichier illisible : " + r.error : "")}))))
+          h("div", {}, ...st.replays.slice(0, 4).map(r => h("div", {text: replayLabel(r) + (r.error ? " · fichier illisible : " + r.error : "")}))))
         : check("todo", "Aucun replay téléchargé", "Télécharge un replay depuis ton historique de parties dans le client."));
       const a = st.api || {};
       items.push(a.replay ? check("ok", "Un replay est en cours de lecture", "Prêt à être capturé.")
