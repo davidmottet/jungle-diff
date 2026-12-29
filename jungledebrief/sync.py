@@ -280,6 +280,8 @@ why win won worst x y you zone zone_ids zone_seq zones_8 zones_all zones_early z
 format uid order meta analysis tracks map portraits jungler cancelled captured done
 depends low low_t peak peak_t respawn xp auto manual created captured_until game_version sample_dt speed mode
 simulated still_spans verified ambiguous joueur
+adc_ahead adc_apart aim avoided behind both caution counts covered dive engage excused fights front gank hard headline lost melt missing mix note open outnumbered plain
+profile protect range rows sign state support_ahead window
 """.split())
 _words: frozenset | None = None
 

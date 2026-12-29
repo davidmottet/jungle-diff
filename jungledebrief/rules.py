@@ -5,7 +5,7 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 """
 from __future__ import annotations
 
-from . import brief, economy, jungle, lineup, retention, scoreboard, settings, story, style
+from . import brief, duo, economy, jungle, lineup, retention, scoreboard, settings, story, style
 from .geo import fmt_time
 
 SP = "\u202f"
@@ -96,7 +96,15 @@ def _conclusion() -> dict:
                 "Rien ne ressort : aucun poste n'atteint %s. L'appli ne désigne alors personne." % _pts(L.CLEAR)]}]},
         {"q": "Quand est-ce qu'elle désigne un seul joueur du duo bot ?", "a": [
             "Quand son duel lui coûte au moins %s, %s fois plus que celui de l'autre, avec au moins %s entre les deux. "
-            "Sinon, elle parle du duo." % (_pts(L.FOCUS_MIN), _n(L.FOCUS_RATIO), _pts(L.FOCUS_MIN))]},
+            "Sinon, elle parle du duo." % (_pts(L.FOCUS_MIN), _n(L.FOCUS_RATIO), _pts(L.FOCUS_MIN)),
+            "Si la lecture de la lane montre une autre cause (ganks, l'autre joueur, le duo entier, l'assemblage des champions), "
+            "elle parle aussi du duo, sans désigner quelqu'un. Pareil pour quelqu'un qui tombe au moins %s fois en lane en tenant pendant "
+            "que l'autre recule." % _n(duo.LEAST)]},
+        {"q": "Comment sont comptées tes venues sur le poste qui a pesé ?", "a": [
+            "Avant %s : un passage en lane au contact d'un adversaire, ou une élimination où tu tombes, tues ou assistes avec un joueur "
+            "de cette lane, à moins de %s d'elle, rivière et jungle comprises. Deux actions à moins de %s s font une seule venue. "
+            "La même règle sert pour l'autre jungler. L'onglet « Ta jungle », lui, ne compte que les passages sur la lane." % (
+                fmt_time(L.LANE_PHASE[1]), _u(duo.RIVER_AREA), _n(L.VISIT_GAP))]},
         {"q": "Et si on menait avant de perdre ?", "a": [
             "Si ton équipe a eu au moins %s po d'avance et perd quand même, la conclusion commence par le moment où cette "
             "avance s'en va, avant de parler d'un poste, et elle n'est jamais dite « nette ». Il faut l'or minute par minute "
@@ -146,6 +154,86 @@ def _duels() -> dict:
         {"q": "Que veut dire l'étoile « dépend du champion » ?", "a": [
             "Un champion fait pour bloquer ou encaisser aura toujours plus de contrôle ou de dégâts subis qu'un autre. "
             "L'écart vient alors autant du choix du champion que de la façon de jouer."]}]}
+
+
+def _duo() -> dict:
+    D = duo
+    start, end = fmt_time(D.WINDOW[0]), fmt_time(D.WINDOW[1])
+    known = duo.profiles()
+    return {"id": "duobot", "title": "Le duo bot : à cause de quoi la lane s'est perdue", "items": [
+        {"q": "Qu'est-ce qui est regardé ?", "a": [
+            "Les combats au bot de %s à %s : une mort ou plus à moins de %s de la bot lane, avec au moins un des quatre joueurs du "
+            "bot. Des morts à moins de %s d'écart font un seul combat." % (start, end, _u(D.BOT_AREA), _n(story.GAP_FIGHT) + " s"),
+            _table(["Ce qui est écrit", "Ce que ça veut dire"], [
+                ["Là au début", "Vu à moins de %s du combat dans les %s s avant la première mort" % (_u(D.PRESENT), _n(D.ARRIVE))],
+                ["Niveaux", "Ceux du support et de l'ADC des deux côtés. Lus minute par minute, l'écart ne compte que s'il est du même côté "
+                            "avant et après"],
+                ["Qui s'avance", "La première personne qui gagne %s vers l'adversaire dans les %s s d'avant ; l'autre « suit » en gagnant autant "
+                                 "en moins de %s s" % (_u(D.STEP_UP), _n(D.STEP_TIME), _n(D.FOLLOW_TIME))],
+                ["Ensuite", "Tourelle, inhibiteur du bot ou dragon pris dans les %s s" % _n(D.AFTER)],
+                ["Près du duo", "Quelqu'un d'une autre lane, vu à moins de %s d'un des deux joueurs pendant au moins %s s, ou présent "
+                                "dans un combat. Ce n'est pas le même compte que les passages en lane de « Ta jungle »" % (
+                                    _u(D.VISIT_NEAR), _n(D.VISIT_STAY))]]),
+            "Dans la rivière ou la jungle, jusqu'à %s de la lane, un combat compte aussi si les deux duos y prennent part. Un combat "
+            "commencé avant %s se lit jusqu'au bout." % (_u(D.RIVER_AREA), end)]},
+        {"q": "À quoi un combat perdu est-il attribué ?", "a": [
+            {"list": [
+                "Combat perdu : ton équipe y a plus de morts que l'autre. La première mort du duo donne la situation.",
+                "Seul devant (support ou ADC) : mort sous une tourelle adverse, ou dans la moitié adverse, %s plus loin que l'autre, "
+                "qui est en vie à plus de %s." % (_u(D.AHEAD), _u(D.APART)),
+                "Pas « seul devant » : quelqu'un d'une autre lane est avec, le combat est dans la rivière, ou les deux étaient ensemble "
+                "dans les %s s d'avant et c'est surtout l'autre qui est parti. Tenir pendant que l'autre recule n'est pas une faute."
+                % _n(D.PARTED),
+                "Un adversaire d'une autre lane peut-être là, icône cachée : l'appli ne dit pas « seul ».",
+                "En infériorité : il y a plus de renforts d'une autre lane en face quand ça commence. Ça passe avant « seul devant », "
+                "sauf sous la tourelle.",
+                "ADC sans son support : l'ADC tombe dans sa moitié, son support est en vie à plus de %s et ne prend part à rien "
+                "ailleurs dans les 30 s autour. Sauf s'il était à la base ou en attente de réapparition dans les %s s d'avant, ou à "
+                "moins de %s de ce que son équipe prend. Compte pour %s, et pour le duo entier : l'appli ne sait ni pourquoi l'un "
+                "est parti, ni pourquoi l'autre est resté." % (_u(D.APART), _n(D.BACK_FROM_BASE), _u(D.HELPING), _n(D.HALF)),
+                "Le duo ensemble : les deux sont là, sous la tourelle adverse ou avec un niveau de retard ou plus.",
+                "Sinon : sans cause visible."]}]},
+        {"q": "Quand est-ce qu'un verdict sort ?", "a": [
+            "Seulement si le bot est perdu ou gagné sur la partie, et si la lane était déjà perdue à %s : %s po de retard pour le duo, "
+            "ou %d morts de plus quand l'or n'est pas connu. Il faut alors tout ça à la fois :" % (
+                fmt_time(lineup.LANE_PHASE[1]), _n(D.LANE_LOST), D.LANE_DEATHS),
+            {"list": [
+                "La même situation au moins %s fois (%s si les morts sont déduites de la minimap)." % (_n(D.LEAST), _n(D.LEAST_APPROX)),
+                "Dans au moins %s des combats perdus." % _pct(D.SHARE),
+                "Au moins %s fois de plus que chez le duo d'en face, et que chez l'autre moitié du duo." % _n(D.MARGIN)]},
+            "Quand le bot est gagné, les mêmes règles s'appliquent au duo d'en face.",
+            "Si le support finit avec plus de sbires que l'ADC, les rôles sont peut-être inversés : l'appli ne désigne alors "
+            "aucun des deux.",
+            "Si le support et l'ADC tombent seuls devant à peu près aussi souvent, le verdict est « le duo ». Dans tous les autres "
+            "cas : « rien ne permet de trancher ». C'est la réponse la plus fréquente, et c'est voulu."]},
+        {"q": "Pourquoi tant de prudence ?", "a": [
+            "Deux personnes se partagent la lane. L'appli ne voit ni les sorts, ni les points de vie, ni ce qu'elles se disaient.",
+            "En plus, au bot, les icônes se recouvrent souvent. Une icône cachée a une position déduite, qui peut se tromper "
+            "d'environ %s. Elle ne sert jamais à dire que quelqu'un était loin, seul ou devant." % _u(1000),
+            "Malgré ça, un verdict peut sortir par hasard. La mesure, faite sur des parties fabriquées sans aucune cause, est dans "
+            "LISEZMOI.md, « Ce qui a été vérifié »."]},
+        {"q": "Comment la draft est-elle prise en compte ?", "a": [
+            "Comme un contexte, jamais comme une excuse. Les lignes affichées, et ce qui en fait un signe contre une équipe :",
+            _table(["Ligne", "Signe contre l'équipe"], [
+                ["Dégâts de l'ADC rapportés à son or", "Moins de %s de ceux de l'autre ADC" % _pct(D.DAMAGE_PER_GOLD)],
+                ["Soins, boucliers et contrôle du support", "Moins de %s et de %s de ceux d'en face, avec un ADC à protéger" % (
+                    _pct(D.PROTECT_LOW), _pct(D.CC_LOW))],
+                ["Dégâts physiques et magiques", "Au moins %s d'un seul type" % _pct(D.ONE_KIND)],
+                ["ADC qui dépend de sorts à viser", "Au moins %d champions solides devant en face, selon les profils" % D.FRONT],
+                ["Quelqu'un pour tenir devant, ou pour lancer un combat", "Personne dans l'équipe, quelqu'un en face, selon les profils"],
+                ["Quelqu'un pour faire tomber les champions solides", "Personne, avec au moins %d champions solides en face" % D.FRONT],
+                ["Champions qui atteignent l'ADC", "Au moins %d en face, sans compter leur duo bot, présents dans %s de ses morts ou plus (%d morts au moins)" % (
+                    D.DIVERS, _pct(D.DIVE_SHARE), D.DIVE_DEATHS)]]),
+            "Le verdict « assemblage des champions » demande %d signes : les dégâts rapportés à l'or, et au moins un signe venu des "
+            "profils. Il faut aussi que l'autre équipe en ait un au plus, et qu'aucune cause ne ressorte des combats." % D.DRAFT_SIGNS,
+            "Quand la conclusion cite l'ADC et qu'un de ces signes rendait son rôle plus difficile, elle le dit à côté. Un sort raté "
+            "ne se voit pas : l'appli ne sépare pas un mauvais choix de champion d'une mauvaise visée."]},
+        {"q": "D'où viennent les profils de champions ?", "a": [
+            "D'un petit fichier écrit à la main (data/profils.json) : %d champions, avec leur portée, s'ils sont à protéger, s'ils "
+            "engagent, protègent, plongent ou tiennent devant, s'ils ciblent ou visent, s'ils comptent contre les champions solides. "
+            "Ce sont des choix, pas des chiffres du jeu." % len(known),
+            "Un champion absent ne produit aucune phrase, et comparer les deux équipes demande les dix profils. Pour en proposer un autre, ou corriger un profil : une ligne à changer, "
+            "expliquée dans CONTRIBUTING.md."]}]}
 
 
 def _deaths() -> dict:
@@ -453,5 +541,5 @@ def _limits() -> dict:
 
 
 def build() -> dict:
-    return {"sections": [_identity(), _sources(), _conclusion(), _duels(), _deaths(), _board(), _moments(), _jungle(),
+    return {"sections": [_identity(), _sources(), _conclusion(), _duels(), _duo(), _deaths(), _board(), _moments(), _jungle(),
                          _gold(), _brief(), _chain(), _style(), _data(), _limits()]}

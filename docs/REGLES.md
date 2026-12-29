@@ -10,6 +10,7 @@ ne sait pas.
 - [D'où viennent les chiffres ?](#sources)
 - [La conclusion : où ça a le plus foiré](#conclusion)
 - [Les duels par rôle](#duels)
+- [Le duo bot : à cause de quoi la lane s'est perdue](#duobot)
 - [Les morts](#morts)
 - [Le bilan de fin de partie](#bilan)
 - [Les moments clés](#moments)
@@ -90,6 +91,12 @@ Non. L'appli n'a aucune moyenne par rang, donc elle n'en invente pas. Elle te co
 
 Quand son duel lui coûte au moins 1 point, 1,5 fois plus que celui de l'autre, avec au moins 1 point entre les deux. Sinon, elle parle du duo.
 
+Si la lecture de la lane montre une autre cause (ganks, l'autre joueur, le duo entier, l'assemblage des champions), elle parle aussi du duo, sans désigner quelqu'un. Pareil pour quelqu'un qui tombe au moins 2 fois en lane en tenant pendant que l'autre recule.
+
+### Comment sont comptées tes venues sur le poste qui a pesé ?
+
+Avant 14:00 : un passage en lane au contact d'un adversaire, ou une élimination où tu tombes, tues ou assistes avec un joueur de cette lane, à moins de 3 000 unités d'elle, rivière et jungle comprises. Deux actions à moins de 30 s font une seule venue. La même règle sert pour l'autre jungler. L'onglet « Ta jungle », lui, ne compte que les passages sur la lane.
+
 ### Et si on menait avant de perdre ?
 
 Si ton équipe a eu au moins 2 500 po d'avance et perd quand même, la conclusion commence par le moment où cette avance s'en va, avant de parler d'un poste, et elle n'est jamais dite « nette ». Il faut l'or minute par minute pour le voir.
@@ -138,6 +145,81 @@ Si une conclusion te paraît fausse sur une vraie partie, c'est utile à signale
 ### Que veut dire l'étoile « dépend du champion » ?
 
 Un champion fait pour bloquer ou encaisser aura toujours plus de contrôle ou de dégâts subis qu'un autre. L'écart vient alors autant du choix du champion que de la façon de jouer.
+
+<a id="duobot"></a>
+
+## Le duo bot : à cause de quoi la lane s'est perdue
+
+### Qu'est-ce qui est regardé ?
+
+Les combats au bot de 1:30 à 10:00 : une mort ou plus à moins de 1 800 unités de la bot lane, avec au moins un des quatre joueurs du bot. Des morts à moins de 22 s d'écart font un seul combat.
+
+| Ce qui est écrit | Ce que ça veut dire |
+| --- | --- |
+| Là au début | Vu à moins de 2 200 unités du combat dans les 6 s avant la première mort |
+| Niveaux | Ceux du support et de l'ADC des deux côtés. Lus minute par minute, l'écart ne compte que s'il est du même côté avant et après |
+| Qui s'avance | La première personne qui gagne 500 unités vers l'adversaire dans les 10 s d'avant ; l'autre « suit » en gagnant autant en moins de 4 s |
+| Ensuite | Tourelle, inhibiteur du bot ou dragon pris dans les 75 s |
+| Près du duo | Quelqu'un d'une autre lane, vu à moins de 1 800 unités d'un des deux joueurs pendant au moins 4 s, ou présent dans un combat. Ce n'est pas le même compte que les passages en lane de « Ta jungle » |
+
+Dans la rivière ou la jungle, jusqu'à 3 000 unités de la lane, un combat compte aussi si les deux duos y prennent part. Un combat commencé avant 10:00 se lit jusqu'au bout.
+
+### À quoi un combat perdu est-il attribué ?
+
+- Combat perdu : ton équipe y a plus de morts que l'autre. La première mort du duo donne la situation.
+- Seul devant (support ou ADC) : mort sous une tourelle adverse, ou dans la moitié adverse, 1 000 unités plus loin que l'autre, qui est en vie à plus de 2 000 unités.
+- Pas « seul devant » : quelqu'un d'une autre lane est avec, le combat est dans la rivière, ou les deux étaient ensemble dans les 15 s d'avant et c'est surtout l'autre qui est parti. Tenir pendant que l'autre recule n'est pas une faute.
+- Un adversaire d'une autre lane peut-être là, icône cachée : l'appli ne dit pas « seul ».
+- En infériorité : il y a plus de renforts d'une autre lane en face quand ça commence. Ça passe avant « seul devant », sauf sous la tourelle.
+- ADC sans son support : l'ADC tombe dans sa moitié, son support est en vie à plus de 2 000 unités et ne prend part à rien ailleurs dans les 30 s autour. Sauf s'il était à la base ou en attente de réapparition dans les 45 s d'avant, ou à moins de 2 500 unités de ce que son équipe prend. Compte pour 0,5, et pour le duo entier : l'appli ne sait ni pourquoi l'un est parti, ni pourquoi l'autre est resté.
+- Le duo ensemble : les deux sont là, sous la tourelle adverse ou avec un niveau de retard ou plus.
+- Sinon : sans cause visible.
+
+### Quand est-ce qu'un verdict sort ?
+
+Seulement si le bot est perdu ou gagné sur la partie, et si la lane était déjà perdue à 14:00 : 500 po de retard pour le duo, ou 2 morts de plus quand l'or n'est pas connu. Il faut alors tout ça à la fois :
+
+- La même situation au moins 2 fois (3 si les morts sont déduites de la minimap).
+- Dans au moins 60 % des combats perdus.
+- Au moins 2 fois de plus que chez le duo d'en face, et que chez l'autre moitié du duo.
+
+Quand le bot est gagné, les mêmes règles s'appliquent au duo d'en face.
+
+Si le support finit avec plus de sbires que l'ADC, les rôles sont peut-être inversés : l'appli ne désigne alors aucun des deux.
+
+Si le support et l'ADC tombent seuls devant à peu près aussi souvent, le verdict est « le duo ». Dans tous les autres cas : « rien ne permet de trancher ». C'est la réponse la plus fréquente, et c'est voulu.
+
+### Pourquoi tant de prudence ?
+
+Deux personnes se partagent la lane. L'appli ne voit ni les sorts, ni les points de vie, ni ce qu'elles se disaient.
+
+En plus, au bot, les icônes se recouvrent souvent. Une icône cachée a une position déduite, qui peut se tromper d'environ 1 000 unités. Elle ne sert jamais à dire que quelqu'un était loin, seul ou devant.
+
+Malgré ça, un verdict peut sortir par hasard. La mesure, faite sur des parties fabriquées sans aucune cause, est dans LISEZMOI.md, « Ce qui a été vérifié ».
+
+### Comment la draft est-elle prise en compte ?
+
+Comme un contexte, jamais comme une excuse. Les lignes affichées, et ce qui en fait un signe contre une équipe :
+
+| Ligne | Signe contre l'équipe |
+| --- | --- |
+| Dégâts de l'ADC rapportés à son or | Moins de 75 % de ceux de l'autre ADC |
+| Soins, boucliers et contrôle du support | Moins de 50 % et de 60 % de ceux d'en face, avec un ADC à protéger |
+| Dégâts physiques et magiques | Au moins 85 % d'un seul type |
+| ADC qui dépend de sorts à viser | Au moins 2 champions solides devant en face, selon les profils |
+| Quelqu'un pour tenir devant, ou pour lancer un combat | Personne dans l'équipe, quelqu'un en face, selon les profils |
+| Quelqu'un pour faire tomber les champions solides | Personne, avec au moins 2 champions solides en face |
+| Champions qui atteignent l'ADC | Au moins 2 en face, sans compter leur duo bot, présents dans 60 % de ses morts ou plus (3 morts au moins) |
+
+Le verdict « assemblage des champions » demande 3 signes : les dégâts rapportés à l'or, et au moins un signe venu des profils. Il faut aussi que l'autre équipe en ait un au plus, et qu'aucune cause ne ressorte des combats.
+
+Quand la conclusion cite l'ADC et qu'un de ces signes rendait son rôle plus difficile, elle le dit à côté. Un sort raté ne se voit pas : l'appli ne sépare pas un mauvais choix de champion d'une mauvaise visée.
+
+### D'où viennent les profils de champions ?
+
+D'un petit fichier écrit à la main (data/profils.json) : 171 champions, avec leur portée, s'ils sont à protéger, s'ils engagent, protègent, plongent ou tiennent devant, s'ils ciblent ou visent, s'ils comptent contre les champions solides. Ce sont des choix, pas des chiffres du jeu.
+
+Un champion absent ne produit aucune phrase, et comparer les deux équipes demande les dix profils. Pour en proposer un autre, ou corriger un profil : une ligne à changer, expliquée dans CONTRIBUTING.md.
 
 <a id="morts"></a>
 

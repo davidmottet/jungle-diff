@@ -488,6 +488,23 @@ button.more:hover { background: none; color: var(--text); }
   .drows > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 14px; } .dr-l { grid-column: 1 / -1; order: -1; }
   .dr-v { min-width: 0; font-size: 15px; }
 }
+/* Le duo bot */
+.roles:has([data-role="DUO"]) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.duo-faces { display: flex; gap: 8px; }
+.lane-verdict { margin-top: 18px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 10px; }
+.lane-say { font: 650 19px/1.35 var(--display); margin: 2px 0 8px !important; }
+.lane-jungle { margin-top: 12px; }
+.lane-verdict strong, .lane-draft strong, .lane-fights strong { white-space: nowrap; }
+.lane-verdict > .limits { margin-top: 14px; }
+.lane-missing { list-style: disc !important; margin: 8px 0 0 18px !important; }
+.lane-missing li { padding: 2px 0; border: 0; }
+.lane-fights { list-style: none; margin: 4px 0 0; padding: 0; }
+.lane-fights > li { border-top: 1px solid var(--grid); }
+.lane-fight > summary { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 10px 2px; cursor: pointer; }
+.lane-fight .verdict { min-width: 92px; }
+.lane-when { font-weight: 650; font-variant-numeric: tabular-nums; min-width: 42px; }
+.lane-fight .tags { margin: 0; }
+.lane-fight dl.facts { margin: 0 0 6px; }
 ol.deaths { list-style: none; margin: 8px 0 0; padding: 0; }
 .deaths li { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 10px; padding: 7px 0; border-top: 1px solid var(--grid); align-items: start;
   font-size: 14px; }

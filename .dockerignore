@@ -3,6 +3,7 @@
 !site
 !jungledebrief/*.py
 !jungledebrief/data/camps.json
+!jungledebrief/data/profils.json
 !jungledebrief/web
 site/.env
 site/backups
