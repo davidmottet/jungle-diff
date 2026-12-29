@@ -174,6 +174,17 @@ def add_live_files(session_dir: str, game, step: float = 5.0, until: float | Non
     settings.write_json(os.path.join(session_dir, "live_final.json"), sim.live_payload(game, end))
 
 
+@pytest.fixture(autouse=True)
+def no_download(monkeypatch):
+    """Aucun test ne télécharge quoi que ce soit : ce que le cache de test n'a pas se comporte comme sans Internet."""
+    from jungledebrief import ddragon
+
+    def refuse(url, timeout=20.0):
+        raise OSError("pas de téléchargement pendant les tests : " + url)
+
+    monkeypatch.setattr(ddragon, "_fetch", refuse)
+
+
 def fake_ddragon(version: str = "16.24.1", names: dict | None = None, portraits: bool = False) -> str:
     """Un cache Data Dragon de test (champions, objets, portraits) : aucun téléchargement n'est tenté ensuite."""
     from jungledebrief import settings, sim

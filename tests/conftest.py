@@ -12,4 +12,4 @@ for folder in (os.path.join(ROOT, "analyse", "tests"), os.path.join(ROOT, "plugi
     if folder not in sys.path:
         sys.path.insert(0, folder)
 
-from simulation import app_home, fake_install, sim_run      # noqa: E402,F401  (fixtures)
+from simulation import app_home, fake_install, no_download, sim_run      # noqa: E402,F401  (fixtures)
