@@ -566,7 +566,7 @@ class Outbox:
         self._note(sid, site=site["url"], uid=doc["uid"], id=str(answer["id"]), key=key, sent_at=now, error=None,
                    pending=False)
         self._update_site(last_sent=now)
-        settings.session_log(d)("Débrief envoyé au site.")
+        settings.session_log(d)("Partie envoyée au site.")
         return None
 
     def _settle(self, sid: str, error: SyncError | None) -> None:

@@ -130,7 +130,8 @@ Le site range le relevé et répond aussitôt. Un service à part, `jungle-analy
 fabriquée de 30 minutes lui demande environ une demi-seconde. La page affiche « Analyse en cours », puis le débrief, sans être rechargée.
 
 - **Une règle a changé ?** Au démarrage, le service compare la version de l'analyse à celle qui a fait chaque débrief, et refait les
-  autres. Le plugin n'a rien à renvoyer. Les parties qui arrivent passent devant, et l'ancien débrief reste lisible jusqu'au nouveau.
+  autres. Le plugin n'a rien à renvoyer. Tes parties qui arrivent passent devant, et l'ancien débrief reste lisible jusqu'au nouveau.
+- **Plusieurs comptes ?** Ils passent à tour de rôle : un gros envoi ne bloque pas les autres.
 - **Une partie pose problème ?** Son analyse est arrêtée au bout de 30 secondes de calcul ou de 256 Mo (`JD_ANALYSE_SECONDS`,
   `JD_ANALYSE_MB`). La page le dit, garde le débrief d'avant et propose de réessayer. Les autres parties continuent.
 - **Le service est arrêté ?** Le site marche, les parties arrivent et attendent.

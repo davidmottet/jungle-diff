@@ -105,7 +105,8 @@ d'abord, dans l'ordre de `STRUCTURES` (`analyse/structures.py`). L'analyse en d�
 - `frames` : une par minute, avec `timestamp` (millisecondes), `participantFrames` et `events`.
 
 Les noms des champs sont ceux du client. Seuls ceux qui décrivent le jeu sont gardés : la liste exacte est dans
-`plugin/jungledebrief/releve.py` (`CLIENT_STATS`, `CLIENT_FRAME`, `CLIENT_EVENT`).
+`plugin/jungledebrief/releve.py` (`CLIENT_STATS`, `CLIENT_FRAME`, `CLIENT_EVENT`). Dans `stats` et `participantFrames`, tout est un nombre
+ou un oui/non, sauf `position` : une autre valeur est laissée de côté, comme un champ inconnu.
 
 ### `items`
 
