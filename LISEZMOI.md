@@ -19,6 +19,9 @@ L'analyse se fait sur ton Mac si tu as pris le projet entier, comme expliqué ic
 
 ## Deux façons de l'utiliser
 
+Tu veux juste filmer et envoyer, sans Terminal ? La petite appli s'installe aussi comme une appli normale :
+[plugin/INSTALLER.md](plugin/INSTALLER.md).
+
 - **La petite appli** (`bash ~/jungle-diff/lancer.sh`) filme et envoie, sans rien montrer de la partie : tout se lit sur ton site. Elle te guide
   écran par écran, et elle est décrite dans [plugin/README.md](plugin/README.md#la-petite-appli).
 - **L'interface complète** (`bash ~/jungle-diff/lancer.sh --complet`) montre aussi les débriefs sur ton Mac, sans site. La suite de cette page parle

@@ -8,6 +8,8 @@ du projet.
 
 ## Le lancer
 
+Pour l'installer comme une appli normale, sans Terminal : [INSTALLER.md](INSTALLER.md). Depuis le projet :
+
 ```sh
 bash lancer.sh            # ou, sans le jeu, avec un replay simulé : bash lancer.sh --demo
 ```
@@ -65,6 +67,8 @@ bonne dizaine de minutes pour tout.
 | La petite appli : quel écran, et ce qui avance tout seul | `guide.py` ; ses mots et ses dessins : `web/petite.js` |
 | Relier l'ordinateur au compte | `appairage.py` |
 | « J'enchaîne », et ce qui distingue un replay d'une vraie partie | `session.py` |
+| La vraie fenêtre de l'appli installée | `fenetre.py` |
+| Fabriquer l'appli installable | [`paquet/`](paquet/README.md) |
 | L'interface complète | `web/accueil.js`, `web/base.js` |
 | Tout ce qui dépend du système | `systeme.py` |
 

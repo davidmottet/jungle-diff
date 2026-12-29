@@ -34,7 +34,10 @@ Tout se passe **après** la partie, sur le replay. Aucune consigne en jeu, aucun
 
 ## Lancer le plugin
 
-Il faut un Mac et Python 3.9 ou plus récent. Dans le Terminal :
+**Sans Terminal** : une appli à glisser dans Applications, pour macOS 14 ou plus récent. Où la prendre et comment l'ouvrir la première fois :
+[plugin/INSTALLER.md](plugin/INSTALLER.md).
+
+**Depuis le projet**, il faut un Mac et Python 3.9 ou plus récent. Dans le Terminal :
 
 ```sh
 git clone https://github.com/davidmottet/jungle-diff.git
