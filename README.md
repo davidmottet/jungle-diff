@@ -19,6 +19,9 @@ Elle travaille **après** la partie, sur le replay. Elle ne donne aucune consign
 - **Le bilan de fin** : tes chiffres face à l'autre jungler, dans l'ordre qui compte pour ce rôle.
 - **Les duels par rôle**, l'or, les objets, les passages à la boutique.
 - **Ta jungle** : premier clear, camps, passages en lane, trajets sur la carte.
+- **Le résumé entre deux parties** : 120 mots au plus, à lire pendant la file et la draft. Pourquoi c'est gagné ou perdu, un point
+  réussi, un point raté comparés à tes habitudes, et un objectif pour la suivante. Avec « J'enchaîne », tu télécharges le replay, tu
+  le lances, et l'appli fait le reste. [Comment ça marche](LISEZMOI.md#enchaîner-les-parties).
 - **Ton style de jeu** : ce qui revient sur toutes tes parties, et un seul point à travailler en premier.
 - **Les règles** : tout le barème est écrit dans l'appli, avec ses limites.
 
@@ -68,6 +71,7 @@ flowchart LR
 | Reconnaissance | Retrouve les dix champions et leurs trajets | `detect.py`, `track.py`, `locate.py` |
 | Lecture du replay | Statistiques de fin, joueurs | `rofl.py` |
 | Analyse | Jungle, moments clés, or, duels, bilan, style de jeu | `jungle.py`, `story.py`, `economy.py`, `lineup.py`, `scoreboard.py`, `style.py` |
+| Résumé court | Le texte, les habitudes, l'objectif ; l'enchaînement des parties | `brief.py`, `session.py` |
 | Règles | Le texte du barème, tiré des seuils du code | `rules.py`, [docs/REGLES.md](docs/REGLES.md) |
 | Interface | La même pour l'appli et le site, sans bibliothèque externe | `jungledebrief/web/` |
 | Envoi | Retire les pseudos, puis envoie au site | `sync.py` |

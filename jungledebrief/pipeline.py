@@ -10,7 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 
-from . import __version__, buildings, ddragon, detect, economy, gamedata, geo, jungle, lineup, scoreboard, settings, story, track
+from . import (__version__, buildings, ddragon, detect, economy, gamedata, geo, jungle, lineup, scoreboard, settings,
+               story, style, track)
 
 MARKER_HSV = {"h": (10, 21), "s_min": 150, "v_min": 165}     # losanges orange des camps sur la minimap
 
@@ -444,6 +445,10 @@ def _finish(session_dir: str, meta: dict, players: list[dict], tracks: dict, len
             problems.append("Les tourelles n'ont pas pu être lues sur la minimap à cause d'une erreur.")
         else:
             seen_falls, fall_detail = got
+    # Capture arrêtée avant la fin (replay fermé, partie suivante qui commence) : le client raconte toute la partie.
+    whole = style.cut({**meta, "length": length}, {"length": length})
+    lead = gamedata.trim(facts, {p["champion"]: p["team"] for p in players},
+                         min((len(t["x"]) for t in tracks.values()), default=0) - 1, whole)
     buildings_source = "events"
     if facts["buildings"] is None:
         facts["buildings"] = seen_falls if structs_ok else None
@@ -482,6 +487,8 @@ def _finish(session_dir: str, meta: dict, players: list[dict], tracks: dict, len
                     "purchases": None if facts["purchases"] is None else
                     ("client" if facts["sources"]["client"] else "live")},
     })
+    if whole:
+        analysis["whole"] = {"length": whole, "lead": lead}
     me = next((p for p in players if p.get("me")), None)
     analysis["me"] = {"champion": me["champion"], "team": me["team"],
                       "source": "choice" if meta.get("me_source") == "choice" else "name"} if me else None

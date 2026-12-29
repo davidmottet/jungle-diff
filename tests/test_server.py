@@ -75,10 +75,31 @@ def test_the_page_runs_under_a_strict_policy(running):
     conn.close()
     assert "script-src 'self'" in policy and "style-src 'self'" in policy and "unsafe" not in policy
     assert not re.search(r"\son\w+=|\sstyle=|<style|https?://", page) and "<script>" not in page
-    for name in ("app.js", "style.js", "style.css", "style-page.css"):
+    for name in ("app.js", "style.js", "brief.js", "style.css", "style-page.css", "brief.css"):
         assert '"/static/%s"' % name in page
-    script = open(server.WEB_DIR + "/app.js", encoding="utf-8").read()
-    assert "innerHTML" not in script and "insertAdjacentHTML" not in script and "eval(" not in script
+    for name in ("app.js", "style.js", "brief.js"):
+        script = open(server.WEB_DIR + "/" + name, encoding="utf-8").read()
+        assert "innerHTML" not in script and "insertAdjacentHTML" not in script and "eval(" not in script
+
+
+def test_chain_and_brief_routes(running):
+    port = running["port"]
+    status, chain = call(port, "GET", "/api/chain")
+    assert status == 200 and chain["on"] is False and [u["minutes"] for u in chain["usual"]] == [20, 30, 40]
+    assert call(port, "GET", "/api/state")[1]["config"]["chain"] is False                        # éteint par défaut
+    for path in ("/api/brief/inconnue", "/api/brief/r-7000000001", "/api/brief/..%2f..%2fetc", "/api/brief/"):
+        assert call(port, "GET", path)[0] == 404, path
+    assert call(port, "POST", "/api/chain/take", {"name": "x"})[0] == 403          # sans l'en-tête de l'appli
+    assert call(port, "POST", "/api/chain/take", {"name": "x"}, POST)[1]["ok"] is False
+    assert call(port, "POST", "/api/config", {"chain": "oui"}, POST)[1]["config"]["chain"] is False
+    try:
+        assert call(port, "POST", "/api/config", {"chain": True}, POST)[1]["config"]["chain"] is True
+        assert call(port, "GET", "/api/chain")[1]["on"] is True and settings.load_config()["chain"] is True
+        d = _fake_session("20261201-100000", "error")
+        status, out = call(port, "GET", "/api/brief/20261201-100000")
+        assert status == 200 and out["brief"]["pending"] is False and d
+    finally:
+        call(port, "POST", "/api/config", {"chain": False}, POST)
 
 
 def test_style_route_filters(running, sim_run):

@@ -13,7 +13,7 @@ COPY site/parties parties
 COPY site/static static
 COPY site/scripts/start.sh site/scripts/migrate.sh site/scripts/healthcheck.py scripts/
 # Du code de l'appli, seulement ce qui met en forme et résume : ni capture, ni reconnaissance d'images.
-COPY jungledebrief/__init__.py jungledebrief/buildings.py jungledebrief/economy.py jungledebrief/geo.py \
+COPY jungledebrief/__init__.py jungledebrief/brief.py jungledebrief/buildings.py jungledebrief/economy.py jungledebrief/geo.py \
      jungledebrief/jungle.py jungledebrief/lineup.py jungledebrief/retention.py jungledebrief/rules.py \
      jungledebrief/scoreboard.py jungledebrief/settings.py jungledebrief/story.py jungledebrief/structures.py \
      jungledebrief/style.py jungledebrief/

@@ -28,10 +28,10 @@ def test_the_page_is_complete_and_clean():
 
 def test_every_link_from_the_debrief_leads_to_a_section():
     wanted = set()
-    for name in ("app.js", "style.js"):
+    for name in ("app.js", "style.js", "brief.js"):
         with open(rules.__file__.replace("rules.py", "web/" + name), encoding="utf-8") as f:
             wanted |= set(re.findall(r'ruleLink\("([a-z]+)"', f.read()))
-    assert "style" in wanted
+    assert "style" in wanted and "bref" in wanted
     assert len(wanted) >= 6 and wanted <= {s["id"] for s in rules.build()["sections"]}
 
 

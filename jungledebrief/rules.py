@@ -5,7 +5,7 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 """
 from __future__ import annotations
 
-from . import economy, jungle, lineup, retention, scoreboard, settings, story, style
+from . import brief, economy, jungle, lineup, retention, scoreboard, settings, story, style
 from .geo import fmt_time
 
 SP = "\u202f"
@@ -306,6 +306,118 @@ def _style() -> dict:
             "Il faut au moins %d parties." % (S.SPLIT_GAMES, S.RECENT_MAX, 2 * S.SPLIT_GAMES)]}]}
 
 
+def _brief() -> dict:
+    B, S = brief, style
+    until = fmt_time(jungle.EARLY_END)
+    order = ", ".join(B.LABEL[k].lower() for k in B.DOMAINS)
+    share = lambda v: {2 / 3.0: "deux moments sur trois", 0.5: "un moment sur deux"}.get(v, _pct(v) + " des moments")  # noqa: E731
+    return {"id": "bref", "title": "Le résumé à lire entre deux parties", "items": [
+        {"q": "Que contient-il, et d'où ça vient ?", "a": [
+            {"list": [
+                "Ce qui a fait la partie, un point réussi, un point raté, et un objectif pour la suivante. %d mots au plus : à peu "
+                "près %d secondes de lecture." % (B.MAX_WORDS, round(B.MAX_WORDS * 60 / B.WORDS_PER_MINUTE)),
+                "Le premier jet n'utilise que les chiffres de fin contenus dans le fichier du replay. La version complète le remplace "
+                "quand l'analyse est finie.",
+                "Seules tes parties terminées comptent. L'appli ne lit ni la draft ni la partie en cours."]}]},
+        {"q": "Quand un point est-il réussi ou raté ?", "a": [
+            "Quand l'écart avec la personne qui tient ton rôle en face est assez grand. Ces écarts sont plus larges que ceux du bilan : "
+            "le résumé ne parle que de ce qui se voit.",
+            _table(["Domaine", "Ce qui est comparé", "Écart qu'il faut"], [
+                [B.LABEL["farm"], "Monstres de jungle ; sbires et monstres par minute dans les autres rôles", _pct(B.FARM_GAP)],
+                [B.LABEL["presence"], "Participation aux éliminations. À partir de %s, jamais ratée ; sous %s, jamais réussie" % (
+                    _pct(B.PRESENCE_FINE), _pct(B.PRESENCE_LOW)), "%d points" % round(100 * B.PRESENCE_GAP)],
+                [B.LABEL["objectives"], "Dégâts aux objectifs", _pct(B.OBJECTIVES_GAP)],
+                [B.LABEL["deaths"], "Nombre de morts, si le jeu le donne. Jusqu'à %d, jamais raté ; à partir de %d, jamais réussi" % (
+                    B.DEATHS_FEW, B.DEATHS_MANY), "%d morts" % B.DEATHS_GAP],
+                [B.LABEL["vision"], "Score de vision par minute", _pct(B.VISION_GAP)],
+                [B.LABEL["gold"], "Or à %s, sinon or par minute. À égalité, garder trop d'or en poche %d fois compte comme raté" % (
+                    until, B.UNSPENT_BAD), "%s po, sinon %s" % (_n(B.GOLD_GAP), _pct(B.GOLD_RATE_GAP))],
+                [B.LABEL["macro"], "Où tu es aux moments clés (voir plus bas)", "–"]]),
+            "Le farm et l'or ne sont pas jugés pour un support."]},
+        {"q": "Que veut dire « macro » ici ?", "a": [
+            "Être au bon endroit aux moments clés : combats, objectifs et tourelles, gagnés ou perdus. L'appli ne mesure rien d'autre "
+            "sous ce mot.",
+            {"list": [
+                "Réussie : tu es sur place dans au moins %s." % share(B.MACRO_THERE),
+                "Ratée : tu es trop loin pour intervenir (plus de %s s de trajet) dans au moins %s." % (
+                    _n(story.ETA_CLOSE), share(B.MACRO_FAR)),
+                "Il faut au moins %d moments où ta position est connue. Ceux où tu attends de réapparaître ne comptent pas : ils "
+                "relèvent de la mort d'avant." % B.MACRO_LEAST,
+                "Hors jungle, seuls les moments perdus après %s comptent, et la macro n'est jamais dite réussie : ces moments-là ne "
+                "suffisent pas pour le dire." % until]},
+            "Être loin n'est pas toujours une erreur : tu prenais peut-être autre chose. Le débrief montre où tu étais."]},
+        {"q": "Que veut dire « d'habitude » ?", "a": [
+            "Tes %d dernières parties dans le même rôle, sans celle-ci. Il en faut au moins %d où le domaine se mesure ; en dessous, "
+            "l'appli le dit et ne compare pas." % (B.WINDOW, S.MIN_GAMES),
+            "Un domaine est ton point fort s'il est réussi dans au moins %s de ces parties et dans au moins %d d'entre elles. Il est "
+            "ton point faible s'il est raté aussi souvent. Sinon, le résumé donne seulement le compte." % (_pct(S.OFTEN), S.LEAST_HITS),
+            "La page « Style de jeu » regarde toutes tes parties avec une marge plus fine : elle peut donc être plus nuancée."]},
+        {"q": "Comment choisit-il le point réussi et le point raté ?", "a": [
+            {"list": [
+                "Celui où l'écart est le plus grand par rapport au seuil (%s fois le seuil au plus)." % _n(B.SEVERITY_MAX),
+                "À écart voisin, ce qui sort de tes habitudes passe devant : un point faible réussi, un point fort raté. Un point "
+                "faible qui revient aussi, et le domaine de ton objectif s'il est raté.",
+                "« Macro » et « ganks et présence » mesurent presque la même chose : jamais l'un en réussi et l'autre en raté.",
+                "À égalité : %s." % order,
+                "Si aucun chiffre ne ressort, le résumé donne un moment précis de la partie, avec son heure."]}]},
+        {"q": "Comment raconte-t-il la partie ?", "a": [
+            {"list": [
+                "Une équipe mène à partir de %s po d'avance qu'elle ne reperd plus. Passé %s de la partie, ça s'est joué sur la "
+                "fin." % (_n(B.LEAD), _pct(B.LATE)),
+                "« Partie serrée » : aucune équipe n'a jamais eu %s po d'avance." % _n(B.LEAD),
+                "Une partie est retournée si l'équipe qui gagne a eu au moins %s po de retard." % _n(lineup.THROW),
+                "Sans l'or minute par minute, l'appli compte les moments clés gagnés et perdus, dans l'ordre : il en faut %d de plus "
+                "d'un côté. Si l'or de la fin dit le contraire, c'est lui qui compte." % B.BALANCE,
+                "« Tu as fait ta part » : au moins %d points réussis de plus que de ratés, dans une défaite. L'inverse dans une "
+                "victoire : elle vient surtout de ton équipe." % B.CLEARLY]},
+            "Ce sont des constats. Le résumé ne dit pas qu'une chose a causé l'autre, et il ne désigne jamais un coéquipier dans une "
+            "défaite."]},
+        {"q": "Pourquoi l'objectif ne change-t-il pas à chaque partie ?", "a": [
+            "Parce qu'on ne travaille bien qu'une chose à la fois. Il change seulement dans trois cas :",
+            {"list": [
+                "tu l'as tenu %d fois de suite : c'est acquis ;" % B.GOAL_STREAK,
+                "tu l'as essayé dans %d parties sans y arriver : on change d'angle ;" % B.GOAL_TRIES,
+                "il ne se mesure pas dans %d parties de suite." % B.GOAL_BLIND]},
+            "Le suivant est le point que tu rates le plus souvent dans tes %d dernières parties, en tenant compte des fois où tu le "
+            "réussis : un point fort passe en dernier. À égalité, le plus marqué dans la dernière. Sa cible part de tes propres "
+            "chiffres." % B.WINDOW,
+            "« Tenu » et « réussi » sont deux choses. Pour le farm, les objectifs et la vision, l'objectif demande de faire jeu égal, "
+            "à %s près. Un point réussi demande un net écart." % _pct(scoreboard.SAME),
+            "Il est recalculé à partir de tes parties, dans l'ordre. Si tu en supprimes ou en ajoutes une ancienne, il peut donc "
+            "changer."]},
+        {"q": "Et une partie très courte ?", "a": [
+            "Sous %d minutes, elle ne donne ni point réussi, ni point raté, et l'objectif ne bouge pas. Sous %d minutes, elle est "
+            "dite rapide." % (S.MIN_LENGTH // 60, B.QUICK // 60)]},
+        {"q": "Et si l'enregistrement s'est arrêté avant la fin ?", "a": [
+            "Le résumé le dit. Les chiffres de fin restent ceux de toute la partie, et l'écart d'or aussi si la lecture du client est "
+            "activée. Le reste (moments clés, macro) ne porte que sur ce qui est enregistré.",
+            "Ce qui demande de tout voir, comme les morts isolées ou l'or gardé en poche, n'est alors pas mesuré. Sous %d minutes "
+            "enregistrées, la partie ne compte pas dans tes habitudes." % (S.MIN_LENGTH // 60)]}]}
+
+
+def _chain() -> dict:
+    least = settings.MIN_PARTIAL_S // 60
+    return {"id": "enchaine", "title": "Le mode « J'enchaîne »", "items": [
+        {"q": "À quoi sert-il ?", "a": [
+            "À lire ton résumé pendant la file et la draft de la partie suivante. Il est éteint tant que tu ne l'allumes pas sur "
+            "l'accueil. Trois gestes :",
+            {"list": [
+                "télécharge le replay depuis l'écran de fin de partie : le premier jet s'affiche tout de suite ;",
+                "lance ce replay dans le client : l'enregistrement démarre tout seul ;",
+                "laisse la minimap visible jusqu'à la fin : le résumé complet remplace le premier jet."]}]},
+        {"q": "Qu'est-ce qui ne démarre jamais tout seul ?", "a": [
+            {"list": [
+                "une vraie partie ;",
+                "un replay qui était déjà là quand tu as allumé le mode, ou déjà enregistré ;",
+                "un replay dont l'appli ne sait pas à quel fichier il correspond. Elle écrit alors pourquoi."]},
+            "L'appli ne pilote jamais le client : c'est toi qui télécharges, lances et relances."]},
+        {"q": "Et si ma partie commence avant la fin de l'enregistrement ?", "a": [
+            "L'appli s'arrête d'enregistrer et garde ce qu'elle a, s'il y a au moins %d minutes de jeu. Le résumé dit jusqu'où il va. "
+            "C'est pareil si tu fermes le replay en route, même pour une capture lancée à la main." % least,
+            "Pendant la partie, l'appli se tait : ni notification, ni son, ni page qui s'ouvre, ni envoi vers ton site. Elle ne lit "
+            "ni la draft ni la partie, et passe en priorité basse. Tout reprend à ton retour."]}]}
+
+
 def _data() -> dict:
     R = retention
     return {"id": "donnees", "title": "Tes images et ton site", "items": [
@@ -342,4 +454,4 @@ def _limits() -> dict:
 
 def build() -> dict:
     return {"sections": [_identity(), _sources(), _conclusion(), _duels(), _deaths(), _board(), _moments(), _jungle(),
-                         _gold(), _style(), _data(), _limits()]}
+                         _gold(), _brief(), _chain(), _style(), _data(), _limits()]}

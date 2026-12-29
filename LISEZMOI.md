@@ -61,6 +61,20 @@ Un débrief fait avec une version précédente s'ouvre toujours. Clique sur **«
 5. Une voix annonce « Capture terminée » (environ 4 minutes pour une partie de 30 minutes). Reviens dans l'appli : l'analyse prend encore une à trois minutes, puis le débrief s'ouvre.
 6. La première fois, le débrief te demande qui tu étais parmi les dix joueurs : le replay contient les pseudos, mais ne dit pas lequel est le tien. Tout est alors raconté de ton point de vue, et l'appli retient ton pseudo pour les parties suivantes. Tu peux aussi l'écrire à l'avance dans « Préparation », et changer de joueur à tout moment avec le bouton « Changer » en haut du débrief. Si tu ne jouais pas jungle, la partie « Ta jungle » suit le jungler de ton équipe.
 
+Si tu fermes le replay avant la fin, l'appli garde ce qui est enregistré, à partir de 2 minutes de jeu, et en fait un débrief partiel qui dit jusqu'où il va.
+
+### Enchaîner les parties
+
+Sur l'accueil, l'interrupteur **« J'enchaîne »** sert à lire ton résumé pendant la file et la draft de la partie suivante. Il est éteint par défaut. Une fois allumé :
+
+1. **Télécharge** le replay depuis l'écran de fin de partie. Un premier jet s'affiche aussitôt, avec les chiffres de fin.
+2. **Lance-le** dans le client. L'enregistrement démarre tout seul, en accéléré.
+3. **Laisse la minimap visible** jusqu'à « Capture terminée ». Le résumé complet remplace le premier jet.
+
+L'accueil donne le temps habituel et le recalcule d'après ton Mac. L'appli ne pilote pas le client : c'est toi qui télécharges et qui lances. Un replay qui était déjà là, ou une vraie partie, ne déclenche rien.
+
+Si ta partie commence avant la fin, l'appli arrête d'enregistrer, garde ce qu'elle a (il faut au moins 2 minutes de jeu) et se tait jusqu'à ton retour : ni son, ni notification, ni page qui s'ouvre, ni envoi. Le résumé dit alors jusqu'où il va.
+
 ### Avec deux écrans
 
 L'appli n'a pas besoin que le jeu soit au premier plan, seulement que sa minimap reste visible. **Mais c'est le jeu qui décide :** sur le Mac où la 0.2.1 a été essayée, on ne peut pas passer à une autre fenêtre sans que le jeu cesse d'être visible, et il faut donc laisser l'écran au replay pendant la capture. Si c'est ton cas, essaie le mode « Fenêtré » ou « Sans bordure » ; sinon, la vitesse ×16 réduit l'attente (environ 2 minutes pour une partie de 30 minutes) ; l'appli ralentit d'elle-même si le Mac ne suit pas. La suite de cette section vaut quand le jeu reste visible.
@@ -91,6 +105,12 @@ Deux garde-fous signalent une capture douteuse en haut du débrief : l'appli n'a
 Le bouton « Mode manuel » (sous « Démarrer la capture ») fait la même chose sans piloter le jeu : tu mets le replay en pause à 0:00 en vitesse ×8, tu démarres la capture, tu appuies sur Espace dans le jeu, et tu cliques sur « Terminer » à la fin. L'heure de chaque image est alors recalculée à partir de la fin du replay ; c'est un peu moins précis.
 
 ## Ce que montre le débrief
+
+### Le résumé court
+
+Le bouton **« Résumé court »** d'un débrief ouvre la version à lire en moins d'une minute : ce qui a fait la partie, un point réussi, un point raté, et un seul objectif pour la prochaine. Chaque point est comparé à tes 10 dernières parties dans le même rôle. Il en faut au moins 5 ; en dessous, le résumé le dit et ne compare pas. L'objectif reste le même tant que tu ne l'as pas tenu 3 fois de suite, sauf s'il ne marche pas au bout de 6 essais ou ne se mesure plus.
+
+Le résumé ne lit ni la draft ni la partie en cours, seulement tes parties finies. Les seuils sont dans « Règles et FAQ ».
 
 ### La conclusion
 
@@ -257,6 +277,8 @@ Vérifié :
 - le bilan de fin et la page des règles : les totaux correspondent aux parties fabriquées, et les nombres de la page suivent ceux du calcul ;
 - la relance de l'analyse d'une capture existante, avec ou sans ses images, et depuis des débriefs faits par les versions 0.1 à 0.3 ;
 - le style de jeu sur 24 parties fabriquées, dont on connaît les habitudes ;
+- le résumé court sur deux soirées fabriquées de 30 et 28 parties, lu en entier, ses chiffres recomptés à part ;
+- le mode « J'enchaîne » face à un Mac simulé : deux parties de suite, replay fermé en route, partie qui commence trop tôt, vieux replay, deux replays de même durée ;
 - l'envoi vers le site, de bout en bout : 29 débriefs envoyés depuis l'appli (ceux des anciennes versions compris), relus sur le site avec les mêmes chiffres, en local et derrière un reverse proxy en HTTPS ;
 - les cas gênants d'une capture, toujours en simulation : une fenêtre qui passe devant le jeu, un replay qui s'arrête avant la durée annoncée, une capture annulée, le mode manuel, un client fermé ;
 - la capture avec deux écrans, en simulation aussi : le jeu sur un second écran placé à gauche de l'écran principal, une image fixe du jeu sur l'autre écran, un jeu caché au départ puis affiché, un jeu qui n'obéit pas quand on lui demande de masquer sa minimap, un affichage qui se fige en cours de route ;
@@ -276,6 +298,7 @@ Pas encore vérifié, parce que ça demande un Mac avec le jeu :
 - la détection des tourelles sur une vraie minimap ;
 - le suivi des champions sur une vraie partie entière, avec les vrais portraits ;
 - le style de jeu et l'envoi au site avec de vraies parties, depuis un vrai Mac ;
+- le mode « J'enchaîne » sur un vrai Mac : reconnaître le replay ouvert, si le client laisse relancer une recherche pendant un replay, et le temps réel jusqu'au résumé ;
 - le réglage des seuils (ce qui fait un combat, ce qui est « à portée », etc.) sur de vraies parties.
 
 Attends-toi donc à des ratés. Le fichier de diagnostic sert à les corriger.

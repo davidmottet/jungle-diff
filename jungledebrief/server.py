@@ -17,7 +17,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import (__version__, ddragon, gameapi, lcu, lol, recorder, retention, rofl, rules, screen, settings,
+from . import (__version__, ddragon, gameapi, lcu, lol, recorder, retention, rofl, rules, screen, session, settings,
                sync)
 
 WEB_DIR = os.path.join(os.path.dirname(__file__), "web")
@@ -170,6 +170,7 @@ class App:
         self._busy: dict[str, int] = {}             # débriefs dont les fichiers sont en train d'être refaits
         self._guard = threading.Lock()              # entre l'effacement des images et le début d'une analyse
         self.outbox = sync.Outbox(self, demo=demo)
+        self.chain = session.Chain(self, demo=demo)
 
     def start_background(self) -> None:
         """Ménage des images au démarrage puis une fois par heure, et reprise des envois interrompus."""
@@ -182,6 +183,7 @@ class App:
                 time.sleep(retention.EVERY_S)
         threading.Thread(target=run, name="retention", daemon=True).start()
         self.outbox.resume()
+        self.chain.set(bool(self.config().get("chain")))
 
     # ------------------------------------------------------------- état
     def config(self) -> dict:
@@ -189,6 +191,8 @@ class App:
 
     def probe(self) -> dict:
         now = time.time()
+        if self.chain.in_game:                      # une vraie partie : on ne lui demande rien
+            return {"replay": False, "live": False, "running": True, "detail": "partie en cours"}
         if now - self._probe[0] > 2.0:
             cfg = self.config()
             try:
@@ -210,30 +214,33 @@ class App:
         return self._client[1]
 
     def replays(self) -> list[dict]:
-        cfg = self.config()
-        out = []
-        for r in lol.list_replays(cfg, limit=12):
-            key = (r["path"], r["mtime"])
-            with self._replay_lock:
-                if key not in self._replay_cache:
-                    try:
-                        meta = rofl.read(r["path"])
-                        self._replay_cache[key] = {
-                            "length": meta.get("game_length"), "version": meta.get("game_version"),
-                            "players": [{k: p.get(k) for k in ("name", "champion", "team", "position", "win",
-                                                                "kills", "deaths", "assists")}
-                                        for p in meta.get("players", [])]}
-                    except Exception as e:
-                        self._replay_cache[key] = {"error": str(e)}
-            item = dict(r)
-            item.update(self._replay_cache[key])
-            out.append(item)
-        return out
+        return [dict(r, **self.replay_info(r["path"], r["mtime"])) for r in lol.list_replays(self.config(), limit=12)]
+
+    def replay_info(self, path: str, mtime: float | None = None) -> dict:
+        """Durée, version et joueurs d'un fichier replay, lus une seule fois tant qu'il ne change pas."""
+        try:
+            key = (path, os.path.getmtime(path) if mtime is None else mtime)
+        except OSError as e:
+            return {"error": str(e)}
+        with self._replay_lock:
+            if key not in self._replay_cache:
+                try:
+                    meta = rofl.read(path)
+                    self._replay_cache[key] = {
+                        "length": meta.get("game_length"), "version": meta.get("game_version"),
+                        "players": [{k: p.get(k) for k in ("name", "champion", "team", "position", "win",
+                                                            "kills", "deaths", "assists")}
+                                    for p in meta.get("players", [])]}
+                except OSError as e:
+                    return {"error": str(e)}          # pas retenu : le fichier est peut-être encore en train d'arriver
+                except Exception as e:
+                    self._replay_cache[key] = {"error": str(e)}
+            return self._replay_cache[key]
 
     def state(self) -> dict:
         cfg = self.config()
         app = lol.find_app(cfg)
-        rec = self.recorder.status() if self.recorder else None
+        rec = self.record_status() if self.recorder else None
         return {
             "version": __version__, "platform": sys.platform, "demo": self.demo,
             "lol": {"app": app, "cfg": lol.cfg_state(cfg), "replay_dirs": lol.replay_dirs(cfg)},
@@ -241,14 +248,23 @@ class App:
             "screen_permission": screen.permission_state(),
             "api": self.probe() if not self.demo else {"replay": True, "live": False, "running": True},
             "config": {"me": cfg.get("me"), "speed": cfg.get("speed"), "client_data": bool(cfg.get("client_data")),
-                       "frames_days": retention.days(cfg)},
+                       "frames_days": retention.days(cfg), "chain": bool(cfg.get("chain"))},
             "images": {"keep": retention.KEEP_LAST, "min": retention.DAYS_MIN, "max": retention.DAYS_MAX},
             "client": {"enabled": bool(cfg.get("client_data")),
                        "open": (self.client_open() if cfg.get("client_data") and not self.demo else None)},
             "recorder": rec,
             "sessions": self.sessions(),
+            "chain": self.chain.status(),
             "site": self.outbox.state(),
         }
+
+    def record_status(self) -> dict:
+        """État de la capture, avec le temps qui reste avant le débrief et la page qui s'ouvrira à la fin."""
+        if not self.recorder:
+            return {"state": "idle", "running": False}
+        st = self.recorder.status()
+        eta = session.remaining(st, self.chain.model())
+        return dict(st, eta=None if eta is None else round(eta), brief=self.chain.on)
 
     def sessions(self) -> list[dict]:
         root = settings.sessions_dir()
@@ -300,7 +316,12 @@ class App:
                     del self._busy[sid]
 
     # ---------------------------------------------------------- actions
-    def start_recording(self, body: dict) -> dict:
+    def _notify(self, *args, **kwargs) -> None:
+        """Notification et voix, sauf si une vraie partie a commencé."""
+        if not self.chain.muted():
+            lol.notify(*args, **kwargs)
+
+    def start_recording(self, body: dict, chain: bool = False) -> dict:
         with self.lock:
             if self.recorder and self.recorder.alive():
                 return {"ok": False, "error": "Une capture est déjà en cours."}
@@ -330,7 +351,8 @@ class App:
                               client_fetch=_sim_client_fetch if body.get("demo_client") else None)
                 if kwargs["mode"] == "manual":
                     server.clock.update({"speed": cfg["speed"], "paused": False})
-            self.recorder = recorder.Recorder(cfg, on_done=self.outbox.after_analysis, **kwargs)
+            self.recorder = recorder.Recorder(cfg, on_done=self.chain.finished, notify=self._notify, chain=chain,
+                                              **kwargs)
             self.recorder.start()
             return {"ok": True, "session": self.recorder.session_id}
 
@@ -499,6 +521,9 @@ class App:
                 return {"ok": False, "error": "Choisis un nombre de jours entre %d et %d."
                         % (retention.DAYS_MIN, retention.DAYS_MAX)}
             changes["frames_days"] = value
+        if "chain" in body:
+            changes["chain"] = body["chain"] is True
+            self.chain.set(changes["chain"])
         if "client_data" in body:
             changes["client_data"] = body["client_data"] is True
             self._client = (0.0, False)
@@ -589,6 +614,22 @@ class App:
         dirs = [os.path.join(root, name) for name in sorted(os.listdir(root)) if ID_RE.match(name)]
         return style.from_dirs(dirs, champion, role, self.demo)
 
+    def brief(self, sid: str) -> dict | None:
+        """Le résumé court d'une partie. `sid` : une capture, ou un premier jet (« r-… ») tiré du fichier replay."""
+        if not ID_RE.match(sid or ""):
+            return None
+        d = self.chain.draft_dir(sid) if sid.startswith(session.DRAFT) else self.session_dir(sid)
+        if not d:
+            return None
+        from . import brief
+        root = settings.sessions_dir()
+        dirs = [os.path.join(root, name) for name in sorted(os.listdir(root)) if ID_RE.match(name)]
+        out = brief.payload(d, brief.rows(dirs, self.demo))
+        now = os.path.basename(d)
+        if now != sid:                      # la partie de ce premier jet a été enregistrée depuis : la page y passe
+            out["brief"]["full"] = now
+        return out
+
     def job_state(self, sid: str) -> dict | None:
         """Copie de l'état du travail en cours (ou du dernier) pour ce débrief."""
         job = self._jobs.get(sid)
@@ -616,7 +657,8 @@ class App:
                 "job": job}
 
     def portrait(self, sid: str, champion: str) -> bytes | None:
-        d = self.session_dir(sid)
+        draft = ID_RE.match(sid or "") and sid.startswith(session.DRAFT)
+        d = self.chain.draft_dir(sid) if draft else self.session_dir(sid)
         if not d or not NAME_RE.match(champion or ""):
             return None
         meta = settings.read_json(os.path.join(d, "meta.json"), {}) or {}
@@ -625,10 +667,12 @@ class App:
             from . import sim
             ok, buf = cv2.imencode(".png", sim.synthetic_portrait(champion))
             return buf.tobytes() if ok else None
-        version = meta.get("ddragon_version")
-        if not version:
-            return None
         try:
+            # Avant l'analyse, la version des images se déduit de celle du jeu.
+            game = meta.get("game_version")
+            version = meta.get("ddragon_version") or (ddragon.pick_version(game) if game else None)
+            if not version:
+                return None
             with open(ddragon.portrait_path(version, champion), "rb") as f:
                 return f.read()
         except Exception:
@@ -772,10 +816,16 @@ def make_handler(app: App):
                         return self._json({"error": "filtre inconnu"}, 400)
                     return self._json(app.style(champion or None, role or "jungle"))
                 if path == "/api/record/status":
-                    return self._json(app.recorder.status() if app.recorder else {"state": "idle", "running": False})
+                    return self._json(app.record_status())
+                if path == "/api/chain":
+                    return self._json(app.chain.status())
                 if path == "/api/record/preview.jpg":
                     data = app.recorder.preview() if app.recorder else None
                     return self._send(200, data, "image/jpeg") if data else self._json({"error": "rien"}, 404)
+                m = re.match(r"^/api/brief/([^/]+)$", path)
+                if m:
+                    payload = app.brief(m.group(1))
+                    return self._json(payload) if payload else self._json({"error": "introuvable"}, 404)
                 m = re.match(r"^/api/session/([^/]+)(?:/(.*))?$", path)
                 if m:
                     return self._session_get(m.group(1), m.group(2) or "")
@@ -800,6 +850,10 @@ def make_handler(app: App):
             if rest == "":
                 payload = app.session_payload(sid)
                 return self._json(payload) if payload else self._json({"error": "introuvable"}, 404)
+            m = re.match(r"^portrait/([A-Za-z0-9]+)\.png$", rest)
+            if m:
+                data = app.portrait(sid, m.group(1))
+                return self._send(200, data, "image/png") if data else self._json({"error": "introuvable"}, 404)
             d = app.session_dir(sid)
             if not d:
                 return self._json({"error": "introuvable"}, 404)
@@ -809,10 +863,6 @@ def make_handler(app: App):
                     with open(path, "rb") as f:
                         return self._send(200, f.read(), "image/jpeg")
                 return self._json({"error": "introuvable"}, 404)
-            m = re.match(r"^portrait/([A-Za-z0-9]+)\.png$", rest)
-            if m:
-                data = app.portrait(sid, m.group(1))
-                return self._send(200, data, "image/png") if data else self._json({"error": "introuvable"}, 404)
             if rest == "diagnostic.zip":
                 data = app.diagnostic_zip(sid)
                 if data:
@@ -835,6 +885,8 @@ def make_handler(app: App):
                     return self._json(app.start_recording(body))
                 if path == "/api/record/stop":
                     return self._json(app.stop_recording(str(body.get("action") or "cancel")))
+                if path == "/api/chain/take":
+                    return self._json(app.chain.take(str(body.get("name") or "")))
                 if path == "/api/config":
                     return self._json(app.update_config(body))
                 if path == "/api/site/connect":
@@ -898,6 +950,7 @@ def serve(port: int = 8765, demo: bool = False, open_browser: bool = True) -> No
     except KeyboardInterrupt:
         print("\n  À bientôt.")
     finally:
+        app.chain.set(False)
         if app.recorder and app.recorder.alive():
             app.recorder.cancel()
             app.recorder.join(5)

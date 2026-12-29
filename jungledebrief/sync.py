@@ -275,8 +275,8 @@ second_item seconds sector sectors seen share shared shield_team side side_share
 start_side step stolen story sub subtype summary support support_away support_dead support_there swing t t0 t1 t_end
 t_in t_out t_start tags taken tally team team_gold team_kills team_of teams text texte them throw time_dead times
 times_a times_b title toi took_part top total totals tourelles tower towers tried trinket trips turn type typical unit
-unknown unspent until us utility v verdict views vision visits vpm waits wards wards_killed wards_placed warnings why
-win won worst x y you zone zone_ids zone_seq zones_8 zones_all zones_early zoom
+unknown unspent until us utility v verdict views vision visits vpm waits wards wards_killed wards_placed warnings whole
+why win won worst x y you zone zone_ids zone_seq zones_8 zones_all zones_early zoom
 format uid order meta analysis tracks map portraits jungler cancelled captured done
 depends low low_t peak peak_t respawn xp auto manual created captured_until game_version sample_dt speed mode
 simulated still_spans verified ambiguous joueur

@@ -442,6 +442,34 @@ def empty(item_table: dict | None = None, players: list[dict] | None = None) -> 
             "purchases": None, "final": final, "offset": 0.0, "notes": []}
 
 
+def trim(facts: dict, teams: dict[str, str], last: float, whole: float | None) -> dict | None:
+    """Ne garde que les événements de la partie filmée : au-delà, aucune position n'est connue.
+
+    `last` : dernière seconde filmée ; `whole` : durée de la partie si la capture s'est arrêtée bien avant (sinon None).
+    Renvoie alors l'écart d'or des bleus sur toute la partie, s'il est connu : lui ne dépend pas de l'image.
+    """
+    for key in ("kills", "objectives", "buildings"):
+        if facts.get(key):
+            facts[key] = [r for r in facts[key] if r["t"] <= last]
+    if not whole:
+        return None
+    if facts["sources"]["rofl"] or facts["sources"]["client"]:
+        facts["whole"] = whole                       # les chiffres de fin portent sur toute la partie
+    if facts.get("purchases"):
+        facts["purchases"] = {c: [r for r in rows if r["t"] <= last] for c, rows in facts["purchases"].items()}
+    m, lead = facts.get("minutes"), None
+    if m and m.get("gold"):
+        rows = [(t, [(teams.get(c), v[i]) for c, v in m["gold"].items()]) for i, t in enumerate(m["t"])]
+        rows = [(t, sum(g if tm == "blue" else -g for tm, g in row)) for t, row in rows
+                if all(g is not None and tm for tm, g in row)]
+        lead = {"t": [r[0] for r in rows], "v": [r[1] for r in rows]} if len(rows) >= 4 else None
+    if m:
+        n = sum(1 for t in m["t"] if t <= last)
+        facts["minutes"] = {k: v[:n] if k == "t" else {c: row[:n] for c, row in v.items()} if isinstance(v, dict) else v
+                            for k, v in m.items()} if n else None
+    return lead
+
+
 def collect(session_dir: str, meta: dict, players: list[dict], item_table: dict[int, dict],
             champion_keys: dict[int, str], probable: dict[str, list[float]] | None = None,
             log=lambda m: None) -> dict:

@@ -172,3 +172,29 @@ def test_analysis_of_a_long_game_stays_fast(base, tmp_path):
     a = pipeline.reanalyse(d)
     assert time.time() - t0 < 8.0, "ré-analyse trop lente"
     assert a["length"] == 2700.0 and [p["label"][:3] for p in a["story"]["summary"]["blue"]["phases"]] == ["Déb", "Mil", "Fin"]
+
+
+def test_a_capture_cut_short_keeps_the_figures_of_the_whole_game(base, tmp_path):
+    """La partie d'après a commencé pendant l'enregistrement : le client, lui, connaît toute la partie."""
+    whole, cut = str(tmp_path / "entiere"), str(tmp_path / "coupee")
+    longgame.write_session(base, whole, seed=5, minutes=30, blue_win_rate=0.4)
+    longgame.write_session(base, cut, seed=5, minutes=30, blue_win_rate=0.4)
+    last = 14 * 60
+    tracks = settings.read_json(os.path.join(cut, "tracks.json"))
+    tracks["length"] = float(last)
+    for track in tracks["champions"].values():
+        for key in track:
+            track[key] = track[key][:last]
+    settings.write_json(os.path.join(cut, "tracks.json"), tracks)
+    meta = settings.read_json(os.path.join(cut, "meta.json"))
+    settings.write_json(os.path.join(cut, "meta.json"), dict(meta, length=float(last), captured_until=float(last),
+                                                             interrupted="game"))
+    a, b = pipeline.reanalyse(whole), pipeline.reanalyse(cut)
+    assert "whole" not in a and b["whole"]["length"] == 1800.0 and b["length"] == last
+    assert b["whole"]["lead"]["t"][-1] == 1800.0 and b["exact_deaths"] is True
+    assert b["story"]["moments"] and all(m["t0"] <= last for m in b["story"]["moments"])
+    check_debrief(b, None)
+    # par minute, sur la durée de la partie : les mêmes chiffres que si tout avait été filmé
+    figures = lambda x: [(r["key"], r["a"], r["b"]) for t in ("blue", "red")                              # noqa: E731
+                         for g in x["scoreboard"]["teams"][t]["groups"] for r in g["rows"] if "min" in r["key"]]
+    assert figures(a) and figures(a) == figures(b)

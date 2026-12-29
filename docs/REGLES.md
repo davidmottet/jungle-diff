@@ -15,6 +15,8 @@ ne sait pas.
 - [Les moments clés](#moments)
 - [Ta jungle : camps, ganks, trajets](#jungle)
 - [Or et objets](#or)
+- [Le résumé à lire entre deux parties](#bref)
+- [Le mode « J'enchaîne »](#enchaine)
 - [Ton style de jeu](#style)
 - [Tes images et ton site](#donnees)
 - [Ce que l'appli ne sait pas](#limites)
@@ -270,6 +272,119 @@ Quand tu gardes au moins 1 300 po sur deux relevés de suite (un par minute), 
 ### Qu'est-ce qu'un passage à la boutique ?
 
 Tous les achats faits à moins de 25 s d'intervalle.
+
+<a id="bref"></a>
+
+## Le résumé à lire entre deux parties
+
+### Que contient-il, et d'où ça vient ?
+
+- Ce qui a fait la partie, un point réussi, un point raté, et un objectif pour la suivante. 120 mots au plus : à peu près 40 secondes de lecture.
+- Le premier jet n'utilise que les chiffres de fin contenus dans le fichier du replay. La version complète le remplace quand l'analyse est finie.
+- Seules tes parties terminées comptent. L'appli ne lit ni la draft ni la partie en cours.
+
+### Quand un point est-il réussi ou raté ?
+
+Quand l'écart avec la personne qui tient ton rôle en face est assez grand. Ces écarts sont plus larges que ceux du bilan : le résumé ne parle que de ce qui se voit.
+
+| Domaine | Ce qui est comparé | Écart qu'il faut |
+| --- | --- | --- |
+| Farm | Monstres de jungle ; sbires et monstres par minute dans les autres rôles | 15 % |
+| Ganks et présence | Participation aux éliminations. À partir de 60 %, jamais ratée ; sous 35 %, jamais réussie | 15 points |
+| Objectifs | Dégâts aux objectifs | 30 % |
+| Rester en vie | Nombre de morts, si le jeu le donne. Jusqu'à 3, jamais raté ; à partir de 6, jamais réussi | 2 morts |
+| Vision | Score de vision par minute | 25 % |
+| Or et objets | Or à 14:00, sinon or par minute. À égalité, garder trop d'or en poche 3 fois compte comme raté | 500 po, sinon 12 % |
+| Macro | Où tu es aux moments clés (voir plus bas) | – |
+
+Le farm et l'or ne sont pas jugés pour un support.
+
+### Que veut dire « macro » ici ?
+
+Être au bon endroit aux moments clés : combats, objectifs et tourelles, gagnés ou perdus. L'appli ne mesure rien d'autre sous ce mot.
+
+- Réussie : tu es sur place dans au moins deux moments sur trois.
+- Ratée : tu es trop loin pour intervenir (plus de 18 s de trajet) dans au moins un moment sur deux.
+- Il faut au moins 4 moments où ta position est connue. Ceux où tu attends de réapparaître ne comptent pas : ils relèvent de la mort d'avant.
+- Hors jungle, seuls les moments perdus après 14:00 comptent, et la macro n'est jamais dite réussie : ces moments-là ne suffisent pas pour le dire.
+
+Être loin n'est pas toujours une erreur : tu prenais peut-être autre chose. Le débrief montre où tu étais.
+
+### Que veut dire « d'habitude » ?
+
+Tes 10 dernières parties dans le même rôle, sans celle-ci. Il en faut au moins 5 où le domaine se mesure ; en dessous, l'appli le dit et ne compare pas.
+
+Un domaine est ton point fort s'il est réussi dans au moins 65 % de ces parties et dans au moins 4 d'entre elles. Il est ton point faible s'il est raté aussi souvent. Sinon, le résumé donne seulement le compte.
+
+La page « Style de jeu » regarde toutes tes parties avec une marge plus fine : elle peut donc être plus nuancée.
+
+### Comment choisit-il le point réussi et le point raté ?
+
+- Celui où l'écart est le plus grand par rapport au seuil (3 fois le seuil au plus).
+- À écart voisin, ce qui sort de tes habitudes passe devant : un point faible réussi, un point fort raté. Un point faible qui revient aussi, et le domaine de ton objectif s'il est raté.
+- « Macro » et « ganks et présence » mesurent presque la même chose : jamais l'un en réussi et l'autre en raté.
+- À égalité : macro, rester en vie, farm, objectifs, ganks et présence, or et objets, vision.
+- Si aucun chiffre ne ressort, le résumé donne un moment précis de la partie, avec son heure.
+
+### Comment raconte-t-il la partie ?
+
+- Une équipe mène à partir de 1 000 po d'avance qu'elle ne reperd plus. Passé 75 % de la partie, ça s'est joué sur la fin.
+- « Partie serrée » : aucune équipe n'a jamais eu 1 000 po d'avance.
+- Une partie est retournée si l'équipe qui gagne a eu au moins 2 500 po de retard.
+- Sans l'or minute par minute, l'appli compte les moments clés gagnés et perdus, dans l'ordre : il en faut 3 de plus d'un côté. Si l'or de la fin dit le contraire, c'est lui qui compte.
+- « Tu as fait ta part » : au moins 2 points réussis de plus que de ratés, dans une défaite. L'inverse dans une victoire : elle vient surtout de ton équipe.
+
+Ce sont des constats. Le résumé ne dit pas qu'une chose a causé l'autre, et il ne désigne jamais un coéquipier dans une défaite.
+
+### Pourquoi l'objectif ne change-t-il pas à chaque partie ?
+
+Parce qu'on ne travaille bien qu'une chose à la fois. Il change seulement dans trois cas :
+
+- tu l'as tenu 3 fois de suite : c'est acquis ;
+- tu l'as essayé dans 6 parties sans y arriver : on change d'angle ;
+- il ne se mesure pas dans 3 parties de suite.
+
+Le suivant est le point que tu rates le plus souvent dans tes 10 dernières parties, en tenant compte des fois où tu le réussis : un point fort passe en dernier. À égalité, le plus marqué dans la dernière. Sa cible part de tes propres chiffres.
+
+« Tenu » et « réussi » sont deux choses. Pour le farm, les objectifs et la vision, l'objectif demande de faire jeu égal, à 5 % près. Un point réussi demande un net écart.
+
+Il est recalculé à partir de tes parties, dans l'ordre. Si tu en supprimes ou en ajoutes une ancienne, il peut donc changer.
+
+### Et une partie très courte ?
+
+Sous 10 minutes, elle ne donne ni point réussi, ni point raté, et l'objectif ne bouge pas. Sous 20 minutes, elle est dite rapide.
+
+### Et si l'enregistrement s'est arrêté avant la fin ?
+
+Le résumé le dit. Les chiffres de fin restent ceux de toute la partie, et l'écart d'or aussi si la lecture du client est activée. Le reste (moments clés, macro) ne porte que sur ce qui est enregistré.
+
+Ce qui demande de tout voir, comme les morts isolées ou l'or gardé en poche, n'est alors pas mesuré. Sous 10 minutes enregistrées, la partie ne compte pas dans tes habitudes.
+
+<a id="enchaine"></a>
+
+## Le mode « J'enchaîne »
+
+### À quoi sert-il ?
+
+À lire ton résumé pendant la file et la draft de la partie suivante. Il est éteint tant que tu ne l'allumes pas sur l'accueil. Trois gestes :
+
+- télécharge le replay depuis l'écran de fin de partie : le premier jet s'affiche tout de suite ;
+- lance ce replay dans le client : l'enregistrement démarre tout seul ;
+- laisse la minimap visible jusqu'à la fin : le résumé complet remplace le premier jet.
+
+### Qu'est-ce qui ne démarre jamais tout seul ?
+
+- une vraie partie ;
+- un replay qui était déjà là quand tu as allumé le mode, ou déjà enregistré ;
+- un replay dont l'appli ne sait pas à quel fichier il correspond. Elle écrit alors pourquoi.
+
+L'appli ne pilote jamais le client : c'est toi qui télécharges, lances et relances.
+
+### Et si ma partie commence avant la fin de l'enregistrement ?
+
+L'appli s'arrête d'enregistrer et garde ce qu'elle a, s'il y a au moins 2 minutes de jeu. Le résumé dit jusqu'où il va. C'est pareil si tu fermes le replay en route, même pour une capture lancée à la main.
+
+Pendant la partie, l'appli se tait : ni notification, ni son, ni page qui s'ouvre, ni envoi vers ton site. Elle ne lit ni la draft ni la partie, et passe en priorité basse. Tout reprend à ton retour.
 
 <a id="style"></a>
 

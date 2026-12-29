@@ -209,7 +209,7 @@ def read_deaths(ctx: Ctx, moments: list[dict]) -> dict[str, list[dict]]:
 def player_rows(ctx: Ctx, roles: dict, deaths: dict[str, list[dict]]) -> dict[str, dict]:
     final = ctx.facts.get("final") or {}
     kills = ctx.facts.get("kills")
-    minutes = max(1.0, ctx.length / 60.0)
+    minutes = max(1.0, ctx.whole / 60.0)
     out = {}
     for p in ctx.players:
         c, f = p["champion"], dict(final.get(p["champion"]) or {})

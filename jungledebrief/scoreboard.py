@@ -92,7 +92,7 @@ def _all(values: list) -> float | None:
 
 
 def _stats(ctx: Ctx, champ: str, final: dict, row: dict) -> dict:
-    minutes = max(1.0, ctx.length / 60.0)
+    minutes = max(1.0, ctx.whole / 60.0)
     f = {k: v for k, v in (final.get(champ) or {}).items() if k not in ("win", "items", "items_named")}
     out = dict(f)
     out["items"] = [{"name": i["name"], "completed": bool(i.get("completed"))}
@@ -103,7 +103,8 @@ def _stats(ctx: Ctx, champ: str, final: dict, row: dict) -> dict:
     if out["dead_approx"]:
         out["time_dead"] = row["dead_s"]
     if out.get("time_dead") is not None:
-        out["dead_share"] = round(min(1.0, out["time_dead"] / max(1.0, ctx.length)), 3)
+        out["dead_share"] = round(min(1.0, out["time_dead"] / max(
+            1.0, ctx.length if out["dead_approx"] else ctx.whole)), 3)
     per = lambda key, digits: round(out[key] / minutes, digits) if out.get(key) is not None else None    # noqa: E731
     out.update(csm=per("cs", 1), gpm=per("gold", None), dpm=per("damage_champions", None), vpm=per("vision", 2),
                epics=_all(out.get(k) for k in ("dragons", "barons", "heralds")))

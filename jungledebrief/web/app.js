@@ -241,13 +241,15 @@ function route() {
   const m = location.hash.match(/^#\/d\/([A-Za-z0-9_-]+)/);
   const rule = location.hash.match(/^#\/regles(?:\/([a-z]+))?/);
   const style = /^#\/style(?:$|[/?])/.test(location.hash);
+  const brief = !SITE && /^#\/bref\/[A-Za-z0-9_-]+/.test(location.hash);
   document.querySelectorAll(".top-link").forEach(a => {
-    const here = (style && a.hash === "#/style") || (rule && a.hash === "#/regles") || (!m && !rule && !style && a.hash === "#/");
+    const here = (style && a.hash === "#/style") || (rule && a.hash === "#/regles") || (!m && !rule && !style && !brief && a.hash === "#/");
     if (here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   if (m) renderDebrief(m[1]);
   else if (rule) renderRules(rule[1]);
   else if (style) renderView("renderStyle");
+  else if (brief) renderView("renderBrief");
   else if (SITE) renderView("renderSiteHome");
   else renderHome();
 }
@@ -256,7 +258,79 @@ function renderView(name) {
   if (typeof window[name] === "function") window[name]();
   else put($app, h("p", {text: "Cette page n'a pas pu être chargée. Recharge-la ; si ça continue, réinstalle " + (SITE ? "le site." : "l'appli.")}));
 }
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", () => { route(); Chain.draw(); });
+
+// ================================================================= j'enchaîne
+// Un temps qu'on ne connaît qu'à peu près se dit à la minute.
+function about(seconds) {
+  if (!known(seconds)) return "";
+  return seconds < 50 ? "moins d'une minute" : "environ " + Math.max(1, Math.round(seconds / 60)) + " min";
+}
+let briefSwitch = null;           // posé par brief.js : passer du premier jet au résumé complet sans recharger la page
+// Où en est le mode « J'enchaîne », en une phrase : la même sur l'accueil et dans la barre du haut.
+function chainLine(c) {
+  if (!c || !c.on) return null;
+  const f = c.file, wait = c.eta === null ? "" : " Résumé dans " + about(c.eta) + ".";
+  const other = {
+    old_replay: "Le replay ouvert était déjà là : je n'y touche pas. Pour l'enregistrer quand même, clique sur « Démarrer la capture ».",
+    ambiguous: "Un replay est ouvert, mais plusieurs fichiers ont la même durée : je ne sais pas lequel c'est. Clique sur « Démarrer la capture » pour l'enregistrer.",
+    api_disabled: "Un replay est ouvert, mais il ne me répond pas. Active l'API de replay dans « Préparation », puis relance-le.",
+  }[c.note];
+  if (c.phase === "game") return {text: "Partie en cours. Je ne fais plus de bruit jusqu'à ton retour."};
+  if (c.phase === "busy") {
+    if (c.state === "processing" && f && f.state === "ready") return {live: true, text: "Je finis la partie d'avant, puis je prends la suivante toute seule : ouvre son replay et laisse-le à l'écran."
+      + (c.eta === null || !known(f.eta) ? "" : " Son résumé dans " + about(c.eta + f.eta) + ".")};
+    if (c.state === "processing") return {live: true, text: (c.interrupted ? "Replay arrêté à " + fmt(c.game_time) + " : je fais ton résumé avec ce que j'ai." : "Partie enregistrée, tu peux fermer le replay.") + wait};
+    if (c.state === "paused_hidden") return {warn: true, text: "En pause : je ne vois plus la minimap du replay. Remets-la à l'écran."};
+    if (c.state === "waiting_screen" && c.hint) return {warn: true, text: "Je ne vois pas la minimap du replay. Affiche-la, sans rien par-dessus."};
+    if (c.state === "recording") return {live: true, text: "J'enregistre : " + fmt(c.game_time) + (c.length ? " sur " + fmt(c.length) : "") + "." + wait};
+    return {live: true, text: "Le replay est ouvert, l'enregistrement démarre." + wait};
+  }
+  if (other) return {warn: true, text: other};
+  if (c.error) return {warn: true, text: c.error};
+  if (c.phase === "writing") return {live: true, text: "Un replay arrive…"};
+  if (c.phase === "unreadable") return {warn: true, text: "Ce replay ne se laisse pas lire (" + f.name + "). Télécharge-le à nouveau, ou lance la capture à la main."};
+  if (c.phase === "ready") return {text: "Replay reçu. Lance-le dans le client : le résumé arrive " + about(f.eta) + " après.", draft: f.id};
+  return {text: "J'attends ton prochain replay."};
+}
+// Une seule demande légère à la fois, sur toutes les pages, et seulement quand le mode est allumé.
+const Chain = (() => {
+  const strip = document.getElementById("chain");
+  let last = null, seen = null, timer = null, shown = null;
+  const typing = () => { const el = document.activeElement; return !!el && el.matches("input:not([type=checkbox]):not([type=range]), select, textarea"); };
+  function draw() {
+    if (!strip) return;
+    const line = chainLine(last), home = !location.hash || location.hash === "#/";
+    const text = line && !home && last.phase !== "wait" ? line.text : "";       // sur l'accueil, la carte le dit déjà
+    if (text === shown) return;
+    shown = text;
+    strip.hidden = !text;
+    if (text) put(strip, h("span", {class: "chain-dot" + (line.live ? " live" : line.warn ? " warn" : ""), "aria-hidden": "true"}), h("span", {text}));
+  }
+  // Un premier jet ou un résumé vient d'arriver : l'onglet déjà ouvert y va. Jamais à l'ouverture de la page, ni pendant une saisie.
+  function follow(c) {
+    const o = c.open;
+    if (seen === null) { seen = o ? o.seq : 0; return; }
+    if (!o || o.seq <= seen || typing()) return;
+    seen = o.seq;
+    const to = "#/bref/" + o.id;
+    if (location.hash === to) return;
+    // Le premier jet de cette partie est sous les yeux : la page se complète sur place, sans remonter en haut.
+    if (o.draft && location.hash === "#/bref/" + o.draft && briefSwitch) { briefSwitch(o.id); return; }
+    if (/^#\/bref\/r-/.test(location.hash)) location.replace(to); else location.hash = to;
+  }
+  function take(c) { last = c; if (c.on) follow(c); else seen = seen || 0; draw(); }
+  async function poll() {
+    clearTimeout(timer);
+    let c = null;
+    try { c = await api("/api/chain"); } catch (e) { /* appli arrêtée : on réessaie plus tard */ }
+    if (c) take(c);
+    if (!c || c.on) timer = setTimeout(poll, c ? (c.in_game ? 10000 : 2000) : 10000);
+  }
+  if (!SITE) document.addEventListener("visibilitychange", () => { if (!document.hidden && last && last.on) poll(); });
+  return {draw, poll, get last() { return last; }};
+})();
+if (!SITE) Chain.poll();
 
 // ================================================================= règles
 async function renderRules(wanted) {
@@ -367,13 +441,95 @@ function renderHome() {
   const siteBox = h("div"), siteSay = h("p", {class: "small", role: "status", hidden: true});
   const siteCard = h("section", {class: "card site-card", id: "ton-site"}, h("h2", {text: "Ton site"}), siteBox, siteSay);
   const captureCard = h("section", {class: "card lead"}, h("h1", {text: "Capturer un replay"}), form, live);
+  const lastCard = h("section", {class: "card last-game", "aria-label": "Ta dernière partie", hidden: true});
+
+  // Le mode « J'enchaîne » : trois gestes, et le résumé arrive tout seul.
+  let switching = false;
+  const chainSwitch = h("button", {role: "switch", class: "switch", "aria-checked": "false", "aria-labelledby": "chain-title", onclick: async () => {
+    const on = chainSwitch.getAttribute("aria-checked") !== "true";
+    if (switching) return;                 // pas « disabled » : le bouton perdrait le focus au clavier
+    switching = true;
+    const r = await api("/api/config", {chain: on}).catch(() => ({ok: false, error: NO_ANSWER}));
+    switching = false;
+    if (!r.ok) { alert(r.error || "Ce réglage n'a pas pu être enregistré."); return; }
+    chainSig = null;
+    Chain.poll();
+    await poll();
+  }}, h("span", {class: "knob", "aria-hidden": "true"}));
+  const chainNow = h("div", {class: "chain-now", role: "status"}), chainTime = h("p", {class: "small muted"}), chainTodo = h("p", {class: "small wrong", hidden: true});
+  const chainCard = h("section", {class: "card chain-card"},
+    h("div", {class: "chain-head"}, h("div", {}, h("h2", {id: "chain-title", text: "J'enchaîne"}),
+      h("p", {class: "muted", text: "Ton résumé, à lire pendant la file et la draft."})), chainSwitch),
+    chainNow,
+    h("ol", {class: "gestures"},
+      h("li", {}, h("strong", {text: "Télécharge"}), " le replay depuis l'écran de fin de partie."),
+      h("li", {}, h("strong", {text: "Lance-le"}), " dans le client. Je l'enregistre tout seul, en accéléré."),
+      h("li", {}, h("strong", {text: "Laisse la minimap visible"}), " jusqu'à «\u00a0Capture terminée\u00a0». Ton résumé s'ouvre ici.")),
+    chainTime, chainTodo,
+    h("details", {}, h("summary", {text: "Ce qui n'est pas garanti"}),
+      h("ul", {class: "small chain-limits"},
+        h("li", {text: "Relancer une recherche pendant que le replay tourne : je ne sais pas si le client te laisse faire. Essaie une fois. Sinon, attends la fin de l'enregistrement et ferme le replay."}),
+        h("li", {text: "Si ta partie démarre avant la fin, je garde ce qui est enregistré et je me tais. Le résumé t'attend au retour, et il dit jusqu'où il va."}),
+        h("li", {text: "Seul un replay téléchargé après avoir allumé ce mode démarre tout seul. Un vieux replay ne déclenche rien, une vraie partie non plus."}),
+        h("li", {text: "Je ne lis ni tes picks ni ceux des autres : le résumé ne parle que de tes parties finies."}))));
 
   put($app, h("div", {class: "home"},
-    h("div", {class: "stack home-main"}, captureCard,
+    h("div", {class: "stack home-main"}, lastCard, chainCard, captureCard,
       h("section", {class: "card"}, h("h2", {text: "Mes débriefs"}), sessions)),
     h("div", {class: "stack home-side"},
       h("section", {class: "card"}, h("h2", {text: "Préparation"}), checks, testOut),
       siteCard)));
+
+  let chainSig = null, lastSig = null;
+  function renderChain() {
+    const c = state.chain, line = chainLine(c);
+    // Ce qui manque pour que ça marche : dit avant la première partie, pas après.
+    const todo = state.demo ? [] : [!state.lol.cfg.enabled ? "active l'API de replay" : null, state.screen_permission === false ? "autorise l'enregistrement de l'écran" : null,
+      !state.config.me ? "écris ton pseudo" : null].filter(Boolean);
+    const sig = JSON.stringify([c.on, line, c.offer, c.usual.map(u => about(u.eta)), todo]);
+    if (sig === chainSig) return;
+    chainSig = sig;
+    chainSwitch.setAttribute("aria-checked", String(c.on));
+    chainCard.classList.toggle("on", c.on);
+    put(chainNow, state.demo && c.on ? h("p", {text: "Mode test : clique sur « Démarrer la capture », le résumé s'ouvrira à la fin."})
+      : line ? h("p", {}, h("span", {class: "chain-dot" + (line.live ? " live" : line.warn ? " warn" : ""), "aria-hidden": "true"}), h("span", {}, line.text,
+          line.draft ? [" ", h("a", {href: "#/bref/" + line.draft, text: "Lire le premier jet"})] : null)) : null,
+      c.offer ? h("div", {class: "row small"}, h("span", {text: "Un replay est déjà là, téléchargé " + ago(c.offer.mtime) + "."}),
+        h("button", {text: "Prendre aussi celui-là", onclick: async e => {
+          e.target.disabled = true;
+          const r = await api("/api/chain/take", {name: c.offer.name});
+          if (!r.ok) alert(r.error);
+          chainSig = null;
+          poll();
+        }})) : null);
+    chainTime.textContent = "Du lancement du replay au résumé, en ×" + c.speed.toLocaleString("fr-FR") + " : " + list(c.usual.map((u, i) =>
+      about(u.eta) + (i ? " pour " + u.minutes : " pour une partie de " + u.minutes + " min"))) + ".";
+    chainTodo.hidden = !todo.length;
+    chainTodo.textContent = todo.length ? "À faire avant, dans « Préparation » : " + list(todo) + "." : "";
+  }
+  function ago(ts) {
+    const min = Math.round((Date.now() / 1000 - ts) / 60);
+    return min < 1 ? "à l'instant" : "il y a " + min + " min";
+  }
+  // La dernière partie analysée : c'est elle qu'on veut relire en revenant.
+  function renderLast() {
+    const se = state.sessions.find(x => x.status === "done" && (state.demo || !x.simulated));
+    const sig = JSON.stringify(se ? [se.id, se.summary, state.chain.in_game] : null);
+    if (sig === lastSig) return;
+    lastSig = sig;
+    lastCard.hidden = !se;
+    if (!se) return;
+    const su = se.summary || {};
+    const result = su.win === true ? ["ok", "✓", "Victoire"] : su.win === false ? ["bad", "×", "Défaite"] : null;
+    put(lastCard, su.champion ? face(se.id, su.champion, su.champion_name, "big") : null,
+      h("div", {class: "last-what"}, h("h2", {text: "Ta dernière partie"}),
+        h("p", {class: "session-title"}, h("strong", {text: su.champion_name || "Partie"}),
+          result ? h("span", {class: "verdict"}, h("span", {class: "mark " + result[0], "aria-hidden": "true", text: result[1]}), result[2]) : null,
+          known(su.kills) ? h("span", {class: "kda", title: "éliminations / morts / assistances", text: su.kills + " / " + su.deaths + " / " + su.assists}) : null,
+          h("span", {class: "small muted", text: fmtDate(se.created)}))),
+      h("div", {class: "row"}, h("a", {class: "button primary", href: "#/bref/" + se.id, text: "Lire le résumé"}),
+        h("a", {class: "button", href: "#/d/" + se.id, text: "Débrief complet"})));
+  }
 
   function parseClock(v) {
     const m = String(v || "").trim().match(/^(\d+)[:.,](\d{1,2})$/);
@@ -540,6 +696,7 @@ function renderHome() {
         : check("todo", "Aucun replay téléchargé", "Télécharge un replay depuis ton historique de parties dans le client."));
       const a = st.api || {};
       items.push(a.replay ? check("ok", "Un replay est en cours de lecture", "Prêt à être capturé.")
+        : st.chain && st.chain.in_game ? check("unknown", "Partie en cours", "L'appli n'y touche pas.")
         : a.running ? check("todo", "Le jeu tourne, sans API de replay", "Active l'API ci-dessus puis relance le replay.")
         : check("unknown", "Aucun replay en cours", "Lance-le depuis le client quand tu veux."));
     }
@@ -672,6 +829,7 @@ function renderHome() {
         h("div", {class: "progress", role: "progressbar", "aria-valuenow": Math.round(frac * 100), "aria-valuemin": 0, "aria-valuemax": 100},
           h("div", {style: {width: (frac * 100).toFixed(1) + "%"}})),
         h("div", {class: "small muted", text: info}),
+        known(st.eta) ? h("p", {class: "eta", text: (st.brief ? "Résumé dans " : "Débrief dans ") + about(st.eta) + "."}) : null,
         st.hint && HINTS[st.hint] ? h("div", {class: "hint", text: HINTS[st.hint]}) : null,
         st.state === "error" ? h("div", {class: "hint error", text: "La capture s'est arrêtée : " + (st.error || "erreur inconnue")}) : null,
         h("div", {class: "row", style: {marginTop: "12px"}},
@@ -691,7 +849,8 @@ function renderHome() {
     let st = null;
     try { st = await api("/api/record/status"); } catch (e) { /* serveur arrêté */ }
     if (!alive) return;
-    if (st && st.state === "done" && lastRecState && lastRecState !== "done") {
+    // En mode « J'enchaîne », c'est Chain qui ouvre le résumé (et qui attend si une partie a commencé).
+    if (st && st.state === "done" && !st.brief && lastRecState && lastRecState !== "done") {
       location.hash = "#/d/" + st.session;
       return;
     }
@@ -713,6 +872,8 @@ function renderHome() {
       document.getElementById("version").textContent = "version " + state.version;
       document.getElementById("demo-flag").hidden = !state.demo;
       renderChecks();
+      renderChain();
+      renderLast();
       renderSessions();
       renderSite();
       if (state.recorder && state.recorder.running && !recTimer) pollRec();
@@ -720,7 +881,7 @@ function renderHome() {
       checkSig = null;
       put(checks, check("bad", "L'appli ne répond plus", "Relance-la depuis le Terminal."));
     }
-    timer = setTimeout(poll, state && state.site && state.site.waiting ? 1000 : 3000);
+    timer = setTimeout(poll, state && state.chain && state.chain.in_game ? 10000 : state && state.site && state.site.waiting ? 1000 : 3000);
   }
   poll();
   pollRec();
@@ -730,6 +891,7 @@ function renderHome() {
 // ================================================================= débrief
 async function renderDebrief(id) {
   let alive = true;
+  const wantedHash = location.hash;
   const cleanups = [];
   stopView = () => { alive = false; cleanups.forEach(f => f()); };
   put($app, h("p", {class: "muted", text: "Chargement du débrief…"}));
@@ -1064,7 +1226,8 @@ async function renderDebrief(id) {
       return panels[key];
     })),
     h("aside", {class: "map-side"}, mapCard));
-  put($app, h("div", {class: "debrief"}, back, head, READONLY ? null : whoCard, banners, layout));
+  const top = h("div", {class: "debrief-top"}, back, SITE || READONLY ? null : h("a", {class: "button", href: "#/bref/" + id, text: "Résumé court"}));
+  put($app, h("div", {class: "debrief"}, top, head, READONLY ? null : whoCard, banners, layout));
 
   function showTab(key, keepScroll) {
     view.tab = key;
@@ -2349,6 +2512,9 @@ async function renderDebrief(id) {
   renderAll();
   const fc0 = J(view.team).first_clear;
   setTime(fc0 ? Math.min(length, fc0.t_end) : Math.min(length, 200));
+  // Lien direct vers un moment clé, depuis le résumé : #/d/<id>/moments/<numéro>
+  const aimed = (wantedHash.match(/^#\/d\/[^/]+\/moments\/(\d+)$/) || [])[1];
+  if (aimed !== undefined) openMoment(moments.find(m => String(m.id) === aimed), "open");
 }
 
 api("/api/version").then(v => {

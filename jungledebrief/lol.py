@@ -204,17 +204,20 @@ def _rofl_in_command(cmd: str) -> str | None:
     return None
 
 
-def running_game() -> dict | None:
-    """Le processus du jeu (pas le client) s'il tourne, avec le replay qu'il lit s'il est visible."""
+def games() -> list[dict]:
+    """Les fenêtres de jeu ouvertes (pas le client), avec le replay que chacune lit s'il est visible.
+
+    Une vraie partie n'a pas de fichier .rofl dans sa ligne de commande ; un replay, si.
+    """
     if sys.platform not in ("darwin", "linux"):
-        return None
+        return []
     try:
         # Deux options -o : sur macOS, « pid=,command= » en une seule serait lu comme un titre de colonne.
         out = subprocess.run(["ps", "-axww", "-o", "pid=", "-o", "command="], capture_output=True, text=True,
                              timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
-        return None
-    best = None
+        return []
+    found = []
     for line in out.splitlines():
         line = line.strip()
         if not line:
@@ -225,10 +228,35 @@ def running_game() -> dict | None:
         has_rofl = ".rofl" in low
         if not (is_game or has_rofl) or "jungledebrief" in low:
             continue
-        info = {"pid": int(pid_s) if pid_s.isdigit() else None, "rofl": _rofl_in_command(cmd), "is_game": is_game}
+        found.append({"pid": int(pid_s) if pid_s.isdigit() else None, "rofl": _rofl_in_command(cmd),
+                      "is_game": is_game, "replay": has_rofl})
+    return found
+
+
+def running_game() -> dict | None:
+    """Le processus du jeu (pas le client) s'il tourne, avec le replay qu'il lit s'il est visible."""
+    best = None
+    for info in games():
         if best is None or (info["rofl"] and not best["rofl"]) or (info["is_game"] and not best["is_game"]):
             best = info
     return best
+
+
+PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG = 4, 0x1000        # sys/resource.h (os ne les nomme qu'à partir de Python 3.12)
+
+
+def set_background(on: bool) -> bool:
+    """Priorité basse (processeur, disque, réseau) pour toute l'appli, le temps d'une partie. Vrai si c'est fait.
+
+    Sur macOS seulement : c'est le seul réglage qui se reprend sans droits particuliers une fois la partie finie.
+    """
+    if sys.platform != "darwin":
+        return False
+    try:
+        os.setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG if on else 0)
+        return True
+    except (OSError, AttributeError):
+        return False
 
 
 def notify(title: str, message: str, speak: str | None = None) -> None:

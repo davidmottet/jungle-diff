@@ -9,6 +9,8 @@ import time
 
 APP_NAME = "JungleDebrief"      # nom d'origine, gardé pour que les débriefs déjà faits restent en place
 
+MIN_PARTIAL_S = 120.0      # replay fermé avant la fin : temps de jeu qu'il faut avoir pour en faire un débrief
+
 DEFAULTS = {
     "speed": 8,            # vitesse de lecture du replay pendant la capture
     "sample_dt": 1.0,      # une image toutes les N secondes de jeu
@@ -19,6 +21,7 @@ DEFAULTS = {
     "api_url": "https://127.0.0.1:2999",
     "client_data": False,  # lire aussi la chronologie de la partie dans le client LoL (à activer soi-même)
     "frames_days": 7,      # les images filmées sont effacées après ce nombre de jours (1 à 60)
+    "chain": False,        # mode « J'enchaîne » : un replay téléchargé puis lancé s'enregistre tout seul
     "site_ca": None,       # certificat d'autorité à accepter en plus (.pem), pour un site qui a le sien
     "minimap_toggle_ok": False,   # constaté sur ce Mac : le jeu masque bien sa minimap quand l'appli le demande
 }

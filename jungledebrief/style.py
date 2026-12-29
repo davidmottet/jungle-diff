@@ -28,6 +28,7 @@ from .story import _join, _pl, _po
 
 FORMAT = 1
 MIN_LENGTH = 600.0         # une partie plus courte (abandon, remake) ne dit rien d'un style
+CUT_S = 60.0               # une capture arrêtée plus d'une minute avant la fin est une capture incomplète
 MIN_GAMES = 5              # en dessous, seuls les chiffres bruts sont montrés
 OFTEN = 0.65               # « le plus souvent » : à peu près deux parties sur trois…
 LEAST_HITS = 4             # … et au moins quatre parties
@@ -80,6 +81,17 @@ def why_not(meta: dict, analysis: dict) -> str | None:
     if length is None:
         return "failed"
     return "short" if length < MIN_LENGTH else None
+
+
+def cut(meta: dict, analysis: dict) -> float | None:
+    """La vraie durée de la partie si la capture s'est arrêtée avant la fin, sinon None."""
+    meta = meta if isinstance(meta, dict) else {}
+    told = analysis.get("whole") if isinstance(analysis.get("whole"), dict) else {}
+    replay = meta.get("replay") if isinstance(meta.get("replay"), dict) else {}
+    whole = next((v for v in (_num(x, 1, 36000) for x in (
+        told.get("length"), replay.get("game_length"), meta.get("replay_length"))) if v), None)
+    filmed = _num(analysis.get("length"), 0, 36000)
+    return float(whole) if whole and filmed is not None and filmed < whole - CUT_S else None
 
 
 def digest(meta: dict, analysis: dict) -> dict | None:
@@ -149,11 +161,13 @@ def _digest(meta: dict, a: dict) -> dict | None:
     if win is None:
         win = ((a.get("final_stats") or {}).get(me) or {}).get("win")
     case = lambda v: "died" if (v.get("case") or "").startswith("died") else v.get("case")      # noqa: E731
+    whole = cut(meta, a)                           # capture coupée : le détail des morts et des achats est incomplet
     return {
-        "v": FORMAT, "order": game_order(meta), "created": meta.get("created"), "length": a["length"],
+        "v": FORMAT, "order": game_order(meta), "created": meta.get("created"), "length": whole or a["length"],
         "champion": me, "champion_name": mine.get("label") or me, "role": mine.get("role"),
             "jungle": board.get("jungle"),
         "win": win, "rival": rival, "rival_name": (rows.get(rival) or {}).get("label"), "exact": a.get("exact_deaths"),
+        "cut": bool(whole),
         "kda": [mine.get("kills"), mine.get("deaths"), mine.get("assists")], "axes": axes,
         "deaths": [[d["t"], _place(d.get("zone"), team), d.get("alone"), d.get("tower"), d.get("first")]
                    for d in mine.get("deaths_list") or []],
@@ -163,7 +177,7 @@ def _digest(meta: dict, a: dict) -> dict | None:
         "paid": [c["t"] for c in summary.get("chains") or []] if follows_me else None,
         "rival_paid": len(other_side.get("chains") or []) if other_side else None,
         "rival_lost": [sum(1 for v in their_lost if case(v) == "absent_far"), len(their_lost)] if other_side else None,
-        "unspent": unspent, "path": _path(a, me, team, foe) if board.get("jungle") else None,
+        "unspent": None if whole else unspent, "path": _path(a, me, team, foe) if board.get("jungle") else None,
     }
 
 
@@ -265,6 +279,7 @@ def _clean(d) -> dict | None:
         "role": _one_of(d.get("role"), ROLES), "jungle": jungle, "win": _flag(d.get("win")),
            "rival": _text(d.get("rival")),
         "rival_name": _text(d.get("rival_name")) or _text(d.get("rival")), "exact": d.get("exact") is True,
+        "cut": d.get("cut") is True,
         "kda": None if None in kda else kda,
         "axes": {k: _pair(axes.get(k), -1e6 if k == "early" else 0, 1e7) for k in AXES},
         "deaths": deaths, "rival_deaths": counts(d.get("rival_deaths")), "rival_lost": counts(d.get("rival_lost")),

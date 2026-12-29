@@ -113,6 +113,8 @@ class Ctx:
         self.facts = facts or {}
         self.samples = self.facts.get("samples")
         self.minutes = self.facts.get("minutes")
+        #: durée sur laquelle portent les chiffres de fin : toute la partie, même si la capture s'est arrêtée avant
+        self.whole = float(self.facts.get("whole") or length)
 
     # -- positions
     def raw(self, champ: str, k: int) -> tuple[float, float] | None:

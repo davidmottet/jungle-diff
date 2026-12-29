@@ -248,7 +248,7 @@ def _notes(ctx: Ctx, team: str, hero: str, rival: str | None, checkpoints: list[
                               "texte": "À ta mort de %s, tu avais environ %s po non dépensés (relevé de %s)." % (
                                   fmt_time(d["t"]), _po(m["gold_now"][hero][i]), fmt_time(m["t"][i]))})
     # Fin de partie
-    minutes = max(1.0, ctx.length / 60.0)
+    minutes = max(1.0, ctx.whole / 60.0)
     team_gold = [(final.get(c) or {}).get("gold") for c, tm in ctx.team_of.items() if tm == team]
     foe_gold = [(final.get(c) or {}).get("gold") for c, tm in ctx.team_of.items() if tm != team]
     if fh.get("gold") and all(team_gold):
