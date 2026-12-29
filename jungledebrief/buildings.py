@@ -12,11 +12,8 @@ quand le jeu annonce lui-même la chute des tourelles, c'est son heure qui est u
 """
 from __future__ import annotations
 
-import cv2
-import numpy as np
-
 from . import geo
-from .locate import STRUCTURES, TEAM_HSV, _mask
+from .structures import STRUCTURES, TEAM_HSV
 
 # Le sol des bases est d'un bleu-vert pâle (saturation ≈ 100) : les icônes sont bien plus saturées (≥ 140).
 STRUCT_HSV = {team: dict(spec, s_min=128) for team, spec in TEAM_HSV.items()}
@@ -59,6 +56,8 @@ def windows(width: int) -> list[tuple[str, int, int, int]]:
 
 def count_pixels(det_u8: np.ndarray, wins: list[tuple[str, int, int, int]], hsv: np.ndarray | None = None) -> list[int]:
     """Pixels à la couleur de l'équipe autour de chaque bâtiment (30 valeurs)."""
+    import cv2                       # chargé ici : le reste du module sert aussi là où OpenCV n'est pas installé
+    from .locate import _mask
     if hsv is None:
         hsv = cv2.cvtColor(det_u8, cv2.COLOR_BGR2HSV)
     masks = {team: _mask(hsv, spec) for team, spec in STRUCT_HSV.items()}
@@ -82,6 +81,7 @@ def _champion_near(tracks: dict, t: float, x: float, y: float) -> bool:
 
 def falls(times: list[float], counts: list[list[int]], tracks: dict) -> tuple[list[dict], dict]:
     """Bâtiments tombés pendant la capture. Renvoie (événements, détail par bâtiment pour le diagnostic)."""
+    import numpy as np
     events: list[dict] = []
     detail: dict = {}
     if len(times) < 30 or not counts:

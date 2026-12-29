@@ -19,7 +19,7 @@ import bisect
 from . import buildings as bld
 from . import geo
 from .geo import fmt_time
-from .locate import STRUCTURES
+from .structures import STRUCTURES
 from .story import Ctx, _eta, _join, _secs, other, place_text
 
 ROLES = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"]
