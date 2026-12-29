@@ -164,7 +164,7 @@ function renderStyle() {
     const {S, mark} = kit;
     if (!S.axes.length) {
       return h("section", {class: "card"}, h("h2", {text: "Face à " + S.rival}),
-        h("p", {text: "Aucune de ces parties n'a ses chiffres de fin de partie. Ils viennent du fichier du replay : " + (SITE ? "sur ton Mac, " : "") + "télécharge-le à nouveau dans le client, puis relance l'analyse."}));
+        h("p", {text: "Aucune de ces parties n'a ses chiffres de fin de partie. Ils viennent du fichier du replay : " + (SITE ? "sur ton Mac, " : "") + "télécharge-le à nouveau dans le client, puis " + (SITE ? "renvoie la partie depuis l'appli." : "relance l'analyse.")}));
     }
     const most = Math.max(...S.axes.map(a => Math.max(a.ahead, a.behind, 1)));
     const chart = h("div", {class: "chart st-chart"}), about = h("p", {class: "small muted", "aria-live": "polite"}), twin = h("div");

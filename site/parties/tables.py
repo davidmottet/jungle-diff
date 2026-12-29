@@ -1,11 +1,9 @@
 """Les tables tirées d'un débrief : les dix joueurs et les moments clés.
 
-Tout vient du débrief déjà contrôlé par `package`. Un chiffre absent, d'une forme inattendue ou hors limites est nul :
+Tout vient du débrief fait par l'analyse. Un chiffre absent, d'une forme inattendue ou hors limites est nul :
 il n'est ni deviné, ni ramené de force dans les clous.
 """
 from __future__ import annotations
-
-from analyse import __version__
 
 from . import style
 from .models import CASES, KINDS, MAX_LENGTH, MAX_LEVEL, ROLES, VERDICTS, Game, Moment, PlayerStat
@@ -98,12 +96,24 @@ def moments(game: Game, analysis: dict) -> list[Moment]:
     return out
 
 
-def fill(game: Game, meta: dict, analysis: dict) -> None:
+def fill(game: Game, meta: dict, analysis: dict, version: str) -> None:
     """(Re)fait tout ce qui se calcule à partir du débrief. À appeler dans la transaction qui écrit la partie."""
     game.digest, game.skipped = style.digest(meta, analysis, game.order, game.created.timestamp())
-    game.computed_version = __version__
+    _replace(game, version, players(game, analysis), moments(game, analysis))
+
+
+def wait(game: Game, rows: list[dict], me: str) -> None:
+    """Avant la première analyse : les joueurs et leurs chiffres de fin, pour que la liste des parties soit déjà juste."""
+    game.digest, game.skipped = None, style.WAITING
+    known = {"players": rows, "me": {"champion": me}}
+    known["final_stats"] = {p["champion"]: p for p in rows}
+    _replace(game, "", players(game, known), [])
+
+
+def _replace(game: Game, version: str, stats: list[PlayerStat], key_moments: list[Moment]) -> None:
+    game.computed_version = version
     game.save(update_fields=["digest", "skipped", "computed_version"])
     game.players.all().delete()
     game.moments.all().delete()
-    PlayerStat.objects.bulk_create(players(game, analysis))
-    Moment.objects.bulk_create(moments(game, analysis))
+    PlayerStat.objects.bulk_create(stats)
+    Moment.objects.bulk_create(key_moments)

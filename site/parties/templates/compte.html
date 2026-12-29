@@ -5,11 +5,11 @@
   <h2>{{ user.get_username }}</h2>
   <p>{{ games }} partie{{ games|pluralize }} sur {{ max_games }} au plus, {{ megabytes }} Mo sur
   {{ max_megabytes }}.</p>
-  <p class="small muted">Le site garde le débrief, les trajets, le fond de carte et les portraits des champions. Il
-  n'a ni les images filmées, ni les pseudos des joueurs : l'appli ne les envoie pas. Il garde aussi le numéro de chaque
+  <p class="small muted">Le site garde ce que l'appli a mesuré (trajets, événements, chiffres), le fond de
+  carte, les portraits des champions et le débrief qu'il en tire. Il n'a ni les images filmées, ni les pseudos des joueurs : l'appli ne les envoie pas. Il garde aussi le numéro de chaque
   partie, qui suffit à retrouver ces pseudos chez Riot : ne partage pas ton export avec n'importe qui.</p>
   <h3>Exporter</h3>
-  <p class="small">Une archive avec toutes tes parties, dans les mêmes fichiers que sur ton Mac.</p>
+  <p class="small">Une archive avec toutes tes parties : ce que l'appli a envoyé et le débrief.</p>
   <form method="post" action="/compte/export/">{% csrf_token %}<button>Télécharger mes données</button></form>
 </section>
 <section class="card">
@@ -41,8 +41,8 @@
 {% endif %}</section>
 <section class="card">
   <h2>Supprimer le compte</h2>
-  <p>Tes parties, leurs images et tes appareils sont effacés tout de suite, sans retour possible. Les débriefs
-  restent sur ton Mac.</p>
+  <p>Tes parties, leurs images et tes appareils sont effacés tout de suite, sans retour possible. Ce que
+  l'appli garde sur ton Mac y reste.</p>
   <form method="post" action="/compte/supprimer/" class="form">{% csrf_token %}
     {% include "champ.html" with field=delete_form.password %}
     <div class="field"><label class="check">{{ delete_form.sure }} {{ delete_form.sure.label }}</label>

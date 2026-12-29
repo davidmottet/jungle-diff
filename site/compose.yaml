@@ -26,6 +26,7 @@ services:
     depends_on:
       db: {condition: service_healthy}
       migrate: {condition: service_completed_successfully}
+      jungle-analyse: {condition: service_started}         # le site marche sans ; ainsi, demander l'un démarre aussi l'autre
     networks: [web, base]
     init: true
     read_only: true
@@ -37,6 +38,36 @@ services:
     pids_limit: 128
     restart: unless-stopped
     logging: &logs {driver: json-file, options: {max-size: 5m, max-file: "3"}}
+
+  # Analyse les parties reçues, une par une : le site ne fait que les ranger. Il ne parle qu'à la base.
+  jungle-analyse:
+    build: *build
+    image: ${JD_IMAGE:-jungle-diff-site}
+    command: [/venv/bin/python, manage.py, travailler]
+    environment:
+      JD_ENV: local
+      JD_DB_HOST: jungle-diff-db
+      JD_DB_USER: jungle_app
+      JD_DB_PASSWORD: ${JD_DB_PASSWORD:-jungle-local}
+      JD_SECRET_KEY: ${JD_SECRET_KEY:-}
+      JD_ANALYSE_SECONDS: ${JD_ANALYSE_SECONDS:-}
+      JD_ANALYSE_MB: ${JD_ANALYSE_MB:-}
+    depends_on:
+      db: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+    networks: [base]
+    healthcheck: {test: [CMD, /venv/bin/python, scripts/healthcheck.py, analyse], start_interval: 1s}
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1
+    cpu_shares: 512
+    pids_limit: 32
+    restart: unless-stopped
+    logging: *logs
 
   # Met le schéma de la base à jour, puis s'arrête. Seul ce conteneur (et la base) connaît le mot de passe du propriétaire.
   migrate:

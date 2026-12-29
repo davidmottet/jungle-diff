@@ -27,7 +27,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from parties import package, upload
-from parties.models import User
+from parties.models import Releve, State, User
 
 #: écrit dans un champ que le site n'utilise pas : seuls les comptes qui le portent sont remplis ou effacés ici
 MARK = "Compte d'essai"
@@ -121,6 +121,10 @@ class Command(BaseCommand):
         for name, (new, again) in done.items():
             self.stdout.write(f"  {name:<12} {new + again} partie{'s' if new + again > 1 else ''}"
                               + (f", dont {again} qui remplace{'nt' if again > 1 else ''} l'ancienne" if again else ""))
+        waiting = Releve.objects.filter(game__user__in=users.values(), state=State.WAITING).count()
+        if waiting:
+            self.stdout.write(f"{waiting} partie{'s attendent leur' if waiting > 1 else ' attend son'} analyse : le service "
+                              "jungle-analyse s'en occupe, et le site les montre au fur et à mesure.")
         if self.new < len(users):
             self.stdout.write("Les comptes déjà là gardent leur mot de passe. Pour en changer : --vider.")
 

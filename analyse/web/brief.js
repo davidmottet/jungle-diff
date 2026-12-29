@@ -93,7 +93,7 @@ function renderBrief() {
     fill("foot", [B.note, B.missing, B.action, now, id], () => [
       B.missing ? h("p", {class: early ? "br-missing" : "br-missing br-warn", text: B.missing}) : null,
       B.note ? h("p", {class: "muted", text: B.note}) : null,
-      now === "complet" ? h("p", {}, h("a", {class: "button br-open", href: "#/d/" + id + "/" + (B.action ? B.action.tab : "conclusion"),
+      now === "complet" || B.action ? h("p", {}, h("a", {class: "button br-open", href: "#/d/" + id + "/" + (B.action ? B.action.tab : "conclusion"),
         text: B.action ? B.action.text : "Ouvrir le débrief"})) : null]);
     fill("line", P, () => P ? line(P) : []);
     const open = S.more.querySelector("details[open]");
