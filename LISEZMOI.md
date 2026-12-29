@@ -152,7 +152,9 @@ Un bouton « Duo bot », à côté des cinq rôles, prend le support et l'ADC en
 - **« Rien ne permet de trancher »**, dans tous les autres cas, avec la raison. C'est la réponse la plus fréquente.
 - **La jungle** : tes passages près du duo d'en face, et combien de fois tu étais là, ou à portée, sur les combats perdus.
 - **Les combats au bot**, de 1:30 à 10:00 : qui était là, les niveaux, la distance entre l'ADC et le support, qui s'avance, qui tombe et dans quel ordre, ce qui est pris ensuite.
-- **La draft**, comme un contexte : d'abord les chiffres de la partie, puis quelques phrases tirées d'un petit fichier de profils écrits à la main. Elles commencent par « Selon nos profils ». Un champion absent du fichier ne produit rien.
+- **La draft**, comme un contexte : d'abord les chiffres de la partie, puis quelques phrases tirées d'un petit fichier de profils écrits à la main. Elles commencent par « Selon nos profils ». Elles comparent les deux équipes : qui tient devant, qui lance un combat, qui fait tomber les champions solides, et si l'ADC dépend de sorts à viser. Un champion absent du fichier ne produit rien. L'appli ne voit pas les sorts ratés : elle ne sépare pas un mauvais choix de champion d'une mauvaise visée.
+
+N'est jamais dit « seul devant » : quelqu'un qui tient pendant que l'autre recule, qui avance avec son jungler, ou qui tombe près d'un jungler adverse dont l'icône était cachée. Un ADC qui tombe sans son support ne désigne que le duo, jamais le support seul.
 
 Une position déduite (icône cachée) ne sert jamais à dire que quelqu'un était seul, loin ou devant. Sans la chronologie du client, il manque l'or et les niveaux minute par minute, et parfois les heures exactes des morts : l'appli dit ce qui manque et demande plus de répétitions avant de conclure.
 
