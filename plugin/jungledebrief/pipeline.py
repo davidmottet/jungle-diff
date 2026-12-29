@@ -10,8 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 
-from . import (__version__, buildings, ddragon, detect, economy, gamedata, geo, jungle, lineup, scoreboard, settings,
-               story, style, track)
+from analyse import buildings, economy, gamedata, geo, jungle, lineup, scoreboard, story, style
+from . import __version__, ddragon, detect, settings, track
 
 MARKER_HSV = {"h": (10, 21), "s_min": 150, "v_min": 165}     # losanges orange des camps sur la minimap
 

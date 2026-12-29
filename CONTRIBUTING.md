@@ -20,12 +20,12 @@ Les règles appliquées aujourd'hui sont dans [docs/REGLES.md](docs/REGLES.md). 
 
 | Ce que tu veux changer | Où |
 |---|---|
-| Points des duels, poste désigné, conclusion | `jungledebrief/lineup.py` |
-| Ce qui fait un moment clé, son poids, « tu pouvais y faire quelque chose ? » | `jungledebrief/story.py` |
-| Camps, passages en lane, morts lues sur la minimap | `jungledebrief/jungle.py` |
-| Or gardé, passages à la boutique | `jungledebrief/economy.py` |
-| Chiffres du bilan de fin et leur ordre | `jungledebrief/scoreboard.py` |
-| Résumé du style de jeu | `jungledebrief/style.py` |
+| Points des duels, poste désigné, conclusion | `analyse/lineup.py` |
+| Ce qui fait un moment clé, son poids, « tu pouvais y faire quelque chose ? » | `analyse/story.py` |
+| Camps, passages en lane, morts lues sur la minimap | `analyse/jungle.py` |
+| Or gardé, passages à la boutique | `analyse/economy.py` |
+| Chiffres du bilan de fin et leur ordre | `analyse/scoreboard.py` |
+| Résumé du style de jeu | `analyse/style.py` |
 
 Dans la PR, explique :
 

@@ -7,7 +7,8 @@ import re
 import pytest
 
 import longgame
-from jungledebrief import pipeline, scoreboard
+from analyse import scoreboard
+from jungledebrief import pipeline
 from test_lineup import run, set_me
 from test_longgame import BAD_TEXT, base, strings      # noqa: F401  (base : fixture)
 

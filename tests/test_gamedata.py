@@ -4,7 +4,8 @@ from __future__ import annotations
 import json
 import os
 
-from jungledebrief import gamedata, recorder, settings, sim
+from analyse import gamedata
+from jungledebrief import recorder, settings, sim
 
 GAME = sim.SimGame()
 PLAYERS = [{"champion": p["champion"], "name": p["name"], "team": p["team"], "position": p["position"]}

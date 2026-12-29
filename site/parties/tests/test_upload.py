@@ -63,13 +63,13 @@ class Accepted(SiteTest):
 
     def test_digest_is_computed_here_and_never_received(self):
         self.assertEqual(self.send(package(digest={"faux": 1})).status_code, 400)
-        with mock.patch("jungledebrief.style.why_not", return_value=None), \
-                mock.patch("jungledebrief.style.digest", side_effect=fake_digest):
+        with mock.patch("analyse.style.why_not", return_value=None), \
+                mock.patch("analyse.style.digest", side_effect=fake_digest):
             self.sent()
         self.assertEqual(Game.objects.get().digest["order"], 5_000_000_001)
 
     def test_a_broken_digest_does_not_lose_the_game(self):
-        with mock.patch("jungledebrief.style.why_not", side_effect=RuntimeError("secret")), \
+        with mock.patch("analyse.style.why_not", side_effect=RuntimeError("secret")), \
                 self.assertLogs("parties.style", "ERROR") as logs:
             self.assertEqual(self.send().status_code, 201)
         self.assertIsNone(Game.objects.get().digest)

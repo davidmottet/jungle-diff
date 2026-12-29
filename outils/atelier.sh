@@ -184,7 +184,7 @@ SH
 app() {
   need_space "${1:-}"
   cd "$SPACE"
-  JUNGLEDEBRIEF_HOME="$SPACE/.atelier-debriefs" exec .venv/bin/python -m jungledebrief --port "$(setting ATELIER_APPLI)" --demo
+  PYTHONPATH="$SPACE/plugin" JUNGLEDEBRIEF_HOME="$SPACE/.atelier-debriefs" exec .venv/bin/python -m jungledebrief --port "$(setting ATELIER_APPLI)" --demo
 }
 
 run_tests() {

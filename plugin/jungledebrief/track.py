@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import geo
+from analyse import geo
 
 V_MAX = 800.0          # vitesse maximale plausible, en unités de jeu par seconde
 POS_NOISE = 220.0      # tolérance sur la position, en unités de jeu

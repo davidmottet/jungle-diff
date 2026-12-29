@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from jungledebrief import geo
+from analyse import geo
 
 
 def test_minimap_round_trip():

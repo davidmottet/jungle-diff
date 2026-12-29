@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from jungledebrief import geo, track
+from analyse import geo
+from jungledebrief import track
 
 
 def test_viterbi_follows_real_icon_and_ignores_a_decoy():

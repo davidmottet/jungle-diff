@@ -57,7 +57,7 @@ def windows(width: int) -> list[tuple[str, int, int, int]]:
 def count_pixels(det_u8: np.ndarray, wins: list[tuple[str, int, int, int]], hsv: np.ndarray | None = None) -> list[int]:
     """Pixels à la couleur de l'équipe autour de chaque bâtiment (30 valeurs)."""
     import cv2                       # chargé ici : le reste du module sert aussi là où OpenCV n'est pas installé
-    from .locate import _mask
+    from jungledebrief.locate import _mask
     if hsv is None:
         hsv = cv2.cvtColor(det_u8, cv2.COLOR_BGR2HSV)
     masks = {team: _mask(hsv, spec) for team, spec in STRUCT_HSV.items()}

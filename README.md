@@ -67,13 +67,13 @@ flowchart LR
 
 | Partie | Rôle | Où |
 |---|---|---|
-| Capture | Pilote la lecture du replay et filme la minimap | `jungledebrief/recorder.py`, `screen.py`, `gameapi.py` |
+| Capture | Pilote la lecture du replay et filme la minimap | `plugin/jungledebrief/recorder.py`, `screen.py`, `gameapi.py` |
 | Reconnaissance | Retrouve les dix champions et leurs trajets | `detect.py`, `track.py`, `locate.py` |
 | Lecture du replay | Statistiques de fin, joueurs | `rofl.py` |
 | Analyse | Jungle, moments clés, or, duels, bilan, style de jeu | `jungle.py`, `story.py`, `economy.py`, `lineup.py`, `scoreboard.py`, `style.py` |
 | Résumé court | Le texte, les habitudes, l'objectif ; l'enchaînement des parties | `brief.py`, `session.py` |
 | Règles | Le texte du barème, tiré des seuils du code | `rules.py`, [docs/REGLES.md](docs/REGLES.md) |
-| Interface | La même pour l'appli et le site, sans bibliothèque externe | `jungledebrief/web/` |
+| Interface | La même pour l'appli et le site, sans bibliothèque externe | `analyse/web/` |
 | Envoi | Retire les pseudos, puis envoie au site | `sync.py` |
 | Site | Comptes, appareils, parties, limites | `site/` (Django 5.2, PostgreSQL 17, Docker) |
 

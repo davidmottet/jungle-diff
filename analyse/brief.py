@@ -17,7 +17,8 @@ from __future__ import annotations
 import os
 import re
 
-from . import settings, style
+from jungledebrief import settings
+from . import style
 from .economy import UNSPENT
 from .geo import fmt_time
 from .jungle import EARLY_END

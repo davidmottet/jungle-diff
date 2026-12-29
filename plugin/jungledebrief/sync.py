@@ -24,7 +24,8 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
-from . import __version__, ddragon, rofl, rules, settings
+from analyse import rules
+from . import __version__, ddragon, rofl, settings
 
 FORMAT = 1
 MAX_GZIP = 4_000_000                    # limites du site : au-delà, il refuserait la partie

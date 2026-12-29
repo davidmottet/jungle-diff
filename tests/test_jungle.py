@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from jungledebrief import geo, jungle
+from analyse import geo, jungle
 
 
 def make_track(n: int, default=None) -> dict:

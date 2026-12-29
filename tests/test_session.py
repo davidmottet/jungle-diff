@@ -370,7 +370,7 @@ def test_a_download_nobody_watched_gets_old(world, monkeypatch):
 
 def test_brief_uses_earlier_games_only(world, sim_run):
     """L'historique d'un résumé : les parties d'avant, jamais celle-ci, les suivantes, ni les simulées."""
-    from jungledebrief import brief
+    from analyse import brief
     seen = []
     real = brief.payload
     root = settings.sessions_dir()

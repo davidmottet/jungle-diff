@@ -5,7 +5,8 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 """
 from __future__ import annotations
 
-from . import brief, economy, jungle, lineup, retention, scoreboard, settings, story, style
+from jungledebrief import retention, settings
+from . import brief, economy, jungle, lineup, scoreboard, story, style
 from .geo import fmt_time
 
 SP = "\u202f"

@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import cv2
 import numpy as np
 
-from . import geo
+from analyse import geo
 from .locate import STRUCTURES
 
 # ---------------------------------------------------------------------------

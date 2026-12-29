@@ -10,7 +10,8 @@ import sys
 import pytest
 
 import longgame
-from jungledebrief import pipeline, settings, sim, style
+from analyse import style
+from jungledebrief import pipeline, settings, sim
 from test_longgame import BAD_TEXT, strings
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -228,8 +229,8 @@ def test_a_mangled_analysis_gives_no_digest(session):
 
 
 def test_works_without_numpy_or_opencv():
-    code = ("import sys\nsys.modules['numpy'] = sys.modules['cv2'] = None\n"
-            "from jungledebrief import style, rules\nassert rules.build() and style.build([])['games'] == 0\n"
+    code = ("import sys\nsys.path.append('plugin')\nsys.modules['numpy'] = sys.modules['cv2'] = None\n"
+            "from analyse import style, rules\nassert rules.build() and style.build([])['games'] == 0\n"
             "assert not {'mss', 'certifi'} & set(sys.modules)")
     subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, check=True)
 

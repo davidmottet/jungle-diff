@@ -11,7 +11,8 @@ import sys
 import pytest
 
 from conftest import PLAYERS, make_rofl
-from jungledebrief import brief, rofl, rules, settings, style
+from analyse import brief, rules, style
+from jungledebrief import rofl, settings
 from test_longgame import BAD_TEXT, strings
 from test_style import game
 
@@ -540,11 +541,11 @@ def test_hundreds_of_random_games_stay_short_and_clean():
 
 
 def test_the_module_stays_light_and_the_page_safe():
-    out = subprocess.run([sys.executable, "-c", "import sys; import jungledebrief.brief; "
+    out = subprocess.run([sys.executable, "-c", "import sys; sys.path.append('plugin'); import analyse.brief; "
                           "print(sorted(m for m in ('numpy', 'cv2', 'mss') if m in sys.modules))"],
                          cwd=ROOT, capture_output=True, text=True)
     assert out.stdout.strip() == "[]", out.stdout + out.stderr
-    with open(os.path.join(ROOT, "jungledebrief", "web", "brief.js"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "analyse", "web", "brief.js"), encoding="utf-8") as f:
         code = f.read()
     assert "function renderBrief(" in code
     for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "http://", "https://"):

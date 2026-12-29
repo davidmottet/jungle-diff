@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from jungledebrief import economy, jungle, lineup, rules, scoreboard, story, style
+from analyse import economy, jungle, lineup, rules, scoreboard, story, style
 from test_longgame import BAD_TEXT, strings
 
 

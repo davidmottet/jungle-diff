@@ -261,7 +261,7 @@ Les positions viennent de la minimap, à raison d'une position par seconde de je
 - **Conclusion** : elle s'appuie sur des seuils réglés sur des parties fabriquées. Elle classe les postes ; elle ne connaît ni les consignes de l'équipe ni les sorts utilisés.
 - **Or non dépensé** : signalé quand tu gardes plus de 1 300 po pendant au moins deux relevés d'affilée, ou plus de 1 000 po au moment de mourir. Il faut la chronologie du client.
 - **Tourelles lues sur la minimap** : l'appli repère la disparition de l'icône, à quelques secondes près, et écarte les détections incohérentes (une tourelle qui tomberait avant celle qui la protège, plusieurs bâtiments au même instant).
-- Tous ces seuils ont été réglés sur des parties simulées. Ils sont regroupés en tête des fichiers `jungledebrief/lineup.py`, `jungle.py`, `story.py`, `economy.py` et `buildings.py`, et devront sans doute être ajustés sur de vraies parties.
+- Tous ces seuils ont été réglés sur des parties simulées. Ils sont regroupés en tête des fichiers `analyse/lineup.py`, `jungle.py`, `story.py`, `economy.py` et `buildings.py`, et devront sans doute être ajustés sur de vraies parties.
 
 L'appli ne te dit pas quoi faire en jeu : elle travaille après la partie, sur le replay, et ne lit pas la mémoire du jeu.
 

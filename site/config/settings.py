@@ -8,8 +8,8 @@ from pathlib import Path
 from . import env
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-if importlib.util.find_spec("jungledebrief") is None:      # hors conteneur : le module est à la racine du dépôt
-    sys.path.append(str(BASE_DIR.parent))
+if importlib.util.find_spec("analyse") is None:            # hors conteneur : les modules sont à la racine du dépôt
+    sys.path += [str(BASE_DIR.parent), str(BASE_DIR.parent / "plugin")]
 
 JD_ENV = env.mode()
 LOCAL = JD_ENV == "local"
@@ -111,7 +111,7 @@ DATA_UPLOAD_MAX_NUMBER_FILES = 0
 # ---- fichiers de l'interface : ceux de l'appli Mac, plus ceux du site
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-_WEB = Path(importlib.util.find_spec("jungledebrief").submodule_search_locations[0]) / "web"
+_WEB = Path(importlib.util.find_spec("analyse").submodule_search_locations[0]) / "web"
 STATICFILES_DIRS = [BASE_DIR / "static", _WEB]
 STORAGES = {"default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
             "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"}}

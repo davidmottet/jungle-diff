@@ -13,12 +13,10 @@ COPY site/parties parties
 COPY site/static static
 COPY site/scripts/start.sh site/scripts/migrate.sh site/scripts/healthcheck.py scripts/
 # Du code de l'appli, seulement ce qui met en forme et résume : ni capture, ni reconnaissance d'images.
-COPY jungledebrief/__init__.py jungledebrief/brief.py jungledebrief/buildings.py jungledebrief/economy.py jungledebrief/geo.py \
-     jungledebrief/jungle.py jungledebrief/lineup.py jungledebrief/retention.py jungledebrief/rules.py \
-     jungledebrief/scoreboard.py jungledebrief/settings.py jungledebrief/story.py jungledebrief/structures.py \
-     jungledebrief/style.py jungledebrief/
-COPY jungledebrief/data/camps.json jungledebrief/data/
-COPY jungledebrief/web jungledebrief/web
+COPY plugin/jungledebrief/__init__.py plugin/jungledebrief/retention.py plugin/jungledebrief/settings.py jungledebrief/
+COPY analyse/*.py analyse/
+COPY analyse/data analyse/data
+COPY analyse/web analyse/web
 RUN JD_ENV=local /venv/bin/python manage.py collectstatic --noinput --ignore index.html \
     && /venv/bin/python -m compileall -q /app /venv/lib
 

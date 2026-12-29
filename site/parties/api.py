@@ -11,7 +11,8 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
 
-from jungledebrief import __version__, geo, rules
+from analyse import geo, rules
+from jungledebrief import __version__
 
 from . import journal, style
 from .models import EventKind, Game, Moment, Picture, PlayerStat, Portrait

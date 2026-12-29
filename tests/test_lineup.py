@@ -7,7 +7,8 @@ import re
 import pytest
 
 import longgame
-from jungledebrief import gamedata, lineup, pipeline, rofl, settings
+from analyse import gamedata, lineup
+from jungledebrief import pipeline, rofl, settings
 from test_longgame import BAD_TEXT, base, strings      # noqa: F401  (base : fixture)
 
 
@@ -151,7 +152,7 @@ def test_the_cc_gap_is_marked_as_depending_on_the_champion():
 
 
 def test_a_tower_that_already_fell_does_not_count(base, tmp_path):       # noqa: F811
-    from jungledebrief.story import Ctx
+    from analyse.story import Ctx
     players = [{"champion": "A", "team": "blue"}, {"champion": "B", "team": "red"}]
     still = {"x": [13800] * 1000, "y": [4500] * 1000}
     tracks = {"A": still, "B": {"x": [500] * 1000, "y": [500] * 1000}}

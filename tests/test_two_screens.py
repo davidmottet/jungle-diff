@@ -8,7 +8,8 @@ import time
 import cv2
 import numpy as np
 
-from jungledebrief import gameapi, geo, locate, pipeline, recorder, screen, settings, sim
+from analyse import geo
+from jungledebrief import gameapi, locate, pipeline, recorder, screen, settings, sim
 
 
 def _record(monkeypatch, api_server, capturer_factory, toggle_known=False, **kwargs):

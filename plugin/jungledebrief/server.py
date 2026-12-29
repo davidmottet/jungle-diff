@@ -17,10 +17,11 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import (__version__, ddragon, gameapi, lcu, lol, recorder, retention, rofl, rules, screen, session, settings,
-               sync)
+import analyse
+from analyse import geo, rules
+from . import __version__, ddragon, gameapi, lcu, lol, recorder, retention, rofl, screen, session, settings, sync
 
-WEB_DIR = os.path.join(os.path.dirname(__file__), "web")
+WEB_DIR = os.path.join(os.path.dirname(analyse.__file__), "web")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9]{1,40}$")
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -609,7 +610,7 @@ class App:
 
     def style(self, champion: str | None, role: str) -> dict:
         """Le style de jeu, calculé sur les débriefs présents sur ce Mac."""
-        from . import style
+        from analyse import style
         root = settings.sessions_dir()
         dirs = [os.path.join(root, name) for name in sorted(os.listdir(root)) if ID_RE.match(name)]
         return style.from_dirs(dirs, champion, role, self.demo)
@@ -621,7 +622,7 @@ class App:
         d = self.chain.draft_dir(sid) if sid.startswith(session.DRAFT) else self.session_dir(sid)
         if not d:
             return None
-        from . import brief
+        from analyse import brief
         root = settings.sessions_dir()
         dirs = [os.path.join(root, name) for name in sorted(os.listdir(root)) if ID_RE.match(name)]
         out = brief.payload(d, brief.rows(dirs, self.demo))
@@ -647,7 +648,7 @@ class App:
         return {"id": sid, "meta": meta,
                 "analysis": settings.read_json(os.path.join(d, "analysis.json")),
                 "tracks": settings.read_json(os.path.join(d, "tracks.json")),
-                "camps": __import__("jungledebrief.geo", fromlist=["geo"]).load_camps(),
+                "camps": geo.load_camps(),
                 "has_frames": retention.has_frames(d),
                 "images": dict(retention.info(d, meta if isinstance(meta, dict) else {}, retention.days(self.config())),
                                busy=self.busy(sid)),

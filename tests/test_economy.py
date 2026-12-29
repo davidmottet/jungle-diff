@@ -1,7 +1,8 @@
 """Or, farm et objets : ce que le débrief en dit, à partir de données fabriquées à la main."""
 from __future__ import annotations
 
-from jungledebrief import economy, sim
+from analyse import economy
+from jungledebrief import sim
 
 from test_story import BLUE, JUNGLERS, LENGTH, MID, PLAYERS, RED, death, deaths, world
 

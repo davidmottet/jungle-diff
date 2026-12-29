@@ -1,7 +1,7 @@
 """Chute des tourelles lue sur la minimap : des comptages fabriqués à la main."""
 from __future__ import annotations
 
-from jungledebrief import buildings
+from analyse import buildings
 from jungledebrief.locate import STRUCTURES
 
 N = 30                      # 15 bâtiments par équipe

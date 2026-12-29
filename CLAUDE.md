@@ -18,7 +18,7 @@ Le serveur est un réglage du PC (`~/.config/jungle-diff/serveur`) : ne l'écris
 
 ## Repères
 
-- Règles et barème : les constantes en tête de module, expliquées par `jungledebrief/rules.py`. Après un changement, lance
+- Règles et barème : les constantes en tête de module, expliquées par `analyse/rules.py`. Après un changement, lance
   `python outils/regles_en_markdown.py`.
 - L'appli doit marcher avec Python 3.9. Tests : `pytest tests` (plusieurs minutes) ; ceux du site sont dans `site/README.md`.
 - Textes et commentaires en français. On tutoie, sans accord de genre avec « tu ».

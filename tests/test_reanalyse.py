@@ -154,7 +154,7 @@ def _log_into(lines):
 
 
 def test_a_failing_story_still_gives_the_rest_of_the_debrief(sim_run, tmp_path, monkeypatch):
-    from jungledebrief import story
+    from analyse import story
     d = copy_session(sim_run, tmp_path)
     add_client_files(d, sim_run["game"])
     monkeypatch.setattr(story, "build", _boom)
@@ -169,7 +169,7 @@ def test_a_failing_story_still_gives_the_rest_of_the_debrief(sim_run, tmp_path, 
 
 
 def test_a_less_complete_result_never_replaces_the_old_one(sim_run, tmp_path, monkeypatch):
-    from jungledebrief import story
+    from analyse import story
     d = copy_session(sim_run, tmp_path)
     names = ("analysis.json", "meta.json", "tracks.json", "facts.json")
     before = {n: open(os.path.join(d, n), "rb").read() for n in names}
@@ -181,7 +181,7 @@ def test_a_less_complete_result_never_replaces_the_old_one(sim_run, tmp_path, mo
 
 
 def test_a_failing_economy_still_gives_the_key_moments(sim_run, tmp_path, monkeypatch):
-    from jungledebrief import economy
+    from analyse import economy
     d = copy_session(sim_run, tmp_path)
     monkeypatch.setattr(economy, "build", _boom)
     a = pipeline.reanalyse(d)
@@ -190,7 +190,7 @@ def test_a_failing_economy_still_gives_the_key_moments(sim_run, tmp_path, monkey
 
 
 def test_unreadable_game_data_falls_back_to_the_minimap(sim_run, tmp_path, monkeypatch):
-    from jungledebrief import gamedata
+    from analyse import gamedata
     d = copy_session(sim_run, tmp_path)
     add_client_files(d, sim_run["game"])
     monkeypatch.setattr(gamedata, "collect", _boom)
@@ -205,7 +205,7 @@ def test_unreadable_game_data_falls_back_to_the_minimap(sim_run, tmp_path, monke
 
 
 def test_a_failing_tower_reading_is_dropped_and_said(sim_run, tmp_path, monkeypatch):
-    from jungledebrief import buildings
+    from analyse import buildings
     d = copy_session(sim_run, tmp_path)
     monkeypatch.setattr(buildings, "falls", _boom)
     a = pipeline.reanalyse(d)
@@ -214,7 +214,7 @@ def test_a_failing_tower_reading_is_dropped_and_said(sim_run, tmp_path, monkeypa
 
 
 def test_game_events_that_break_the_jungle_reading_are_set_aside(sim_run, tmp_path, monkeypatch):
-    from jungledebrief import jungle
+    from analyse import jungle
     d = copy_session(sim_run, tmp_path)
     add_client_files(d, sim_run["game"])
     real = jungle.analyse

@@ -9,7 +9,7 @@ comme par « Changer de joueur ». Le même adversaire croisé deux fois donne l
 « adverse-02 »…).
 
 Les débriefs d'origine sont seulement lus : tout se passe sur une copie temporaire, sans les images. Le fichier produit
-passe par le même filtre que l'envoi au site (jungledebrief/sync.py) : aucun pseudo dedans. Le numéro de la partie chez
+passe par le même filtre que l'envoi au site (plugin/jungledebrief/sync.py) : aucun pseudo dedans. Le numéro de la partie chez
 Riot, qui mènerait aux dix joueurs, est remplacé par un simple rang. Le fichier vient quand même de vraies parties : il
 est lisible par toi seul, et l'outil refuse de l'écrire à un endroit que git pourrait envoyer.
 
@@ -34,7 +34,7 @@ import time
 import unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path[:0] = [ROOT, os.path.join(ROOT, "plugin")]
 
 from jungledebrief import __version__, pipeline, settings, sync      # noqa: E402
 

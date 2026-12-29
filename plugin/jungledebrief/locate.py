@@ -12,8 +12,8 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from . import geo
-from .structures import STRUCTURES, TEAM_HSV
+from analyse import geo
+from analyse.structures import STRUCTURES, TEAM_HSV
 
 
 WORK_W = 1600

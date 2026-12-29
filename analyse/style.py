@@ -19,7 +19,7 @@ import os
 import re
 import statistics
 
-from . import settings
+from jungledebrief import settings
 from .economy import UNSPENT, UNSPENT_AT_DEATH
 from .geo import fmt_time
 from .jungle import EARLY_END

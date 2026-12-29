@@ -1,10 +1,10 @@
-"""Le lien avec `jungledebrief.style` : résumé de chaque partie, puis profil. Un calcul raté ne perd rien."""
+"""Le lien avec `analyse.style` : résumé de chaque partie, puis profil. Un calcul raté ne perd rien."""
 from __future__ import annotations
 
 import json
 import logging
 
-from jungledebrief import style
+from analyse import style
 
 log = logging.getLogger(__name__)
 MAX_DIGEST = 16_000

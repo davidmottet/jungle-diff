@@ -17,7 +17,8 @@ import os
 import re
 import statistics
 
-from . import geo, rofl, settings
+from jungledebrief import rofl, settings
+from . import geo
 
 MONSTERS = {"DRAGON": "Dragon", "BARON_NASHOR": "Baron", "RIFTHERALD": "Herald", "HORDE": "Horde",
             "ATAKHAN": "Atakhan"}

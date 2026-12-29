@@ -11,7 +11,8 @@ import os
 import random
 import shutil
 
-from jungledebrief import geo, settings, sim
+from analyse import geo
+from jungledebrief import settings, sim
 from jungledebrief.locate import STRUCTURES
 
 SPEED = 400.0

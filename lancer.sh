@@ -38,4 +38,4 @@ if ! ready; then
   fi
 fi
 
-exec .venv/bin/python -m jungledebrief "$@"
+PYTHONPATH="$PWD/plugin" exec .venv/bin/python -m jungledebrief "$@"

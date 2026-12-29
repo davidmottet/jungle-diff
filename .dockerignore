@@ -1,9 +1,10 @@
 # Seul ce qui sert au site entre dans la construction de son image (site/Dockerfile).
 *
 !site
-!jungledebrief/*.py
-!jungledebrief/data/camps.json
-!jungledebrief/web
+!analyse
+!plugin/jungledebrief/__init__.py
+!plugin/jungledebrief/retention.py
+!plugin/jungledebrief/settings.py
 site/.env
 site/backups
 site/staticfiles

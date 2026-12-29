@@ -1,7 +1,7 @@
 """Les moments clés : des situations fabriquées à la main, dont on connaît la bonne lecture."""
 from __future__ import annotations
 
-from jungledebrief import geo, story
+from analyse import geo, story
 
 BLUE = ["Garen", "Evelynn", "Ahri", "Jinx", "Thresh"]
 RED = ["Darius", "LeeSin", "Zed", "Caitlyn", "Lulu"]
