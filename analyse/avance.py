@@ -21,6 +21,7 @@ TEAM_AHEAD = 1000            # po, toute l'équipe
 CLEAR_AHEAD = 15             # premier tour fini au moins 15 s avant l'autre jungler
 DEAD_GOLD = 1000             # mourir avec cet or en poche : l'avantage n'est pas dépensé
 TAKE = 90.0                  # après un doublé, le temps de prendre quelque chose
+TAKE_FROM = 300.0            # avant le premier dragon, il n'y a pas grand-chose à prendre : aucun reproche
 COSTLY = (15.0, 10.0)        # ta mort de 15 s avant à 10 s après l'action : elle coûte cher
 CAMPS_LESS = 0.75            # farm par minute sous les trois quarts de celui de l'autre jungler
 CAMPS_GAP = 12               # …et au moins 12 monstres d'écart (environ trois camps)
@@ -189,7 +190,7 @@ def _causes(ctx: Ctx, m: dict, g: dict | None, f: dict, t0: float, t1: float) ->
         until = g["t1"] + TAKE
         got = [r for r in f["took"] if r["kind"] in ("objective", "tower") and r["t"] <= until]
         theirs = [v for v in f["camps"] if v["enemy"] and v["t_in"] <= until]
-        if not got and not theirs and not g["taken"] and ctx.length >= until:
+        if not got and not theirs and not g["taken"] and TAKE_FROM <= until <= ctx.length:
             out.append("rien_pris")
     if len(f["dry"]) >= 2:
         out.append("ganks_sans")

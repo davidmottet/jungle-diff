@@ -421,7 +421,8 @@ def _advantage() -> dict:
         {"q": "Un avantage rendu, c'est une erreur ?", "a": [
             "Pas forcément. L'écart d'or bouge aussi tout seul d'une minute à l'autre. C'est pour ça qu'une raison n'est donnée que si "
             "un fait précis l'accompagne : une mort, des camps qui attendent, un doublé sans rien prendre ensuite. Sinon, la page "
-            "dit qu'elle ne voit pas de cause nette."]},
+            "dit qu'elle ne voit pas de cause nette. Un doublé pris avant le premier dragon (%s) n'est jamais compté comme « rien pris » : "
+            "il n'y a presque rien à prendre." % fmt_time(avance.TAKE_FROM)]},
         {"q": "Quand es-tu « devant » ?", "a": [
             "À partir de %s po d'avance sur l'autre jungler, %s avant %s, sur deux relevés de suite. Pour l'équipe, la limite est de "
             "%s po." % (_n(A.AHEAD), _n(A.AHEAD_EARLY), fmt_time(A.EARLY), _n(A.TEAM_AHEAD))]},

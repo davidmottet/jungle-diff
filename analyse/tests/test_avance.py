@@ -110,6 +110,14 @@ def test_a_double_kill_with_nothing_taken_is_named():
     assert "rien_pris" not in _row(taken)["causes"]
 
 
+def test_a_double_kill_before_the_first_dragon_is_not_blamed_for_taking_nothing():
+    early = [(156, "Darius", ME, (), TOP), (160, "Zed", ME, (), TOP)]
+    out = Scene(me=[(90, 104, (3821, 7901)), (140, 165, TOP), (180, 960, (5600, 8700))], rival=THEIRS, kills=early,
+                lead=ramp((0, 0), (2, 0), (3, 700), (6, 100))).advantage()
+    rows = [r for r in out["list"] if r["from"] == "double"]
+    assert rows and all("rien_pris" not in r["causes"] for r in rows)
+
+
 def test_a_kill_that_costs_your_life_is_never_built_upon():
     kills = DOUBLE + [(622, ME, "Caitlyn", (), TOP)]
     out = Scene(me=START, rival=THEIRS, kills=kills, lead=ramp((0, 0), (10, 0), (11, 600), (14, 1300))).advantage()

@@ -522,7 +522,7 @@ Sans l'or minute par minute, seuls les faits comptent : ta mort, une nouvelle é
 
 ### Un avantage rendu, c'est une erreur ?
 
-Pas forcément. L'écart d'or bouge aussi tout seul d'une minute à l'autre. C'est pour ça qu'une raison n'est donnée que si un fait précis l'accompagne : une mort, des camps qui attendent, un doublé sans rien prendre ensuite. Sinon, la page dit qu'elle ne voit pas de cause nette.
+Pas forcément. L'écart d'or bouge aussi tout seul d'une minute à l'autre. C'est pour ça qu'une raison n'est donnée que si un fait précis l'accompagne : une mort, des camps qui attendent, un doublé sans rien prendre ensuite. Sinon, la page dit qu'elle ne voit pas de cause nette. Un doublé pris avant le premier dragon (5:00) n'est jamais compté comme « rien pris » : il n'y a presque rien à prendre.
 
 ### Quand es-tu « devant » ?
 
