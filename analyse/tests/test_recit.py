@@ -123,6 +123,8 @@ def test_an_objective_your_team_takes_is_not_a_reproach(games):
     a, d = copy.deepcopy(games[0])
     row = {"t": 700, "type": "Dragon", "label": "Dragon des nuages", "ours": True, "me": {"state": "retard"}}
     a["measures"]["teams"][a["me"]["team"]]["objectives"] = [row]
+    a["advantage"]["teams"][a["me"]["team"]].update(list=[], peak=None, descent=None)      # rien d'autre à la même minute
+    a["story"]["moments"] = []
     say = lambda: next(s for s in recit.build(a, d, None)["slides"] if s["id"] == "objectif")["text"]        # noqa: E731
     assert say() == "Tu arrives pour la fin."
     row["ours"] = False
