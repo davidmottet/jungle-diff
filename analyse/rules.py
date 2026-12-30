@@ -5,7 +5,7 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 """
 from __future__ import annotations
 
-from . import avance, axes, brief, conseils, duo, economy, jungle, lineup, mesures, run, scoreboard, story, style
+from . import avance, axes, brief, conseils, duo, economy, jungle, lineup, mesures, recit, run, scoreboard, story, style
 from .geo import fmt_time, load_camps
 
 SP = "\u202f"
@@ -321,6 +321,30 @@ def _moments() -> dict:
                 "Avant : tu attendais de réapparaître, la réponse est dans ta mort précédente."]},
             "Le trajet est estimé à %s par seconde, avec %s de détour pour contourner les murs. « Sur place » veut dire à moins "
             "de %s." % (_u(T.SPEED), _pct(T.DETOUR - 1), _u(T.R_FIGHT))]}]}
+
+
+def _tale() -> dict:
+    R = recit
+    return {"id": "story", "title": "La story de ta partie", "items": [
+        {"q": "Que raconte-t-elle ?", "a": [
+            "Le fil d'une partie en %d écrans au plus, dans l'ordre du temps : un avantage, puis ce que tu en fais. Tu avances "
+            "au bouton, aux flèches du clavier ou en glissant le doigt. Rien ne défile tout seul." % R.MOST,
+            {"list": [
+                "Ton premier tour de jungle contre celui de l'autre jungler, au même camp.",
+                "Jusqu'à %d avantages : le premier, le plus gros, le mieux creusé et celui qui a coûté le plus." % R.ADVANTAGES,
+                "Ton plus haut, puis ce qui l'a fait fondre, ou le moment qui coûte le plus si tu n'as jamais été devant.",
+                "L'objectif le plus lourd et ton meilleur moment.",
+                "Ce que tu gardes, ce que tu travailles, et quoi faire la prochaine fois."]},
+            "Deux écrans ne montrent jamais la même action : à moins de %s s d'un avantage déjà raconté, on passe." % _n(R.SAME_TIME)]},
+        {"q": "D'où viennent les images ?", "a": [
+            "C'est le fond de la minimap filmée dans ton replay, assombri pour que les trajets ressortent. Par-dessus : les portraits "
+            "à leur place, le chemin qui mène à l'action, ce qui suit en pointillé, et tes camps numérotés avec leur heure.",
+            "Une position que la minimap ne montrait pas reste absente. Rien n'est deviné."]},
+        {"q": "Pourquoi ma partie n'a pas de story ?", "a": [
+            "Il faut au moins %d écrans. Une partie trop courte, une capture coupée ou un joueur inconnu n'en donnent pas assez."
+            % R.LEAST,
+            "Sans l'or minute par minute, il manque ton plus haut et la courbe. Si tu ne tenais pas la jungle, il manque tout ce qui "
+            "parle des camps et des avantages."]}]}
 
 
 def _jungle() -> dict:
@@ -740,6 +764,6 @@ def _limits() -> dict:
 
 
 def build() -> dict:
-    return {"sections": [_identity(), _sources(), _conclusion(), _duels(), _duo(), _deaths(), _board(), _moments(), _jungle(),
+    return {"sections": [_identity(), _sources(), _conclusion(), _duels(), _duo(), _deaths(), _board(), _moments(), _tale(), _jungle(),
                          _measures(), _ladder(), _advantage(), _level(), _origins(),
                          _gold(), _brief(), _chain(), _style(), _data(), _limits()]}

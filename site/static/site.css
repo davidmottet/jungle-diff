@@ -3,6 +3,7 @@
 :root { --assist: #8a6100; --foot: 34px; }
 @media (prefers-color-scheme: dark) { :root { --assist: #ffe07a; } }
 body { padding-bottom: calc(var(--foot) + env(safe-area-inset-bottom)); }
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }        /* encoche, téléphone couché */
 .top { align-items: center; padding-top: 10px; }
 .top .brand { padding: 4px 4px 4px 0; border-radius: 15px; }
 .logo { display: inline-flex; align-items: center; gap: 9px; background: #1d5c46; color: #fff; font: 750 19px/1 var(--display);
