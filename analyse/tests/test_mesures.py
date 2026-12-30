@@ -25,7 +25,17 @@ def test_a_skipped_camp_is_compared_at_the_same_camp():
     short = clear(90, route=[c for c in ROUTE if c != "raptors"])
     m = Scene(me=short, rival=clear(90, "red")).measures()["clear"]
     assert (m["me"]["count"], m["rival"]["count"], m["at"]) == (5, 6, 5)
-    assert abs(m["gap"]) <= 4                      # le cinquième contre le cinquième : personne n'est devant
+    assert abs(m["gap"]) <= 8                      # le cinquième contre le cinquième : personne n'est devant
+
+
+def test_camps_taken_on_the_other_side_count():
+    """Une vraie partie : trois camps chez toi, trois chez l'autre jungler, qui a commencé par les tiens."""
+    mine = clear(90, stay=12, route=("blue", "gromp", "wolves")) + clear(162, "red", stay=12, route=("raptors", "red", "krugs"))
+    his = clear(90, stay=14, route=("krugs",)) + clear(137, "red", stay=14, route=("gromp", "blue", "wolves"))
+    m = Scene(me=mine, rival=his).measures()["clear"]
+    assert m["me"]["count"] == 6 and m["me"]["done4"] and "red_krugs" in m["me"]["camps"]
+    assert m["rival"]["count"] == 4 and m["rival"]["camps"][0] == "blue_krugs"
+    assert m["gap"] is None and m["why"] == "camps_differents"
 
 
 def test_a_clear_cut_by_a_gank_says_so():

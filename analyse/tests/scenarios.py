@@ -48,8 +48,10 @@ class Scene:
         for k in self.kills:                       # le mort disparaît de la carte, puis revient à la fontaine
             tr, team = self.tracks[k["victim"]], next(p["team"] for p in self.players if p["champion"] == k["victim"])
             back = k["t"] + geo.respawn_seconds(k["t"])
-            for i in range(int(k["t"]) + 1, min(n, int(back) + 6)):
+            i, here = int(k["t"]) + 1, (tr["x"][int(k["t"])], tr["y"][int(k["t"])])
+            while i < n and (i < back + 6 or (k["victim"] in (ME, RIVAL) and (tr["x"][i], tr["y"][i]) == here)):
                 tr["x"][i], tr["y"][i] = (None, None) if i < back else geo.FOUNTAIN[team]
+                i += 1
         for champ, a, b in hidden:
             for i in range(int(a), min(n, int(b))):
                 self.tracks[champ]["x"][i] = self.tracks[champ]["y"][i] = None
@@ -66,8 +68,10 @@ class Scene:
         t, here = 0, geo.FOUNTAIN[team]
         for a, b, p in stops:
             a, b = int(a), min(n, int(b))
+            # de la fontaine, il part juste à temps ; ensuite il marche d'un lieu à l'autre sans s'arrêter
+            go = max(t, a - max(1, int(geo.dist(here, p) / 400.0))) if t == 0 else t
             for i in range(t, min(a, n)):
-                k = (i - t) / max(1, a - t)
+                k = max(0, i - go) / max(1, a - go)
                 x[i], y[i] = here[0] + k * (p[0] - here[0]), here[1] + k * (p[1] - here[1])
             for i in range(a, b):
                 x[i], y[i] = float(p[0]), float(p[1])

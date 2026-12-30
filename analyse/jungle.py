@@ -21,6 +21,7 @@ CAMP_REACH = 1150.0          # un camp se fait en reculant : jusqu'à cette dist
 CAMP_KEEP = 150.0            # entre deux camps, celui déjà commencé garde cette avance
 CAMP_GAP = 4                 # secondes sans image ou en mouvement qui ne coupent pas un passage
 CAMP_MARGIN = 15.0           # un camp est considéré revenu un peu avant l'heure : l'heure de sa prise est estimée
+CLEAR_GAP = 40.0             # plus long que ça entre deux camps (de quoi traverser la carte) : l'enchaînement s'arrête
 SLOW_HALF, SLOW_SPEED = 3, 170.0     # sur place : moins de 170 unités par seconde, mesurées sur 6 s
 LANE_MIN_STAY = 4.0
 NEAR = 1800.0                # « proche » d'un autre champion
@@ -108,8 +109,7 @@ def camp_visits(track: dict, team: str) -> list[dict]:
 
     def close() -> None:
         camp, a, b = run
-        if (camp["spawn"] or 0) <= b:
-            a = max(a, camp["spawn"] or 0)                # posté sur le camp avant qu'il apparaisse : ça ne compte pas
+        a = max(a, camp["spawn"] or 0)                    # posté sur le camp avant qu'il apparaisse : ça ne compte pas
         dur = float(b - a + 1)
         epic = camp["kind"] not in ("camp", "buff")
         if dur < CAMP_MIN_STAY + (2 if epic else 0):
@@ -164,7 +164,7 @@ def first_clear(visits: list[dict], breaks: list[float]) -> dict | None:
     seq = [clears[0]]
     for v in clears[1:]:
         prev = seq[-1]
-        if v["t_in"] - prev["t_out"] > 30.0:
+        if v["t_in"] - prev["t_out"] > CLEAR_GAP:
             break
         if any(prev["t_out"] <= b <= v["t_in"] for b in breaks):
             break

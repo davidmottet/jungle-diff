@@ -356,7 +356,7 @@ Du début à 14:00. C'est un repère fixe, le même pour toutes les parties.
 
 ### Où s'arrête ton premier tour de jungle ?
 
-Ce sont tes camps enchaînés avec moins de 30 s entre deux. Il s'arrête au sixième, ou à la première coupure : une mort, un retour en base, un trou plus long.
+Ce sont tes camps enchaînés avec moins de 40 s entre deux. Il s'arrête au sixième, ou à la première coupure : une mort, un retour en base, un trou plus long. Les camps pris chez l'adversaire comptent aussi.
 
 Il est comparé à celui de l'autre jungler au même camp : si l'un des deux en saute un, c'est le cinquième contre le cinquième. Il faut voir les deux icônes au moins 60 % du temps.
 

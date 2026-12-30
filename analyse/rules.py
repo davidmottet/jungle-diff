@@ -348,7 +348,7 @@ def _measures() -> dict:
     return {"id": "mesures", "title": "Tes camps, tes retours, les objectifs : comment on compte", "items": [
         {"q": "Où s'arrête ton premier tour de jungle ?", "a": [
             "Ce sont tes camps enchaînés avec moins de %s s entre deux. Il s'arrête au sixième, ou à la première coupure : une "
-            "mort, un retour en base, un trou plus long." % _n(M.CLEAR_GAP),
+            "mort, un retour en base, un trou plus long. Les camps pris chez l'adversaire comptent aussi." % _n(jungle.CLEAR_GAP),
             "Il est comparé à celui de l'autre jungler au même camp : si l'un des deux en saute un, c'est le cinquième contre le "
             "cinquième. Il faut voir les deux icônes au moins %s du temps." % _pct(M.ME_SEEN)]},
         {"q": "Que veut dire « tes camps attendent » ?", "a": [

@@ -7,11 +7,10 @@ Ce qu'on ne sait pas vaut None, et `why` dit pourquoi.
 from __future__ import annotations
 
 from . import duo, geo
-from .jungle import EARLY_END
+from .jungle import CLEAR_GAP, EARLY_END
 from .story import Ctx, objective_label, other
 
 VERSION = 1
-CLEAR_GAP = 30.0             # plus long que ça entre deux camps : le premier tour s'arrête là
 CLEAR_LIMIT = 240.0          # les six camps faits à cette heure ?
 CLEAR_LAST = 330.0           # un premier tour ne va pas plus loin
 FULL = 6                     # camps d'une jungle
@@ -64,15 +63,16 @@ def rhythm(ctx: Ctx) -> str:
 # Les camps
 # ---------------------------------------------------------------------------
 
-def _own(j: dict) -> list[dict]:
-    return [v for v in j.get("visits") or [] if v["clear"] and v["own"] and v["kind"] in ("camp", "buff")]
+def _done(j: dict) -> list[dict]:
+    """Les camps faits, des deux côtés : aller prendre ceux d'en face fait partie du tour."""
+    return [v for v in j.get("visits") or [] if v["clear"] and v["kind"] in ("camp", "buff")]
 
 
 def clear_run(ctx: Ctx, j: dict) -> dict | None:
     """Le premier tour : tes camps enchaînés sans trou, jusqu'aux six ou à ce qui l'arrête."""
     run: list[dict] = []
     cuts = [d["t"] for d in ctx.deaths.get(j["champion"]) or []] + [r["t"] for r in j.get("recalls") or []]
-    for v in _own(j):
+    for v in _done(j):
         if v["t_in"] > CLEAR_LAST or len({x["camp"] for x in run}) == FULL or (run and (
                 v["t_in"] - run[-1]["t_out"] > CLEAR_GAP or any(run[-1]["t_out"] <= t <= v["t_in"] for t in cuts))):
             break
@@ -83,7 +83,7 @@ def clear_run(ctx: Ctx, j: dict) -> dict | None:
     end, champ = run[-1]["t_out"], j["champion"]
     stopped = None
     if len(ids) < FULL:
-        after = min([v["t_in"] for v in _own(j) if v["t_in"] > end] + [end + 60.0])
+        after = min([v["t_in"] for v in _done(j) if v["t_in"] > end] + [end + 60.0])
         marks = [("mort", d["t"]) for d in ctx.deaths.get(champ) or []]
         marks += [("base", r["t"]) for r in j.get("recalls") or []]
         marks += [("lane", p["t_in"]) for p in j.get("lanes") or []]
@@ -94,7 +94,7 @@ def clear_run(ctx: Ctx, j: dict) -> dict | None:
             stopped = marks[0][1]
         elif (_seen(ctx, champ, end, min(ctx.length, end + 30)) or 0) < ME_SEEN:
             stopped = "capture"
-    done = {v["camp"] for v in _own(j) if v["t_out"] <= CLEAR_LIMIT}
+    done = {v["camp"] for v in _done(j) if v["t_out"] <= CLEAR_LIMIT}
     return {"t0": run[0]["t_in"], "t1": end, "camps": ids, "count": len(ids), "done4": len(done) == FULL,
             "gap_max": round(max([b["t_in"] - a["t_out"] for a, b in zip(run, run[1:])] or [0.0])),
             "camp_time": round(sum(v["t_out"] - v["t_in"] for v in run) / len(run), 1),

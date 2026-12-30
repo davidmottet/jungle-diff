@@ -24,7 +24,7 @@ def test_camp_visits_and_first_clear():
     put(tr, 60, 75, camp("blue_red"))
     put(tr, 82, 96, camp("blue_krugs"))
     put(tr, 110, 113, camp("blue_raptors"))          # 3 s : simple passage, pas compté
-    put(tr, 130, 142, camp("red_wolves"))
+    put(tr, 140, 152, camp("red_wolves"))         # 44 s après : l'enchaînement est fini
     visits = jungle.camp_visits(tr, "blue")
     assert [(v["camp"], v["clear"], v["own"], v["enemy"]) for v in visits] == [
         ("blue_red", True, True, False), ("blue_krugs", True, True, False), ("red_wolves", True, False, True)]
