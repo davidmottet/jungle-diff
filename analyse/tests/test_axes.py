@@ -435,6 +435,7 @@ def test_gold_unknown_at_a_death_blames_nothing():
 def test_the_trend_counts_every_advantage():
     adv = [[300, "kill", "creuse", None, 500, 0, 0], [600, "kill", "inconnu", None, None, 0, 0], [900, "kill", "rendu", None, -400, 0, 0]]
     assert "3 avantages pris, 1 creusé, 0 gardé, 1 rendu (et 1 dont on ne voit pas la suite)" in axes.trend(games({"adv": adv}))["text"]
+    assert axes.trend(games({"adv": adv}))["short"] == "3 avantages sur 1 partie : 1 creusé, 0 gardé, 1 rendu."
 
 
 def test_verdict_needs_a_sure_place():

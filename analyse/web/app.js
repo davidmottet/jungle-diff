@@ -1,7 +1,9 @@
 "use strict";
 
-// Script classique : ses fonctions sont partagées avec style.js et brief.js, puis avec la page d'accueil : site.js sur le
-// site, accueil.js (dans le plugin) sur un ordinateur où les deux moitiés sont là.
+// Script classique : ses fonctions sont partagées avec carte.js, resume.js et style.js, puis avec la page d'accueil : site.js sur
+// le site, accueil.js (dans le plugin) sur un ordinateur où les deux moitiés sont là.
+// JD porte ce que les autres fichiers ajoutent à la page d'une partie : JD.carte, JD.resume et, plus tard, JD.story.
+const JD = {};
 const SITE = document.body.dataset.site === "1";
 const ON_MAC = "ça se fait sur ton Mac, dans l'appli, qui renvoie ensuite la partie ici.";
 const LOOK_EVERY = 2000;           // ms entre deux regards sur une analyse en cours, sur le site
@@ -9,7 +11,6 @@ const NO_ANSWER = SITE ? "Le site ne répond pas. Réessaie dans un instant."
   : "Vérifie que l'appli tourne toujours dans le Terminal.";
 const $app = document.getElementById("app");
 const $tip = document.getElementById("tooltip");
-const MAP_MIN = [-120, -120], MAP_MAX = [14870, 14980];
 const SVG_NS = "http://www.w3.org/2000/svg";
 const LANE_NAMES = {top: "top", mid: "mid", bot: "bot"};
 const TALLY = {Dragon: ["dragon", "dragons"], Elder: ["dragon ancestral", "dragons ancestraux"], Baron: ["baron", "barons"],
@@ -115,6 +116,8 @@ function emph(text) {
   return String(text).split(/(\d+:\d\d|[+−]?\d[\d\u202f]*(?:,\d+)?(?: (?:fois|po|%|s)(?![a-zà-ÿ]))?)/)
     .map((bit, i) => (i % 2 && !/^\d+:\d\d$/.test(bit) ? h("strong", {text: bit}) : bit));
 }
+// « de LeeSin », « d'Evelynn ».
+const of = name => (/^[aeiouyhàâéèêîôû]/i.test(name) ? "d'" : "de ") + name;
 const known = v => v !== null && v !== undefined && !Number.isNaN(v);
 // Valeur lisible selon son unité ; une donnée absente se dit « non connu ».
 function show(v, unit) {
@@ -271,31 +274,58 @@ function tipRow(color, ...content) {
 }
 
 // ---------------------------------------------------------------- navigation
+// L'adresse d'une partie : #/d/<id> (Résumé), #/d/<id>/story[/n], #/d/<id>/avance[/onglet[/scène]]. Les anciennes adresses
+// (#/bref/<id>, #/d/<id>/<onglet>[/n]) mènent à la bonne vue : `to` est alors l'adresse à mettre à la place.
+const GAME_TABS = [["conclusion", "Conclusion"], ["bilan", "Bilan de fin"], ["duels", "Duels"], ["moments", "Moments clés"], ["or", "Or et objets"],
+  ["jungle", "Ta jungle"], ["fiabilite", "Fiabilité"]];
+function gameRoute(hash) {
+  const m = String(hash).match(/^#\/(d|bref)\/([A-Za-z0-9_-]+)(?:\/([^?]*))?(?:\?.*)?$/);
+  if (!m) return null;
+  const id = m[2], [first, second, third] = (m[1] === "d" && m[3] || "").split("/"), base = "#/d/" + id;
+  const isTab = t => GAME_TABS.some(q => q[0] === t), scene = t => (/^[a-z]+\d*$/.test(t || "") ? t : null);
+  if (first === "avance") return {id, view: "avance", tab: isTab(second) ? second : null, scene: isTab(second) ? scene(third) : null};
+  if (first === "story") return {id, view: "story", slide: Number(/^\d{1,3}$/.test(second || "") ? second : 0)};
+  if (isTab(first)) {
+    const at = /^\d+$/.test(second || "") ? "m" + second : null;
+    return {id, view: "avance", tab: first, scene: at, to: base + "/avance/" + first + (at ? "/" + at : "")};
+  }
+  return Object.assign({id, view: "resume"}, m[1] === "bref" || first ? {to: base} : null);
+}
 let stopView = () => {};
+let gameShow = null;               // la partie affichée : change de vue sans la recharger, si c'est bien elle
+let gameSwitch = null;             // passer du premier jet à la partie complète sans remonter en haut (accueil.js s'en sert)
 function route() {
-  stopView();
-  stopView = () => {};
-  hideTip();
-  const m = location.hash.match(/^#\/d\/([A-Za-z0-9_-]+)/);
+  const game = gameRoute(location.hash);
   const rule = location.hash.match(/^#\/regles(?:\/([a-z]+))?/);
   const style = /^#\/style(?:$|[/?])/.test(location.hash);
-  const brief = /^#\/bref\/[A-Za-z0-9_-]+/.test(location.hash);
   document.querySelectorAll(".top-link").forEach(a => {
-    const here = (style && a.hash === "#/style") || (rule && a.hash === "#/regles") || (!m && !rule && !style && !brief && a.hash === "#/");
+    const here = (style && a.hash === "#/style") || (rule && a.hash === "#/regles") || (!game && !rule && !style && a.hash === "#/");
     if (here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  if (m) renderDebrief(m[1]);
+  hideTip();
+  if (game && game.to) window.history.replaceState(null, "", game.to);
+  if (game && gameShow && gameShow(game)) return;
+  leave();
+  if (game) renderDebrief(game.id);
   else if (rule) renderRules(rule[1]);
   else if (style) renderView("renderStyle");
-  else if (brief) renderView("renderBrief");
   else renderView(SITE ? "renderSiteHome" : "renderHome");
 }
-// Une page écrite dans un autre fichier (style.js, brief.js, site.js, accueil.js).
+function leave() {
+  stopView();
+  stopView = () => {};
+  gameShow = gameSwitch = null;
+}
+// Refait la page affichée depuis le début, même si l'adresse n'a pas changé.
+function reload() { leave(); route(); }
+// L'appli, sur l'ordinateur, sait si une partie est en cours (accueil.js) : la page ne change alors pas toute seule.
+const playingNow = () => typeof Chain !== "undefined" && !!(Chain.last && Chain.last.in_game);
+// Une page écrite dans un autre fichier (style.js, site.js, accueil.js).
 function renderView(name) {
   if (typeof window[name] === "function") window[name]();
   else put($app, h("p", {text: "Cette page n'a pas pu être chargée. Recharge-la ; si ça continue, réinstalle " + (SITE ? "le site." : "l'appli.")}));
 }
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", () => route());
 
 // ================================================================= règles
 async function renderRules(wanted) {
@@ -349,19 +379,77 @@ async function renderRules(wanted) {
 const readAnyway = new Set();      // parties lues sans dire qui tu étais, jusqu'au prochain chargement du site
 async function renderDebrief(id, keep) {
   let alive = true;
-  const wantedHash = location.hash;
   const cleanups = [];
   stopView = () => { alive = false; cleanups.forEach(f => f()); };
+  gameShow = gameSwitch = null;
   if (keep === undefined) put($app, h("p", {class: "muted", text: "Chargement du débrief…"}));
-  let data;
+  // Le débrief et ce qu'il faut en retenir arrivent ensemble. Un premier jet (« r-… », dans l'appli) n'a que le second.
+  const draft = /^r-/.test(id), ask = path => api(path).catch(() => null);
+  let data, told;
   for (;;) {
-    try { data = await api("/api/session/" + id); } catch (e) { data = null; }
+    [data, told] = await Promise.all([draft ? null : ask("/api/session/" + id), ask("/api/brief/" + encodeURIComponent(id))]);
     if (!alive) return;
-    if (data || keep === undefined) break;
+    if ((draft ? told : data) || keep === undefined) break;
     await new Promise(done => setTimeout(done, LOOK_EVERY));        // un trou de réseau : ce qui est affiché reste, on redemande
     if (!alive) return;
   }
-  const back = h("a", {href: "#/", text: "← Retour"});
+  if (!told || !told.brief) told = null;
+  const back = h("a", {class: "back", href: "#/"}, "←", h("span", {text: " Retour"}));      // au téléphone, la flèche seule se voit
+  const again = (y = window.scrollY, to = id) => {
+    const el = document.activeElement, held = el && el !== document.body && $app.contains(el);
+    // Un bouton qui vient de servir est désactivé, et a donc déjà perdu le clavier : on revient alors à ce qui l'a ouvert.
+    const same = !held ? () => null : el.id ? () => document.getElementById(el.id)
+      : () => [...$app.querySelectorAll(el.tagName)].find(x => x.textContent === el.textContent && x.className === el.className);
+    const focus = () => same() || (used && used());
+    stopView();
+    renderDebrief(to, {y, focus, used});
+  };
+  // Où remettre le clavier : le premier de ces éléments qui est là, et visible.
+  const find = (...wanted) => () => wanted.map(q => $app.querySelector(q)).find(el => el && !el.closest("[hidden]"));
+  const TAB = find("[role=tab][aria-selected=true]", ".job-card h1", ".views [aria-current]", ".rs-title");
+  let used = (keep && keep.used) || null, asking = null;
+  const settle = () => {
+    if (keep === undefined) return;
+    window.scrollTo(0, keep.y);
+    const el = keep.focus();
+    if (el) el.focus({preventScroll: true});
+  };
+  gameSwitch = to => {
+    window.history.replaceState(null, "", "#/d/" + to);
+    again(window.scrollY, to);
+  };
+  if (draft && told && told.brief.full && told.brief.full !== id && !playingNow()) { gameSwitch(told.brief.full); return; }
+
+  // L'en-tête d'une partie, le même partout. `figs` : [libellé, contenu, ton, libellé court pour le téléphone] ; la couleur est toujours doublée d'un signe.
+  const gameHead = ({champ, name, role, win, line, figs, views}) => {
+    const pill = (cls, text, sym) => h("span", {class: "pill " + cls}, sym ? h("span", {"aria-hidden": "true", text: sym + " "}) : null, text);
+    return h("header", {class: "masthead"}, champ || null,
+      h("div", {class: "who"}, h("h1", {}, h("span", {text: name || "Ta partie"}),
+        win === true ? pill("ok", "Victoire", "✓") : win === false ? pill("bad", "Défaite", "×") : null, role ? pill("", role) : null),
+        line ? h("p", {class: "small muted", text: line}) : null),
+      figs && figs.length ? h("dl", {class: "figs"}, ...figs.map(([label, value, tone, short]) => h("div", {class: "fig" + (tone ? " " + tone : "")},
+        h("dt", {}, h("span", {class: short ? "long" : null, text: label}), short ? h("span", {class: "short", "aria-hidden": "true", text: short}) : null), h("dd", {}, tone && tone !== "even" ? h("span", {"aria-hidden": "true", text: tone === "good" ? "▲ " : "▼ "}) : null, value)))) : null,
+      views || null);
+  };
+  // Pas encore de débrief, mais déjà des chiffres : l'en-tête et le résumé, qui se complète tout seul.
+  function early(...above) {
+    const B = told.brief, R = JD.resume({id, told, scenes: []}, keep !== undefined);
+    cleanups.push(R.stop);
+    document.title = "Jungle Diff";
+    put($app, h("div", {class: "debrief"}, h("div", {class: "debrief-top"}, back),
+      gameHead({champ: B.champion ? face(id, B.champion, B.champion_name, "big") : null, name: B.champion_name || B.champion,
+        win: B.result === "victoire" ? true : B.result === "defaite" ? false : null, line: B.sub}), ...above, R.root));
+    return R;
+  }
+  if (draft) {
+    if (!told) {
+      put($app, h("div", {class: "stack"}, back, h("p", {text: "Cette partie n'est plus là : son premier jet a peut-être été effacé."})));
+      return;
+    }
+    early().wait({done: () => again(), moved: gameSwitch});
+    settle();
+    return;
+  }
   if (!data || data.error) {
     put($app, h("div", {class: "stack"}, back, h("p", {text: "Ce débrief est introuvable."})));
     return;
@@ -381,7 +469,7 @@ async function renderDebrief(id, keep) {
       try { d = await api("/api/session/" + id); } catch (err) { setTimeout(wait, 1500); return; }
       if (d.job && d.job.running) { btn.textContent = "Analyse en cours… " + Math.round(100 * d.job.progress) + " %"; setTimeout(wait, 1000); }
       else if (d.job && d.job.error) { alert("L'analyse a échoué : " + d.job.error); reset(); }
-      else route();
+      else reload();
     };
     setTimeout(wait, 500);
   }});
@@ -391,23 +479,6 @@ async function renderDebrief(id, keep) {
   const coming = !!JOB && (JOB.state === "waiting" || JOB.state === "running");
   const canChoose = !READONLY || !!(JOB && JOB.state !== "alone");
   const TOO_OLD = "Cette partie vient d'une ancienne version de l'appli. Pour changer de joueur ou refaire l'analyse, renvoie-la depuis l'appli à jour.";
-  const again = (y = window.scrollY) => {
-    const el = document.activeElement, held = el && el !== document.body && $app.contains(el);
-    // Un bouton qui vient de servir est désactivé, et a donc déjà perdu le clavier : on revient alors à ce qui l'a ouvert.
-    const same = !held ? () => null : el.id ? () => document.getElementById(el.id)
-      : () => [...$app.querySelectorAll(el.tagName)].find(x => x.textContent === el.textContent && x.className === el.className);
-    const focus = () => same() || (used && $app.querySelector(used));
-    stopView();
-    renderDebrief(id, {y, focus, used});
-  };
-  let used = (keep && keep.used) || null, asking = null;
-  const TAB = "[role=tab][aria-selected=true], .job-card h1";
-  const settle = () => {
-    if (keep === undefined) return;
-    window.scrollTo(0, keep.y);
-    const el = keep.focus();
-    if (el) el.focus({preventScroll: true});
-  };
   const jobSay = h("p", {class: "small wrong", role: "alert", hidden: true});
   const askButton = (label, cls) => h("button", {text: label, class: cls || null, onclick: async e => {
     e.target.disabled = true;
@@ -467,7 +538,7 @@ async function renderDebrief(id, keep) {
         let r;
         try { r = await api("/api/session/" + id + "/delete-images", {}); } catch (err) { r = {ok: false}; }
         if (!alive) return;
-        if (r.ok) { route(); return; }
+        if (r.ok) { reload(); return; }
         say.textContent = r.error || "Les images n'ont pas pu être effacées. " + NO_ANSWER;
         say.hidden = false;
         e.target.disabled = false;
@@ -490,25 +561,33 @@ async function renderDebrief(id, keep) {
   if (JOB && (!A || !data.tracks || (coming && JOB.chosen && !A.me && !readAnyway.has(id)))) {
     const su = meta.summary || {}, name = su.champion_name || su.champion;
     const res = su.win === true ? "Victoire" : su.win === false ? "Défaite" : null;
-    document.title = "Jungle Diff";
-    put($app, h("div", {class: "stack"}, back, h("section", {class: "card lead job-card", role: "status"},
-      h("div", {class: "row"}, su.champion ? face(id, su.champion, name) : null,
-        h("p", {class: "small muted", text: [name, res, fmtDate(meta.created), "durée " + fmt(meta.length)].filter(Boolean).join(" · ")})),
-      coming ? [h("h1", {tabindex: "-1"}, h("span", {class: "br-live"}), "Analyse en cours"),
-          h("p", {}, "Ta partie est bien arrivée. Le débrief s'affiche ici tout seul dès qu'il est prêt.", lateNote)]
-        : [h("h1", {text: "Pas encore de débrief"}), h("p", {text: JOB.text + " La partie, elle, est bien gardée. Le site réessaiera de lui-même après sa prochaine mise à jour."}),
-          h("div", {class: "row"}, askButton("Réessayer", "primary")), jobSay],
-      coming && (meta.players || []).some(p => known(p.gold) || known(p.win)) ? h("p", {}, h("a", {class: "button", href: "#/bref/" + id, text: "Lire le résumé court en attendant"})) : null)));
+    const say = coming ? [h("h1", {tabindex: "-1"}, h("span", {class: "br-live"}), "Analyse en cours"),
+        h("p", {}, "Ta partie est bien arrivée. Le débrief s'affiche ici tout seul dès qu'il est prêt.", lateNote)]
+      : [h("h1", {text: "Pas encore de débrief"}), h("p", {text: JOB.text + " La partie, elle, est bien gardée. Le site réessaiera de lui-même après sa prochaine mise à jour."}),
+        h("div", {class: "row"}, askButton("Réessayer", "primary")), jobSay];
+    if (told && told.stage === "premier") {
+      if (coming) told.brief.missing = null;                   // le bandeau le dit déjà
+      early(h("div", {class: "banner job-banner", role: "status"}, coming ? [h("span", {class: "br-live"}), h("strong", {text: "Analyse en cours. "}), "Voici déjà les chiffres de fin : le reste s'affiche ici tout seul dès qu'il est prêt.", lateNote]
+        : [h("p", {text: JOB.text + " Voici les chiffres de fin, en attendant."}), h("div", {class: "row"}, askButton("Réessayer")), jobSay]));
+    } else {
+      document.title = "Jungle Diff";
+      put($app, h("div", {class: "stack"}, back, h("section", {class: "card lead job-card", role: "status"},
+        h("div", {class: "row"}, su.champion ? face(id, su.champion, name) : null,
+          h("p", {class: "small muted", text: [name, res, fmtDate(meta.created), "durée " + fmt(meta.length)].filter(Boolean).join(" · ")})), say)));
+    }
     settle();
     return;
   }
   if (!A || !data.tracks) {
-    put($app, h("div", {class: "stack"}, back,
-      h("section", {class: "card"}, h("h2", {text: "Cette capture n'a pas de débrief"}),
-        h("p", {text: meta.status === "error" ? "La capture ou l'analyse a échoué : " + (meta.error || "raison inconnue") + "."
-          : data.has_frames ? "Les images ont été enregistrées mais pas encore analysées."
-          : "Il ne reste rien à analyser."}),
-        imagesBlock(), actions())));
+    const none = h("section", {class: "card"}, h("h2", {text: "Cette capture n'a pas de débrief"}),
+      h("p", {text: meta.status === "error" ? "La capture ou l'analyse a échoué : " + (meta.error || "raison inconnue") + "."
+        : data.has_frames ? "Les images ont été enregistrées mais pas encore analysées."
+        : "Il ne reste rien à analyser."}),
+      imagesBlock(), actions());
+    if (!told || !(told.brief.pending || told.stage === "premier")) put($app, h("div", {class: "stack"}, back, none));
+    else if (told.brief.pending) early().wait({done: () => again(), moved: gameSwitch});       // l'appli lit le replay
+    else { early(); $app.querySelector(".debrief").append(none); }
+    settle();
     return;
   }
 
@@ -523,8 +602,8 @@ async function renderDebrief(id, keep) {
   const teamColor = t => cssVar(t === "blue" ? "--team-blue" : "--team-red");
   const other = t => (t === "blue" ? "red" : "blue");
   const view = {
-    team: (A.me && A.me.team) || "blue", period: length <= 540 ? "all" : "14", time: 0, playing: false,
-    speed: 8, trail: "all", tab: (location.hash.match(/^#\/d\/[^/]+\/([a-z]+)/) || [])[1] || "conclusion", duel: null, sort: null, dir: -1, player: null,
+    team: (A.me && A.me.team) || "blue", period: length <= 540 ? "all" : "14", time: 0, speed: 8, tab: "conclusion", duel: null,
+    sort: null, dir: -1, player: null, mode: "free", scene: null, filter: "all", picked: false,
   };
   const period = () => PERIODS.find(p => p.id === view.period);
   const tEnd = () => Math.min(length, period().end);
@@ -552,12 +631,6 @@ async function renderDebrief(id, keep) {
     }
     return best;
   }
-  const teamName = t => (t === "blue" ? "l'équipe bleue" : "l'équipe rouge");
-  function markText(k) {
-    if (k.kind === "death") return cname(k.champion) + " meurt";
-    return (k.kind === "building" ? k.label.charAt(0).toUpperCase() + k.label.slice(1) + " détruite par " : k.label + " pour ") + teamName(k.team);
-  }
-
   function zoneLabel(idx, team) {
     const zid = idx >= 0 ? A.zone_ids[idx] : null;
     if (!zid) return "position inconnue";
@@ -584,58 +657,12 @@ async function renderDebrief(id, keep) {
     const seq = T.zone_seq || [];
     return zoneLabel(seq[Math.min(seq.length - 1, Math.floor(t))], team);
   }
-  function posAt(champ, t) {
-    const tr = tracks[champ];
-    if (!tr) return null;
-    const i = Math.floor(t), f = t - i;
-    if (i < 0 || i >= tr.x.length || tr.x[i] === null) return null;
-    let x = tr.x[i], y = tr.y[i];
-    if (i + 1 < tr.x.length && tr.x[i + 1] !== null && Math.hypot(tr.x[i + 1] - x, tr.y[i + 1] - y) < 1500) {
-      x += f * (tr.x[i + 1] - x); y += f * (tr.y[i + 1] - y);
-    }
-    return {x, y, inferred: !!(tr.inf && tr.inf[i])};
-  }
-
-  // ---- images
-  // Fond de carte atténué : les couleurs vives sont réservées aux trajets et aux champions. Sans les couleurs
-  // d'équipe de ses bâtiments, la carte ne peut pas non plus être prise pour la minimap du jeu par l'appli
-  // quand cette page reste visible sur un autre écran pendant une capture.
-  const MAP_COLOR = 0.3;          // part de la saturation d'origine qui est gardée
-  function muted(img) {
-    try {
-      const c = document.createElement("canvas");
-      c.width = img.naturalWidth; c.height = img.naturalHeight;
-      const g = c.getContext("2d");
-      g.drawImage(img, 0, 0);
-      const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
-      for (let i = 0; i < a.length; i += 4) {
-        const m = Math.max(a[i], a[i + 1], a[i + 2]);
-        a[i] = m - (m - a[i]) * MAP_COLOR; a[i + 1] = m - (m - a[i + 1]) * MAP_COLOR; a[i + 2] = m - (m - a[i + 2]) * MAP_COLOR;
-      }
-      g.putImageData(d, 0, 0);
-      return c;
-    } catch (e) { return null; }
-  }
-  let mapBack = null;
-  const mapImg = new Image();
-  mapImg.src = "/api/session/" + id + "/map.jpg";
-  const portraits = {};
-  for (const p of players) {
-    const img = new Image();
-    img.src = "/api/session/" + id + "/portrait/" + encodeURIComponent(p.champion) + ".png";
-    img.onload = () => drawMap();
-    portraits[p.champion] = img;
-  }
-  mapImg.onload = () => { mapBack = muted(mapImg); drawMap(); };
-
   // ---- squelette de la page
   const su = meta.summary || {};
-  const titleBits = [fmtDate(meta.created), "jusqu'à " + fmt(length)];
-  if (meta.game_version) titleBits.push("version du jeu " + String(meta.game_version).split(".").slice(0, 2).join("."));
   const banners = h("div", {class: "stack"});
   if (meta.simulated) banners.append(h("div", {class: "banner", text: "Partie simulée, créée pour tester l'appli : ce n'est pas une vraie partie et les champions sont fictifs."}));
   if (coming) banners.append(h("div", {class: "banner job-banner", role: "status"}, h("span", {class: "br-live"}), h("strong", {text: "Analyse en cours. "}),
-    JOB.chosen && !(A.me && A.me.champion === JOB.chosen) ? "Le débrief se refait du point de vue de " + cname(JOB.chosen) + "." : "Ce que tu lis est le débrief d'avant : le nouveau prendra sa place tout seul.", lateNote));
+    JOB.chosen && !(A.me && A.me.champion === JOB.chosen) ? "Le débrief se refait du point de vue " + of(cname(JOB.chosen)) + "." : "Ce que tu lis est le débrief d'avant : le nouveau prendra sa place tout seul.", lateNote));
   else if (JOB && JOB.state === "failed") banners.append(h("div", {class: "banner job-banner"}, h("p", {text: JOB.text + " Ce que tu lis est le débrief d'avant."}),
     h("div", {class: "row"}, askButton("Réessayer")), jobSay));
   for (const w of A.warnings || []) banners.append(h("div", {class: "banner", text: w}));
@@ -644,13 +671,13 @@ async function renderDebrief(id, keep) {
   const roleKey = p => (A.lineup && A.lineup.roles && A.lineup.roles[p.champion]) || p.position || "";
   const choose = async p => {
     whoCard.querySelectorAll("button").forEach(b => { b.disabled = true; });
-    put(whoState, "Le débrief est refait du point de vue de " + cname(p.champion) + "…");
+    put(whoState, "Le débrief est refait du point de vue " + of(cname(p.champion)) + "…");
     // Le serveur refait les moments clés du point de vue de ce joueur : on recharge le débrief.
     let r;
     try { r = await api("/api/session/" + id + "/me", {champion: p.champion}); } catch (e) { r = {ok: false}; }
     if (!alive) return;
-    used = ".me-box button";
-    if (r.ok) { if (SITE) again(); else route(); return; }
+    used = find(".who-line button", ".views [aria-current]");
+    if (r.ok) { if (SITE) again(); else reload(); return; }
     put(whoState, r.error || "Le changement n'a pas pu être fait. " + NO_ANSWER);
     whoCard.querySelectorAll("button").forEach(b => { b.disabled = false; });
   };
@@ -661,31 +688,39 @@ async function renderDebrief(id, keep) {
       + (A.me ? "" : " En attendant, il suit le jungler de l'équipe bleue.")}),
     whoTeams(id, players.map(p => ({...p, champion_name: cname(p.champion), role: roleKey(p)})), A.me && A.me.champion,
       p => (A.me && A.me.champion === p.champion ? toggleWho(false) : choose(p))), whoState);
-  const whoBtn = h("button", {"aria-controls": "qui", "aria-expanded": String(!A.me), text: A.me ? "Changer" : "Choisir", onclick: () => toggleWho(whoCard.hidden)});
-  function toggleWho(open) {
+  // « Ce n'est pas toi ? », en petit, en bas du Résumé et dans Fiabilité : la liste des dix joueurs s'ouvre juste dessous.
+  let whoBtn = null;
+  function toggleWho(open, line, btn) {
+    if (whoBtn) whoBtn.setAttribute("aria-expanded", "false");
+    if (btn) { whoBtn = btn; line.append(whoCard); }
     whoCard.hidden = !open;
-    whoBtn.setAttribute("aria-expanded", String(open));
-    if (open) (whoCard.querySelector('[aria-pressed="true"]') || whoCard.querySelector("button")).focus({preventScroll: true});
-    else whoBtn.focus();
+    if (whoBtn) whoBtn.setAttribute("aria-expanded", String(open));
+    if (open) (whoCard.querySelector('[aria-pressed="true"]') || whoCard.querySelector("button")).focus();
+    else if (whoBtn) whoBtn.focus();
   }
-  const meNote = h("div", {class: "small muted"});
-  function updateMeNote() {
-    const p = A.me && byChamp[A.me.champion], j = J(view.team) && J(view.team).champion;
-    put(meNote, !canChoose ? "se change dans l'appli" : !p ? "pas encore choisi" : (A.me.source === "choice" ? "choisi par toi" : A.me.source === "name" ? "reconnu à ton pseudo" : null),
-      p && j && p.champion !== j ? h("div", {text: "« Ta jungle » suit " + cname(j) + ", le jungler de ton équipe."}) : null);
+  function whoLine(full) {
+    const p = A.me && byChamp[A.me.champion], j = J(view.team) && J(view.team).champion, line = h("div", {class: "who-line"});
+    const btn = h("button", {class: "quiet", "aria-controls": "qui", "aria-expanded": "false", text: p ? "Ce n'est pas toi ?" : "Choisir ton champion",
+      onclick: () => toggleWho(whoCard.hidden || whoCard.parentNode !== line, line, btn)});
+    put(line, h("p", {class: "small muted"}, p && !full ? null : p ? "Partie lue du point de vue " + of(cname(p.champion))
+      + (A.me.source === "choice" ? ", choisi par toi" : A.me.source === "name" ? ", reconnu à ton pseudo" : "") + ". " : "On ne sait pas encore qui tu étais. ",
+      p && j && p.champion !== j ? "« Ta jungle » suit " + cname(j) + ", le jungler de ton équipe. " : null,
+      canChoose ? btn : "Ça se change dans l'appli."));
+    return line;
   }
   const periodSeg = h("div", {class: "segmented", role: "group", "aria-label": "Période affichée"},
     ...PERIODS.filter(p => p.id === "all" || p.end < length + 60).map(p => h("button", {
-      text: p.label, "data-id": p.id, onclick: () => { view.period = p.id; renderAll(); }})));
-  const meBox = h("div", {class: "me-box"}, h("div", {class: "filter-label", text: "Tu jouais"}),
-    h("div", {class: "row"}, h("strong", {text: A.me ? cname(A.me.champion) : "?"}), canChoose ? whoBtn : null), meNote);
-  const head = h("div", {class: "masthead"});
-
+      text: p.label, "data-id": p.id, onclick: () => { view.period = p.id; renderAll(); drawCharts(); }})));
   const tiles = h("div", {class: "tiles"});
-  const canvas = h("canvas", {"aria-label": "Carte de la partie vue de dessus", role: "img"});
+  // ---- la carte à côté des onglets : les scènes de la partie, ou la carte libre
   const scrub = h("input", {type: "range", min: "0", step: "1", value: "0", "aria-label": "Instant affiché sur la carte"});
   const clock = h("span", {class: "clock", text: "0:00"});
-  const playBtn = h("button", {text: "Lecture", onclick: () => setPlaying(!view.playing)});
+  const playBtn = h("button", {text: "Lecture", onclick: () => {
+    if (carte.playing) { carte.stop(); return; }
+    const from = view.time >= length - 0.5 ? 0 : view.time;
+    carte.play(from, length, () => view.speed);
+    playBtn.textContent = "Pause";
+  }});
   const speedSel = h("select", {"aria-label": "Vitesse de lecture"},
     ...[4, 8, 16, 32].map(v => h("option", {value: v, text: "×" + v})));
   speedSel.value = "8";
@@ -694,21 +729,55 @@ async function renderDebrief(id, keep) {
     h("option", {value: "all", text: "Trajet depuis 0:00"}),
     h("option", {value: "120", text: "Trajet des 2 dernières minutes"}),
     h("option", {value: "0", text: "Sans trajet"}));
-  trailSel.addEventListener("change", () => { view.trail = trailSel.value; drawMap(); });
-  const mapLegend = h("div", {class: "legend"});
+  const setTrail = v => { trailSel.value = v; carte.options({trail: v === "all" ? v : Number(v)}); };
+  trailSel.addEventListener("change", () => setTrail(trailSel.value));
+  const mapLegend = h("div", {class: "legend"}), sceneLegend = h("div", {class: "legend"});
   const nowText = h("div", {class: "small now"});
-  const backToRead = h("button", {class: "primary back-read", hidden: true, text: "Revenir à la lecture", onclick: () => {
-    backToRead.hidden = true;
-    window.scrollTo({top: returnY, behavior: "smooth"});
+  const mapBox = h("div", {class: "carte"});
+  const sceneTitle = h("h3", {class: "scene-title"}), sceneRead = h("ul", {class: "scene-read"}), sceneCount = h("span", {class: "small"});
+  const sceneSay = h("p", {class: "sr", role: "status"});
+  const scenePrev = h("button", {onclick: () => step(-1)}, h("span", {"aria-hidden": "true", text: "◀ "}), "Avant");
+  const sceneNext = h("button", {onclick: () => step(1)}, "Suite", h("span", {"aria-hidden": "true", text: " ▶"}));
+  const readBtn = h("button", {text: "Lire ce passage", onclick: () => {
+    if (carte.playing) { carte.stop(); return; }
+    carte.play(view.scene.from, view.scene.to, 8);
+    readBtn.textContent = "Arrêter";
   }});
-  let returnY = 0;
-  const mapWrap = h("div", {class: "map-wrap"}, canvas);
-  const mapCard = h("section", {class: "card map-card", "aria-label": "Carte de la partie"},
-    h("div", {class: "map-head"}, h("h2", {text: "La partie vue de dessus"}), clock),
-    mapWrap,
-    h("div", {class: "player"}, playBtn, scrub),
+  const filterSeg = h("div", {class: "segmented scene-filters", role: "group", "aria-label": "Scènes affichées"});
+  const modeSeg = h("div", {class: "segmented", role: "group", "aria-label": "Ce que montre la carte"},
+    h("button", {"data-mode": "scene", text: "Scènes", onclick: () => pickScene(view.scene || firstScene())}),
+    h("button", {"data-mode": "free", text: "Carte libre", onclick: () => goTo(view.time, true)}));
+  const sceneBox = h("div", {class: "scene-box"}, sceneTitle, sceneRead,
+    h("div", {class: "scene-steps"}, scenePrev, sceneCount, sceneNext), filterSeg, h("div", {class: "row"}, readBtn),
+    h("details", {class: "map-key"}, h("summary", {text: "Légende de la carte"}), sceneLegend), sceneSay);
+  const freeBox = h("div", {class: "free-box"}, h("div", {class: "player"}, playBtn, scrub),
     h("div", {class: "player"}, speedSel, trailSel),
-    nowText, h("details", {class: "map-key"}, h("summary", {text: "Légende de la carte"}), mapLegend), backToRead);
+    nowText, h("details", {class: "map-key"}, h("summary", {text: "Légende de la carte"}), mapLegend));
+  const closeMap = h("button", {class: "quiet close-map", text: "Fermer", onclick: () => mapPanel.close()});
+  const mapCard = h("section", {class: "card map-card", tabindex: "-1", "aria-label": "Carte de la partie", onkeydown: e => {
+    if (view.mode !== "scene" || e.target.matches("input, select") || e.altKey || e.ctrlKey || e.metaKey) return;
+    const d = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+    if (d) { e.preventDefault(); step(d); }
+  }}, h("div", {class: "map-head"}, h("h2", {text: "La partie vue de dessus"}), modeSeg, clock, closeMap), mapBox, sceneBox, freeBox);
+  // À côté des onglets sur un écran large ; sur un écran étroit, une barre en bas l'ouvre en plein écran.
+  const mapPanel = h("dialog", {class: "map-panel", "aria-label": "La scène sur la carte"}, mapCard);
+  const mapBar = h("button", {class: "map-bar", "aria-haspopup": "dialog", onclick: () => openMap()});
+  const wide = matchMedia("(min-width: 1100px)");
+  function openMap() {
+    if (wide.matches || mapPanel.open) return;
+    mapPanel.append($tip);                       // au-dessus de la page, l'infobulle doit y être aussi
+    mapPanel.showModal();
+    mapCard.focus();
+  }
+  const tipHome = () => { hideTip(); document.body.append($tip); };
+  mapPanel.addEventListener("close", tipHome);
+  function fitMap() {
+    if (mapPanel.open) mapPanel.close();
+    if (wide.matches) mapPanel.setAttribute("open", "");
+  }
+  wide.addEventListener("change", fitMap);
+  cleanups.push(() => { wide.removeEventListener("change", fitMap); tipHome(); });
+  fitMap();
   const findings = h("ul", {class: "findings"});
   const findingsCard = h("section", {class: "card"}, h("h2", {text: "Constats"}), findings);
   const timeline = h("div", {class: "chart wide"});
@@ -732,24 +801,26 @@ async function renderDebrief(id, keep) {
 
   const verdictBox = h("section", {class: "conclusion", "aria-label": "Conclusion"});
   const argueCard = h("section", {class: "card"}), goldCard = h("section", {class: "card"}), weighCard = h("section", {class: "card"});
+  const objectivesCard = h("section", {class: "card"}), advanceCard = h("section", {class: "card"}), routeCard = h("section", {class: "card"});
+  const advanceBox = h("div", {class: "chart"});
   const duelCard = h("section", {class: "card"}), playersCard = h("section", {class: "card"});
   const boardCard = h("section", {class: "card"}), boardAllCard = h("section", {class: "card"});
 
   // ---- onglets : le contenu change, la carte reste à côté
-  const TABS = [
-    ["conclusion", "Conclusion", [verdictBox, argueCard, goldCard, weighCard]],
-    ["bilan", "Bilan de fin", [boardCard, boardAllCard, playersCard]],
-    ["duels", "Duels", [duelCard]],
-    ["moments", "Moments clés", [storyCard, momentsCard]],
-    ["or", "Or et objets", [ecoCard]],
-    ["jungle", "Ta jungle", [
+  const cards = {
+    conclusion: [verdictBox, argueCard, goldCard, weighCard],
+    bilan: [boardCard, boardAllCard, playersCard, JD.resume.domains(told)],
+    duels: [duelCard],
+    moments: [storyCard, objectivesCard, momentsCard],
+    or: [advanceCard, ecoCard],
+    jungle: [
       h("div", {class: "part"},
         h("p", {class: "muted small", text: "Parcours, camps et passages en lane, lus sur la minimap. Cet onglet porte sur la période choisie ici ; les autres couvrent toute la partie. "}, ruleLink("jungle")),
         h("div", {class: "filters"}, h("div", {}, h("span", {class: "filter-label", text: "Période"}), periodSeg))),
-      tiles, findingsCard, timelineCard, zonesCard, clearCard, lanesCard, theirLanesCard, deathsCard, campsCard]],
-    ["fiabilite", "Fiabilité", [trustCard]],
-  ];
-  if (!TABS.some(q => q[0] === view.tab)) view.tab = "conclusion";
+      tiles, findingsCard, routeCard, timelineCard, zonesCard, clearCard, lanesCard, theirLanesCard, deathsCard, campsCard],
+    fiabilite: [trustCard],
+  };
+  const TABS = GAME_TABS.map(([key, label]) => [key, label, cards[key]]);
   const tabBtns = {}, panels = {};
   const tabBar = h("div", {class: "tabs", role: "tablist", "aria-label": "Parties du débrief"}, ...TABS.map(([key, label], i) => {
     tabBtns[key] = h("button", {role: "tab", id: "tab-" + key, "aria-controls": "panel-" + key, text: label, onclick: () => showTab(key),
@@ -767,9 +838,71 @@ async function renderDebrief(id, keep) {
       panels[key] = h("div", {class: "panel stack", role: "tabpanel", id: "panel-" + key, "aria-labelledby": "tab-" + key}, ...kids);
       return panels[key];
     })),
-    h("aside", {class: "map-side"}, mapCard));
-  const top = h("div", {class: "debrief-top"}, back, h("a", {class: "button", href: "#/bref/" + id, text: "Résumé court"}));
-  put($app, h("div", {class: "debrief"}, top, head, canChoose ? whoCard : null, banners, layout));
+    h("aside", {class: "map-side"}, mapPanel));
+
+  // ---- les trois vues : le Résumé, la Story quand elle existe, et tout le détail
+  const jungler = J(view.team) || J(other(view.team));
+  if (!jungler) {
+    put($app, h("div", {class: "stack"}, back, h("p", {text: "Aucun jungler n'a pu être identifié dans cette partie."}), actions()));
+    return;
+  }
+  if (!J(view.team)) view.team = other(view.team);
+  const versus = J(other(view.team));
+  const mapOf = {id, tracks, players, camps, team: view.team, length, name: cname, me: jungler.champion, rival: versus && versus.champion,
+    you: who(view.team) === "Toi"};
+  const scenes = (A.scenes && A.scenes.team === view.team && A.scenes.list) || [];
+  const slides = (told && told.brief.story && told.brief.story.slides) || [];
+  const hasStory = !!JD.story && slides.length >= 3;             // en dessous, il n'y a pas de quoi raconter
+  if (!told) {
+    const C = A.lineup && A.lineup.teams && A.lineup.teams[view.team] && A.lineup.teams[view.team].conclusion;
+    told = {stage: "complet", brief: {title: C && C.headline, made: C && C.sub ? {text: C.sub} : null}};
+  }
+  // Le Résumé suit la personne, quel que soit son rôle ; les scènes et la carte libre suivent les junglers.
+  const us = A.me && A.me.team === view.team && A.me.champion !== jungler.champion && tracks[A.me.champion] ? A.me.champion : null;
+  const facing = us && ((((A.lineup || {}).teams || {})[view.team] || {}).duels || []).find(d => d.us === us);
+  const R = JD.resume({id, told, map: us ? {...mapOf, me: us, rival: facing && facing.them, you: true} : mapOf, scenes, rival: versus && cname(versus.champion), detail: true, story: hasStory,
+    jungle: !A.me || A.me.champion === jungler.champion, who: whoLine()}, keep !== undefined);
+  cleanups.push(R.stop);
+  const storyBox = h("div", {class: "story-host"});
+  const PAGES = {resume: ["Résumé", R.root, ""], story: ["Story", storyBox, "/story"], avance: ["Avancé", h("div", {}, layout, mapBar), "/avance"]};
+  if (!hasStory) delete PAGES.story;
+  const viewLinks = {};
+  const viewNav = h("nav", {class: "views", "aria-label": "Façons de lire la partie"}, ...Object.entries(PAGES).map(([key, [label, , path]]) => {
+    viewLinks[key] = h("a", {href: "#/d/" + id + path, text: label});
+    return viewLinks[key];
+  }));
+  const head = h("div");
+  put($app, h("div", {class: "debrief"}, h("div", {class: "debrief-top"}, back), head, banners, canChoose ? whoCard : null,
+    ...Object.entries(PAGES).map(([key, v]) => { v[1].classList.add("view", "view-" + key); return v[1]; })));
+  let shownView = null, tale = null;
+  function showView(g) {
+    const key = PAGES[g.view] ? g.view : "resume", before = shownView, active = document.activeElement;
+    const lost = before && before !== key && PAGES[before][1].contains(active);
+    if (carte.playing) carte.stop();
+    for (const k of Object.keys(PAGES)) {
+      PAGES[k][1].hidden = k !== key;
+      if (k === key) viewLinks[k].setAttribute("aria-current", "page"); else viewLinks[k].removeAttribute("aria-current");
+    }
+    shownView = key;
+    // JD.story(boite, {id, slides, map, scenes}) : { show(n), stop() }. Écrit par story.js, quand il est là.
+    if (tale && key !== "story") { tale.stop(); tale = null; }
+    if (key === "story") { tale = tale || JD.story(storyBox, {id, slides, map: mapOf, scenes}); tale.show(g.slide || 1); }
+    if (key !== g.view) window.history.replaceState(null, "", "#/d/" + id);
+    if (key === "avance") {
+      const at = g.scene && scenes.find(q => q.id === g.scene), m = g.scene && /^m\d+$/.test(g.scene) && moments.find(q => "m" + q.id === g.scene);
+      if (at) { view.picked = true; showScene(at); }
+      showTab(g.tab || view.tab, true);
+      if (g.tab === "moments" && (m || at && known(at.moment))) openMoment(m || moments.find(q => q.id === at.moment), "open", true);
+    }
+    if (lost) (key === "avance" ? tabBtns[view.tab] : viewLinks[key]).focus({preventScroll: true});
+  }
+  cleanups.push(() => { if (tale) tale.stop(); });
+  gameShow = g => {
+    if (g.id !== id || !alive) return false;
+    window.scrollTo(0, 0);
+    showView(g);
+    return true;
+  };
 
   function showTab(key, keepScroll) {
     view.tab = key;
@@ -780,80 +913,118 @@ async function renderDebrief(id, keep) {
       tabBtns[k].tabIndex = on ? 0 : -1;
     }
     tabBar.scrollLeft = Math.max(0, tabBtns[key].offsetLeft - tabBar.clientWidth / 2 + tabBtns[key].offsetWidth / 2);
-    history.replaceState(null, "", "#/d/" + id + "/" + key);      // garde l'onglet au rechargement, sans polluer « Précédent »
+    address();
     hideTip();
     drawCharts();
     if (!keepScroll && layout.getBoundingClientRect().top < 0) layout.scrollIntoView({block: "start"});
   }
+  // Garde l'onglet et la scène choisie au rechargement, sans polluer « Précédent ».
+  function address() {
+    if (shownView !== "avance") return;
+    window.history.replaceState(null, "", "#/d/" + id + "/avance/" + view.tab + (view.mode === "scene" && view.picked ? "/" + view.scene.id : ""));
+  }
   // Un graphique a besoin de sa largeur réelle : on ne trace que ceux de l'onglet affiché.
   function drawCharts() {
     if (view.tab === "conclusion") drawGapPanels();
-    if (view.tab === "or") drawEcoCharts();
+    if (view.tab === "or") { drawEcoCharts(); drawAdvanceChart(); }
     if (view.tab === "jungle") drawTimeline();
   }
 
-  // ---- lecture
-  function setTime(t, fromScrub) {
-    view.time = Math.max(0, Math.min(length, t));        // la carte couvre toute la partie, quelle que soit la période
-    if (!fromScrub) scrub.value = String(Math.round(view.time));
-    clock.textContent = fmt(view.time);
+  // ---- la carte et ses scènes
+  const carte = JD.carte(mapBox, mapOf);
+  cleanups.push(() => carte.destroy());
+  function onTime(t) {
+    view.time = t;
+    scrub.value = String(Math.round(t));
+    clock.textContent = fmt(t);
     const me = J(view.team), them = J(other(view.team));
-    const am = activeMoment(view.time);
-    put(nowText, 
-      h("div", {}, h("strong", {text: who(view.team) + " (" + (me ? cname(me.champion) : "—") + ") : "}), activityAt(view.team, view.time)),
-      them ? h("div", {class: "muted"}, h("strong", {text: "En face (" + cname(them.champion) + ") : "}), activityAt(other(view.team), view.time)) : null,
+    const am = activeMoment(t);
+    put(nowText,
+      h("div", {}, h("strong", {text: who(view.team) + " (" + (me ? cname(me.champion) : "non reconnu") + ") : "}), activityAt(view.team, t)),
+      them ? h("div", {class: "muted"}, h("strong", {text: "En face (" + cname(them.champion) + ") : "}), activityAt(other(view.team), t)) : null,
       am ? h("div", {}, h("strong", {text: "Moment clé de " + fmt(am.t0) + " : "}), mview(am).title) : null);
-    drawMap();
     moveNow();
   }
-  // Place la carte à un instant. Sur écran étroit la carte est plus bas : on y va, avec un bouton pour revenir.
+  carte.options({onTime, onStop: () => { playBtn.textContent = "Lecture"; readBtn.textContent = "Lire ce passage"; },
+    marks: t => { const m = activeMoment(t); return m ? m.marks : []; },
+    // ordre du premier clear : utile tant qu'on regarde le début de partie, du bruit ensuite
+    order: t => (jungler.first_clear && t <= jungler.first_clear.t_end + 60
+      ? jungler.first_clear.camps.map((c, i) => camps[c.camp] && {x: camps[c.camp].x, y: camps[c.camp].y, n: i + 1}).filter(Boolean) : [])});
+  const FILTERS = [["all", "Toutes", () => true], ["axis", "À travailler", q => (q.steps || []).includes(axisId)],
+    ["good", "Bonnes", q => q.tone === "good"], ["bad", "Coûteuses", q => q.tone === "bad"]];
+  const main = told.brief.axes && told.brief.axes.main, axisId = main && main.id;
+  const inFilter = () => scenes.filter(FILTERS.find(f => f[0] === view.filter)[2]);
+  const firstScene = () => (main && scenes.find(q => (main.moments || []).some(m => m.scene === q.id))) || scenes[0];
+  function setMode(mode) {
+    view.mode = mode;
+    modeSeg.hidden = !scenes.length;
+    mapCard.classList.toggle("scenes", mode === "scene");
+    mapCard.querySelector("h2").className = scenes.length ? "sr" : "";          // les deux boutons disent déjà ce que c'est
+    sceneBox.hidden = mode !== "scene"; freeBox.hidden = mode !== "free";
+    for (const b of modeSeg.children) b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+  }
+  const nameBar = (t, text) => put(mapBar, h("strong", {text: "Voir la scène"}), h("span", {text: fmt(t) + (text ? " · " + text : "")}));
+  function showScene(sc) {
+    if (!inFilter().includes(sc)) view.filter = "all";
+    const all = inFilter(), i = all.indexOf(sc);
+    view.scene = sc;
+    setMode("scene");
+    readBtn.hidden = !carte.scene(sc);
+    sceneTitle.textContent = sc.title;
+    put(sceneRead, ...(sc.read || []).map(t => h("li", {text: t})));
+    sceneCount.textContent = "Scène " + (i + 1) + " sur " + all.length;
+    sceneSay.textContent = "Scène " + (i + 1) + " sur " + all.length + ", " + fmt(sc.t) + " : " + sc.title;
+    scenePrev.disabled = i === 0; sceneNext.disabled = i === all.length - 1;
+    put(filterSeg, ...FILTERS.filter(f => f[0] === "all" || scenes.some(f[2])).map(([key, label]) => h("button", {text: label, "aria-pressed": String(key === view.filter),
+      onclick: () => {
+        view.filter = key;
+        const rows = inFilter();
+        pickScene(rows.includes(view.scene) ? view.scene : rows.find(q => q.t >= view.scene.t) || rows[rows.length - 1]);
+        filterSeg.querySelector('[aria-pressed="true"]').focus();
+      }})));
+    nameBar(sc.t, sc.title);
+  }
+  function pickScene(sc) { view.picked = true; showScene(sc); address(); }
+  function step(d) {
+    const all = inFilter(), next = all[all.indexOf(view.scene) + d];
+    if (!next) return;
+    pickScene(next);
+    if (document.activeElement === document.body) mapCard.focus({preventScroll: true});       // le bouton vient d'être désactivé
+  }
+  // Place la carte libre à un instant ; `stay` : sans l'ouvrir sur un écran étroit.
   function goTo(t, stay) {
-    setPlaying(false);
-    setTime(t);
-    mapWrap.classList.remove("ping");
-    void mapWrap.offsetWidth;
-    mapWrap.classList.add("ping");
+    setMode("free");
+    carte.time(t);
+    nameBar(t);
+    address();
     if (stay) return;
-    const r = canvas.getBoundingClientRect();
-    if (r.top < 0 || r.bottom > window.innerHeight) {
-      returnY = window.scrollY;
-      backToRead.hidden = !window.matchMedia("(max-width: 1099px)").matches;
-      canvas.scrollIntoView({behavior: "smooth", block: "center"});
-    }
+    carte.ping();
+    openMap();
   }
-  scrub.addEventListener("input", () => { setPlaying(false); setTime(Number(scrub.value), true); });
-  let raf = null, last = 0;
-  function setPlaying(on) {
-    view.playing = on;
-    playBtn.textContent = on ? "Pause" : "Lecture";
-    cancelAnimationFrame(raf);
-    if (!on) return;
-    if (view.time >= length - 0.5) view.time = 0;
-    last = performance.now();
-    const step = now => {
-      if (!alive || !view.playing) return;
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      const t = view.time + dt * view.speed;
-      if (t >= length) { setTime(length); setPlaying(false); return; }
-      setTime(t);
-      raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
+  scrub.addEventListener("input", () => carte.time(Number(scrub.value)));
+  // Une heure cliquée ouvre la scène la plus proche (15 s au plus) ; sinon, la carte libre un peu avant.
+  function jump(t, lead = 2) {
+    const near = scenes.filter(q => Math.abs(q.t - t) <= 15).sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0];
+    if (!near) { goTo(Math.max(0, t - lead)); return; }
+    pickScene(near);
+    carte.ping();
+    openMap();
   }
-  cleanups.push(() => cancelAnimationFrame(raf));
-  function jump(t) { goTo(t); }
-  const jumpBtn = t => h("button", {class: "jump", text: fmt(t), title: "Voir cet instant sur la carte", onclick: () => jump(Math.max(0, t - 2))});
+  const jumpBtn = t => h("button", {class: "jump", text: fmt(t), title: "Voir cet instant sur la carte", onclick: () => jump(t)});
   const jumps = ts => ((ts || []).length ? h("span", {class: "jumps"}, ...ts.map(jumpBtn)) : null);
-  // Place la carte quelques secondes avant un moment clé ; `mode` : "open" ouvre aussi sa fiche dans la liste,
-  // "stay" ne fait pas défiler la page.
+  // Montre un moment clé sur la carte ; `mode` : "open" ouvre aussi sa fiche dans la liste. `shown` : la carte y est déjà.
   let momentFilter = "all";
   const openMoments = new Set();
-  function openMoment(m, mode) {
+  function openMoment(m, mode, shown) {
     if (!m) return;
-    // Sur un moment précis, le trajet depuis 0:00 noie la carte : on ne garde que les deux dernières minutes.
-    if (view.trail === "all" && m.t0 > 240) { view.trail = "120"; trailSel.value = "120"; }
-    goTo(Math.max(0, m.t0 - 8), !!mode);
+    const sc = scenes.find(q => q.id === "m" + m.id) || scenes.find(q => q.moment === m.id);
+    if (sc && !shown) { pickScene(sc); carte.ping(); }
+    if (!sc) {
+      // Sur un moment précis, le trajet depuis 0:00 noie la carte : on ne garde que les deux dernières minutes.
+      if (trailSel.value === "all" && m.t0 > 240) setTrail("120");
+      goTo(Math.max(0, m.t0 - 8), true);
+    }
+    if (mode === undefined) openMap();
     if (mode !== "open") return;
     momentFilter = "all";
     openMoments.add(m.id);
@@ -869,161 +1040,11 @@ async function renderDebrief(id, keep) {
   const momentBtn = (m, label) => h("button", {class: "jump", text: label || fmt(m.t0), title: "Ouvrir ce moment clé",
     onclick: () => openMoment(m, "open")});
 
-  // ---- carte
-  function toPx(x, y, size) {
-    return [(x - MAP_MIN[0]) / (MAP_MAX[0] - MAP_MIN[0]) * size, (1 - (y - MAP_MIN[1]) / (MAP_MAX[1] - MAP_MIN[1])) * size];
-  }
-  function drawTrail(ctx, champ, color, size, width) {
-    if (view.trail === "0") return;
-    const tr = tracks[champ];
-    if (!tr) return;
-    const t1 = Math.floor(view.time), t0 = view.trail === "all" ? 0 : Math.max(0, t1 - Number(view.trail));
-    const runs = [];
-    let cur = null;
-    for (let i = t0; i <= t1 && i < tr.x.length; i++) {
-      if (tr.x[i] === null) { cur = null; continue; }
-      const inf = !!(tr.inf && tr.inf[i]);
-      const jumpFar = cur && Math.hypot(tr.x[i] - cur.last[0], tr.y[i] - cur.last[1]) > 2500;
-      if (!cur || cur.inf !== inf || jumpFar) {
-        const start = cur && !jumpFar ? [cur.last] : [];
-        cur = {inf, pts: start.slice(), last: null};
-        runs.push(cur);
-      }
-      cur.pts.push([tr.x[i], tr.y[i]]);
-      cur.last = [tr.x[i], tr.y[i]];
-    }
-    for (const pass of ["halo", "line"]) {
-      for (const run of runs) {
-        if (run.pts.length < 2) continue;
-        ctx.beginPath();
-        run.pts.forEach((p, k) => { const [u, v] = toPx(p[0], p[1], size); if (k) ctx.lineTo(u, v); else ctx.moveTo(u, v); });
-        ctx.lineJoin = ctx.lineCap = "round";
-        ctx.setLineDash(run.inf ? [6, 5] : []);
-        ctx.lineWidth = pass === "halo" ? width + 2.5 : width;
-        ctx.strokeStyle = pass === "halo" ? "rgba(255,255,255,0.85)" : color;
-        ctx.stroke();
-      }
-    }
-    ctx.setLineDash([]);
-  }
-  function drawMap() {
-    if (!alive) return;
-    const dpr = window.devicePixelRatio || 1;
-    const size = canvas.clientWidth;
-    if (!size) return;
-    if (canvas.width !== Math.round(size * dpr)) { canvas.width = canvas.height = Math.round(size * dpr); }
-    const ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, size, size);
-    if (mapImg.complete && mapImg.naturalWidth) ctx.drawImage(mapBack || mapImg, 0, 0, size, size);
-    ctx.fillStyle = "rgba(0,0,0,0.38)";
-    ctx.fillRect(0, 0, size, size);
-    const me = J(view.team), them = J(other(view.team));
-    if (them) drawTrail(ctx, them.champion, teamColor(other(view.team)), size, 2);
-    if (me) drawTrail(ctx, me.champion, teamColor(view.team), size, 3);
-    // ordre du premier clear : utile tant qu'on regarde le début de partie, du bruit ensuite
-    if (me && me.first_clear && view.time <= me.first_clear.t_end + 60) {
-      me.first_clear.camps.forEach((c, k) => {
-        const camp = camps[c.camp];
-        if (!camp) return;
-        const [u, v] = toPx(camp.x, camp.y, size);
-        ctx.beginPath(); ctx.arc(u, v - 15, 8, 0, Math.PI * 2);
-        ctx.fillStyle = "#ffffff"; ctx.fill();
-        ctx.fillStyle = "#191919"; ctx.font = "600 11px system-ui, sans-serif";
-        ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillText(String(k + 1), u, v - 14.5);
-      });
-    }
-    const order = players.slice().sort((a, b) => {
-      const w = p => (me && p.champion === me.champion ? 2 : them && p.champion === them.champion ? 1 : 0);
-      return w(a) - w(b);
-    });
-    for (const p of order) {
-      const pos = posAt(p.champion, view.time);
-      if (!pos) continue;
-      const [u, v] = toPx(pos.x, pos.y, size);
-      const isMe = me && p.champion === me.champion, isThem = them && p.champion === them.champion;
-      const r = isMe ? 15 : isThem ? 13 : 10;
-      ctx.globalAlpha = pos.inferred ? 0.55 : 1;
-      ctx.save();
-      ctx.beginPath(); ctx.arc(u, v, r, 0, Math.PI * 2); ctx.clip();
-      const img = portraits[p.champion];
-      if (img && img.complete && img.naturalWidth) ctx.drawImage(img, u - r * 1.12, v - r * 1.12, r * 2.24, r * 2.24);
-      else { ctx.fillStyle = "#444"; ctx.fillRect(u - r, v - r, 2 * r, 2 * r); }
-      ctx.restore();
-      ctx.beginPath(); ctx.arc(u, v, r, 0, Math.PI * 2);
-      ctx.lineWidth = isMe || isThem ? 3 : 2;
-      ctx.setLineDash(pos.inferred ? [4, 3] : []);
-      ctx.strokeStyle = teamColor(p.team); ctx.stroke();
-      ctx.setLineDash([]);
-      if (isMe) { ctx.beginPath(); ctx.arc(u, v, r + 2.5, 0, Math.PI * 2); ctx.lineWidth = 1.5; ctx.strokeStyle = "#ffffff"; ctx.stroke(); }
-      ctx.globalAlpha = 1;
-    }
-    // Repères du moment clé en cours : morts, objectifs, tourelles (estompés tant que ce n'est pas arrivé).
-    const am = activeMoment(view.time);
-    for (const k of (am ? am.marks : [])) {
-      if (k.x === null || k.x === undefined) continue;
-      const [u, v] = toPx(k.x, k.y, size);
-      const color = teamColor(k.team);
-      ctx.globalAlpha = k.t > view.time + 0.5 ? 0.45 : 1;
-      ctx.lineCap = "round";
-      if (k.kind === "death") {
-        for (const [w, col] of [[5.5, "#ffffff"], [2.5, color]]) {
-          ctx.beginPath();
-          ctx.moveTo(u - 6, v - 6); ctx.lineTo(u + 6, v + 6); ctx.moveTo(u + 6, v - 6); ctx.lineTo(u - 6, v + 6);
-          ctx.lineWidth = w; ctx.strokeStyle = col; ctx.stroke();
-        }
-      } else {
-        ctx.beginPath();
-        if (k.kind === "objective") { ctx.moveTo(u, v - 8); ctx.lineTo(u + 8, v); ctx.lineTo(u, v + 8); ctx.lineTo(u - 8, v); ctx.closePath(); }
-        else ctx.rect(u - 6, v - 6, 12, 12);
-        ctx.fillStyle = color; ctx.fill();
-        ctx.lineWidth = 1.5; ctx.strokeStyle = "#ffffff"; ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-    }
-  }
-  function markNear(mx, my, size) {
-    const am = activeMoment(view.time);
-    let best = null, bestD = 13;
-    for (const k of (am ? am.marks : [])) {
-      if (k.x === null || k.x === undefined) continue;
-      const [u, v] = toPx(k.x, k.y, size);
-      const d = Math.hypot(u - mx, v - my);
-      if (d < bestD) { best = k; bestD = d; }
-    }
-    return best;
-  }
-  canvas.addEventListener("pointermove", e => {
-    const rect = canvas.getBoundingClientRect();
-    const size = rect.width, mx = e.clientX - rect.left, my = e.clientY - rect.top;
-    const mark = markNear(mx, my, size);
-    if (mark) {
-      return showTip(e.clientX, e.clientY, [h("div", {class: "t-head", text: fmt(mark.t)}),
-        tipRow(teamColor(mark.team), h("strong", {text: markText(mark)}),
-          mark.t > view.time + 0.5 ? " · pas encore arrivé à l'instant affiché" : "")]);
-    }
-    let best = null, bestD = 22;
-    for (const p of players) {
-      const pos = posAt(p.champion, view.time);
-      if (!pos) continue;
-      const [u, v] = toPx(pos.x, pos.y, size);
-      const d = Math.hypot(u - mx, v - my);
-      if (d < bestD) { best = {p, pos}; bestD = d; }
-    }
-    if (!best) return hideTip();
-    showTip(e.clientX, e.clientY, [
-      h("div", {class: "t-head", text: cname(best.p.champion) + (best.p.name ? " · " + best.p.name : "")}),
-      tipRow(teamColor(best.p.team), best.p.team === "blue" ? "Équipe bleue" : "Équipe rouge",
-        best.pos.inferred ? " · position déduite (icône cachée sous une autre)" : "")]);
-  });
-  canvas.addEventListener("pointerleave", hideTip);
   let lastWidth = 0;
   const ro = new ResizeObserver(() => {
-    drawMap();
-    if (layout.clientWidth !== lastWidth) { lastWidth = layout.clientWidth; drawCharts(); }
+    if (layout.clientWidth && layout.clientWidth !== lastWidth) { lastWidth = layout.clientWidth; drawCharts(); }
   });
-  ro.observe(mapCard); ro.observe(layout);
+  ro.observe(layout);
   cleanups.push(() => ro.disconnect());
 
   // ---- frise
@@ -1145,14 +1166,14 @@ async function renderDebrief(id, keep) {
         near ? h("div", {class: "t-note", text: GLYPH[mview(near).verdict] + " Moment clé de " + fmt(near.t0) + " (" + VERDICT[mview(near).verdict][2].toLowerCase() + ") : " + mview(near).title}) : null]);
     });
     root.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); hideTip(); });
-    root.addEventListener("click", e => { const t = timeAt(e); if (t !== null) { setPlaying(false); setTime(t); } });
+    root.addEventListener("click", e => { const t = timeAt(e); if (t !== null) goTo(t, true); });
     for (const [el, it, color] of bars) {
       el.addEventListener("focus", () => {
         const r = el.getBoundingClientRect();
         showTip(r.left + r.width / 2, r.bottom, [tipRow(color, h("strong", {text: it.desc}))]);
       });
       el.addEventListener("blur", hideTip);
-      el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); jump(it.a); } });
+      el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goTo(it.a, true); } });
     }
     put(timeline, root);
     moveNow();
@@ -1187,22 +1208,21 @@ async function renderDebrief(id, keep) {
 
   function drawHead() {
     const T = LT(), c = hero(), p = row10(c);
-    const win = T ? T.conclusion.win : view.team === su.team ? su.win : null;
-    const res = win === true ? ["ok", "✓", "Victoire"] : win === false ? ["bad", "×", "Défaite"] : null;
+    const duel = T && T.duels.find(d => d.us === c), rival = duel ? duel.them : versus && versus.champion, q = row10(rival);
     const kills = team => (LU ? sum(Object.values(LU.players).filter(q => q.team === team).map(q => q.kills)) : null);
     const ours = kills(view.team), theirs = kills(other(view.team)), gold = totals("gold_end");
-    const fig = (label, value) => h("div", {class: "fig"}, h("dt", {text: label}), h("dd", {text: value}));
-    put(head,
-      c ? pic(c, "big") : null,
-      h("div", {class: "who"},
-        h("h1", {}, res ? h("span", {class: "result"}, mark(res[0], res[1]), res[2]) : "Débrief",
-          c ? h("span", {class: "as"}, cname(c), p && p.role_label ? h("small", {text: p.role_label}) : null) : null),
-        h("div", {class: "small muted", text: titleBits.join(" · ")})),
-      h("dl", {class: "figs"},
-        p && known(p.kills) ? fig(isMe(c) ? "Toi, É / M / A" : "É / M / A", p.kills + " / " + p.deaths + " / " + p.assists) : null,
-        known(ours) && known(theirs) ? fig("Éliminations", ours + " – " + theirs) : null,
-        known(gold) ? fig("Écart d'or", signed(gold) + " po") : null),
-      meBox);
+    const X = told.brief.axes, mine = X && X.verdict && (X.verdict.figures || [])[0];
+    const gap = p && q && known(p.gold) && known(q.gold) ? p.gold - q.gold : null, tone = v => (v > 0 ? "good" : v < 0 ? "bad" : "even");
+    put(head, gameHead({champ: c ? pic(c, "big") : null, name: c ? cname(c) : null, role: p && p.role_label,
+      win: T ? T.conclusion.win : view.team === su.team ? su.win : null,
+      line: [rival ? "Contre " + cname(rival) : null, fmt(length), fmtDate(meta.created)].filter(Boolean).join(", "),
+      figs: [
+        p && known(p.kills) ? [isMe(c) ? "Ton score" : "Score", h("span", {class: "kda", title: "éliminations, morts, assistances"},
+          h("span", {class: "k", text: p.kills}), " / ", h("span", {class: "d", text: p.deaths}), " / ", h("span", {class: "a", text: p.assists})), null, isMe(c) ? "Toi" : null] : null,
+        known(ours) && known(theirs) ? ["Éliminations", ours + " – " + theirs, tone(ours - theirs)] : null,
+        known(gold) ? ["Or de l'équipe", signed(gold) + " po", tone(gold), "Or d'équipe"] : null,
+        mine ? [mine.label, mine.value, mine.tone, "Face à face"] : known(gap) ? [(isMe(c) ? "Toi" : cname(c)) + " face à " + cname(rival), signed(gap) + " po", tone(gap), "Face à face"] : null].filter(Boolean),
+      views: viewNav}));
   }
 
   const redoHow = () => READONLY ? (canChoose ? "le bouton est dans l'onglet « Fiabilité »." : "renvoie d'abord cette partie depuis l'appli à jour.")
@@ -1709,22 +1729,16 @@ async function renderDebrief(id, keep) {
   function spotMap() {
     const placed = moments.filter(m => m.x !== null && m.x !== undefined);
     if (!placed.length) return null;
-    const N = 300;
-    const root = s("svg", {viewBox: `0 0 ${N} ${N}`, class: "spotmap", role: "group",
-      "aria-label": "Carte des moments clés : où ton équipe a gagné ou perdu quelque chose"});
     // Fond en gris : c'est un repère, pas la minimap du jeu. Sans ses couleurs, l'appli ne peut pas non plus
     // la confondre avec la vraie minimap quand cette page reste visible sur un autre écran pendant une capture.
-    const gray = s("filter", {id: "spot-gray"});
-    gray.append(s("feColorMatrix", {type: "saturate", values: "0"}));
-    const defs = s("defs", {});
-    defs.append(gray);
-    root.append(defs);
-    root.append(s("image", {href: "/api/session/" + id + "/map.jpg", x: 0, y: 0, width: N, height: N, preserveAspectRatio: "none", filter: "url(#spot-gray)"}));
-    root.append(s("rect", {x: 0, y: 0, width: N, height: N, fill: "rgba(0,0,0,0.5)"}));
+    const N = 300, [back, stopBack] = JD.carte.fond(id);
+    cleanups.push(stopBack);
+    const root = s("svg", {viewBox: `0 0 ${N} ${N}`, role: "group",
+      "aria-label": "Carte des moments clés : où ton équipe a gagné ou perdu quelque chose"});
     const max = Math.max(1, ...placed.map(m => Math.abs(mview(m).swing)));
     // les plus gros d'abord : les petits restent cliquables par-dessus
     for (const m of placed.slice().sort((a, b) => Math.abs(mview(b).swing) - Math.abs(mview(a).swing))) {
-      const v = mview(m), [u, w] = toPx(m.x, m.y, N);
+      const v = mview(m), [u, w] = JD.carte.toPx(m.x, m.y, N);
       const size = 12 + 10 * Math.abs(v.swing) / max;
       const desc = fmt(m.t0) + " · " + VERDICT[v.verdict][2].toLowerCase() + " · " + v.title;
       const g = s("g", {class: "spot", tabindex: 0, role: "img", "aria-label": desc});
@@ -1740,7 +1754,7 @@ async function renderDebrief(id, keep) {
       g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openMoment(m, "open"); } });
       root.append(g);
     }
-    return root;
+    return h("div", {class: "spotmap"}, back, root);
   }
 
   // ---- moments clés
@@ -1788,7 +1802,7 @@ async function renderDebrief(id, keep) {
     }});
     put(momentsCard, h("h2", {text: "Moments clés"}),
       h("p", {class: "small muted", text: "Chaque combat, objectif ou tourelle qui a compté, dans l'ordre de la partie, vu depuis "
-        + (S.heroes[view.team] ? cname(S.heroes[view.team]) : "ton équipe") + ". Ouvre un moment pour son détail : la carte se place 8 secondes avant."}),
+        + (S.heroes[view.team] ? cname(S.heroes[view.team]) : "ton équipe") + ". Ouvre un moment pour son détail : " + (scenes.length ? "la carte montre la scène." : "la carte se place 8 secondes avant.")}),
       moments.length ? h("div", {class: "row", style: {marginBottom: "4px"}}, seg, unfold) : null,
       moments.length ? h("div", {class: "legend", style: {margin: "8px 0 4px"}},
         h("span", {class: "key"}, h("span", {class: "dot", style: {background: teamColor(view.team)}}), "pour ton équipe"),
@@ -1859,7 +1873,7 @@ async function renderDebrief(id, keep) {
       : SRC.rofl ? "Pour cette capture, seuls les chiffres de fin de partie sont connus (lus dans le fichier du replay) : rien minute par minute."
       : "Aucun chiffre d'or, de farm ou d'objets n'a pu être lu pour cette capture.";
     const notes = (e.notes || []).map(n => h("li", {}, h("span", {text: n.texte}),
-      n.t !== null && n.t !== undefined ? h("button", {class: "quiet", text: "Voir à " + fmt(n.t), onclick: () => jump(Math.max(0, n.t - 3))}) : h("span")));
+      n.t !== null && n.t !== undefined ? h("button", {class: "quiet", text: "Voir à " + fmt(n.t), onclick: () => jump(n.t, 3)}) : h("span")));
 
     // Courbes : avance de l'équipe, puis duel des deux junglers. Une mesure à la fois, un seul axe.
     const leadKeys = ["gold", "items", "kills"].filter(k => e.lead && e.lead[k]);
@@ -1969,7 +1983,7 @@ async function renderDebrief(id, keep) {
     const me = J(view.team);
     put(findings, ...(me.findings.length ? me.findings.map(f => h("li", {},
       h("span", {text: f.texte}),
-      f.t !== null && f.t !== undefined ? h("button", {class: "quiet", text: "Voir à " + fmt(f.t), onclick: () => jump(Math.max(0, f.t - 3))}) : h("span")))
+      f.t !== null && f.t !== undefined ? h("button", {class: "quiet", text: "Voir à " + fmt(f.t), onclick: () => jump(f.t, 3)}) : h("span")))
       : [h("li", {}, h("span", {class: "empty", text: "Rien de notable repéré."}))]));
   }
 
@@ -2057,6 +2071,81 @@ async function renderDebrief(id, keep) {
       them ? h("details", {}, h("summary", {text: "En face · " + cname(them.champion) + " (" + campRows(them).length + ")"}),
         table(["Arrivée", "Camp", "Durée", "Lecture"], campRows(them), "Aucun arrêt repéré.")) : null);
   }
+  // ---- ton avance, ta jungle en route, les objectifs (absents des débriefs faits avant ces mesures)
+  const measured = A.measures && A.measures.teams && A.measures.teams[view.team] || null;
+  const lead = A.advantage && A.advantage.teams && A.advantage.teams[view.team] || null;
+  const USED = {creuse: ["▲", "creusé"], garde: ["◆", "gardé"], rendu: ["▼", "rendu"], inconnu: ["·", "on ne sait pas"]};
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  function drawAdvance() {
+    advanceCard.hidden = !lead || (!lead.list.length && !lead.series && !lead.why);
+    if (advanceCard.hidden) return;
+    const seriesUsed = lead.series && lead.series.gold.some(known), top = lead.peak, down = lead.descent, cs = down && down.cs || {};
+    const words = rows => {                    // « Dragon, Dragon » → « Dragon ×2 »
+      const n = new Map();
+      for (const q of rows || []) n.set(q.text, (n.get(q.text) || 0) + 1);
+      return [...n].map(([t, k]) => (k > 1 ? t + " ×" + k : t)).join(", ");
+    };
+    put(advanceCard, h("div", {class: "row between"}, h("h2", {text: "Ton avance, et ce que tu en as fait"}), ruleLink("mesures")),
+      lead.why === "sans_or" ? h("p", {class: "small muted", text: "Sans l'or minute par minute, on suit tes avantages avec les éliminations, les objectifs et tes camps."})
+        : lead.why === "rival_non_vu" ? h("p", {class: "small muted", text: "L'autre jungler n'est pas assez visible pour suivre ton avance."})
+        : lead.why ? h("p", {class: "small muted", text: "Il manque les évènements de la partie pour suivre tes avantages."}) : null,
+      top ? h("p", {}, "Ton plus haut : ", h("strong", {text: signed(top.gold) + " po"}), " à ", jumpBtn(top.t), ".",
+        down ? [" De ", jumpBtn(down.t0), " à " + fmt(down.t1) + ", il passe de " + signed(down.gold0) + " à " + signed(down.gold1) + " po"
+          + (known(cs.me) && known(cs.rival) ? ", avec " + plural(cs.me, "monstre ou sbire", "monstres et sbires") + " contre " + cs.rival : "") + "."] : null) : null,
+      seriesUsed ? advanceBox : null,
+      seriesUsed ? h("div", {class: "legend"}, h("span", {class: "key", text: "Ton or, moins celui de l'autre jungler. Avantages : ▲ creusé, ◆ gardé, ▼ rendu"})) : null,
+      seriesUsed ? seriesTable(["Ton avance", "Avance de ton équipe"], lead.series.t, [lead.series.gold, lead.series.team || []], "po") : null,
+      table(["Heure", "Avantage", "Ton écart d'or", "Ce que tu en as fait", "Ensuite, contre toi"], lead.list.map(q => {
+        const [glyph, word] = USED[q.verdict] || USED.inconnu;
+        return [jumpBtn(q.t0), h("strong", {text: cap(q.label)}), known(q.gold0) && known(q.gold1) ? signed(q.gold0) + " → " + signed(q.gold1) + " po" : "–",
+          h("div", {}, h("strong", {}, h("span", {"aria-hidden": "true", text: glyph + " "}), cap(word)), h("div", {class: "small", text: words(q.took) || "rien de visible"})),
+          words(q.left) || "–"];
+      }), lead.why === "sans_evenements" ? "" : "Aucun avantage net repéré."));
+  }
+  function drawAdvanceChart() {
+    if (!lead || !lead.series || !lead.series.gold.some(known)) return;
+    lineChart(advanceBox, {t1: length, signed: true, unit: "po", aria: "Ton avance d'or sur l'autre jungler au fil de la partie",
+      marks: lead.list.map(q => ({t: q.t0, glyph: (USED[q.verdict] || USED.inconnu)[0]})),
+      series: [{name: "ton avance", t: lead.series.t, v: lead.series.gold, color: cssVar("--text")}],
+      fills: {pos: teamColor(view.team), neg: teamColor(other(view.team))}, onPick: t => goTo(t),
+      extra: t => lead.list.filter(q => t >= q.t0 - 20 && t <= q.t1 + 20).map(q => h("div", {class: "t-note", text: (USED[q.verdict] || USED.inconnu)[0] + " " + fmt(q.t0) + " : " + q.label}))});
+  }
+  const campNames = ids => list((ids || []).map(c => (camps[c] ? camps[c].nom : c)));
+  function drawRoute() {
+    const M = measured;
+    routeCard.hidden = !M;
+    if (!M) return;
+    const K = M.camps || {}, stand = K.standing || {}, rows = q => (q || []).filter(r => inPeriod(r.t0 === undefined ? r.t : r.t0));
+    const waits = rows(K.waits), idle = rows(M.idle), backs = rows(M.backs), ganks = rows(M.ganks);
+    const RESULT = {elimination: "élimination", assistance: "assistance", echange: "échange", mort: "tu meurs", sans: "gank sans élimination"};
+    const fold = (title, list, ...body) => h("details", {class: "fold"}, h("summary", {}, h("h3", {text: title}), h("span", {class: "count", text: String(list.length)})), ...body);
+    put(routeCard, h("div", {class: "row between"}, h("h2", {text: "Ta jungle en route"}), ruleLink("mesures")),
+      K.why ? h("p", {class: "small muted", text: "La jungle n'est pas assez visible dans cette partie pour compter les camps qui attendent."})
+        : known(stand.me) ? h("p", {}, "Avant " + fmt(A.measures.end) + ", tes camps attendent ", h("strong", {text: pct(stand.me)}), " du temps",
+          known(stand.rival) ? [" ; ceux de l'autre jungler, ", h("strong", {text: pct(stand.rival)})] : null, ".") : null,
+      fold("Tes camps qui attendent", waits, table(["Camp", "Côté", "Prêt à", "Attend jusqu'à", "Pendant"],
+        waits.map(w => [w.name, w.side || "–", jumpBtn(w.t0), fmt(w.t1), fmt(w.t1 - w.t0)]), "Aucun camp n'attend longtemps sur cette période.")),
+      fold("Tes temps creux", idle, table(["De", "À", "Où", "Camps prêts à ce moment-là"],
+        idle.map(q => [jumpBtn(q.t0), fmt(q.t1), zoneLabel(A.zone_ids.indexOf(q.zone), view.team), campNames(q.up) || "aucun"]), "Aucun temps creux repéré sur cette période.")),
+      fold("Tes retours en base", backs, table(["Heure", "Or en poche", "Camps prêts en partant", "Camps apparus pendant"],
+        backs.map(q => [jumpBtn(q.t), known(q.gold) ? po(q.gold) + " po" : "non connu", campNames(q.up) || "aucun", known(q.missed) ? String(q.missed) : "–"]), "Aucun retour en base repéré sur cette période.")),
+      fold("Tes passages en lane, et les camps laissés", ganks, table(["Heure", "Lane", "Suite", "Camps qui attendent"],
+        ganks.map(q => [jumpBtn(q.t0), LANE_NAMES[q.lane] || q.lane, RESULT[q.result] || "–", campNames(q.up) || "aucun"]), "Aucun passage en lane repéré sur cette période.")));
+  }
+  function drawObjectives() {
+    const rows = measured && measured.objectives || [];
+    objectivesCard.hidden = !rows.length;
+    const AT = {place: "en place", retard: "en route", loin: "loin", inconnu: "non connu"};
+    put(objectivesCard, h("div", {class: "row between"}, h("h2", {text: "Les objectifs, et où tu étais"}), ruleLink("mesures")),
+      h("p", {class: "small muted", text: "30 secondes avant chaque prise : où tu te trouves, et combien de joueurs sont en vie."}),
+      table(["Heure", "Objectif", "Pris par", "Toi", "L'autre jungler", "En vie"], rows.map(q => [jumpBtn(q.t), q.label + (q.count > 1 ? " ×" + q.count : ""),
+        h("span", {class: "verdict"}, q.ours ? mark("ok", "✓") : mark("bad", "×"), q.ours ? "ton équipe" : "l'équipe adverse"),
+        q.me && (q.me.state === "mort" ? "tu attendais de réapparaître" : AT[q.me.state]) || "non connu",
+        q.rival && (q.rival.state === "mort" ? "attendait de réapparaître" : AT[q.rival.state]) || "non connu",
+        q.alive ? q.alive.us + " contre " + q.alive.them : "–"]), ""));
+  }
+
+  const trustWho = whoLine(true);
   function drawTrust() {
     const q = A.calibration && A.calibration.quality;
     put(trustCard, h("h2", {text: "Fiabilité de la lecture"}),
@@ -2067,11 +2156,13 @@ async function renderDebrief(id, keep) {
         + (SRC.rofl ? " ; chiffres de fin de partie du fichier du replay" : "")
         + (SRC.live ? " ; relevés du jeu pendant le replay (toutes les 5 s)" : "")
         + (SRC.client ? " ; chronologie lue dans le client League of Legends" : "") + "."
-        + (A.app_version ? " Analyse faite avec la version " + A.app_version + "." : "")}),
+        + (A.app_version ? " Analyse faite avec la version " + A.app_version + "." : "")
+        + (meta.game_version ? " Version du jeu : " + String(meta.game_version).split(".").slice(0, 2).join(".") + "." : "")}),
       table(["Champion", READONLY ? null : "Joueur", "Équipe", "Vu directement"].filter(Boolean),
         players.map(p => [cname(p.champion), ...(READONLY ? [] : [p.name || "–"]), p.team === "blue" ? "bleue" : "rouge", pct((A.seen || {})[p.champion] || 0)]), ""),
       h("h3", {text: "Images filmées"}), imagesBlock(),
       h("h3", {text: READONLY ? "Refaire l'analyse" : "Analyse et diagnostic"}), actions(),
+      h("h3", {text: "Ton champion"}), trustWho,
       READONLY ? null : h("p", {class: "small muted", style: {marginTop: "10px"},
         text: "Le fichier de diagnostic contient le journal, les résultats, quelques images de la minimap, une capture de ton écran au début de l'enregistrement et, si tu as activé cette option, la chronologie lue dans le client (sans identifiant de compte ni mot de passe). Les pseudos des dix joueurs y sont remplacés par « Joueur 1 », « Joueur 2 »…, et le numéro de la partie est retiré. Les pseudos peuvent rester lisibles sur la capture d'écran, si le jeu les affichait. Il ne quitte ton Mac que si tu l'envoies toi-même."}));
   }
@@ -2083,30 +2174,28 @@ async function renderDebrief(id, keep) {
       h("span", {class: "key"}, h("span", {class: "linekey dashed", style: {borderTopColor: cssVar("--text-2")}}), "position déduite, icône cachée"),
       h("span", {class: "key", text: "① ② ③ ordre de ton premier clear (affiché pendant le début de partie)"}),
       moments.length ? h("span", {class: "key", text: "pendant un moment clé : × mort, ◆ objectif, ■ tourelle (couleur de l'équipe du champion mort, ou de l'équipe qui prend)"}) : null);
+    put(sceneLegend,
+      h("span", {class: "key"}, h("span", {class: "linekey", style: {borderTopColor: teamColor(view.team), borderTopWidth: "3px"}}), "d'où vient " + (mapOf.you ? "ton champion" : cname(me.champion)) + " ; plus le trait est vif, plus c'est récent"),
+      them ? h("span", {class: "key"}, h("span", {class: "linekey", style: {borderTopColor: teamColor(other(view.team))}}), "trajet " + of(cname(them.champion))) : null,
+      h("span", {class: "key"}, h("span", {class: "linekey dotted", style: {borderTopColor: teamColor(view.team)}}), "ce qui suit"),
+      h("span", {class: "key"}, h("span", {class: "linekey dashed", style: {borderTopColor: cssVar("--text-2")}}), "position déduite, icône cachée"),
+      h("span", {class: "key", text: "① ② ③ camps faits en route, dans l'ordre"}),
+      h("span", {class: "key", text: "× mort, ◆ objectif, ■ tourelle, maison : retour à la base"}));
   }
 
   function renderAll() {
     for (const b of periodSeg.children) b.setAttribute("aria-pressed", String(b.dataset.id === view.period));
     scrub.max = String(Math.floor(length));
-    updateMeNote();
     drawHead(); drawConclusion(); drawDuels(); drawBoard(); drawPlayers();
     drawStory(); drawMoments(); drawEconomy();
     drawTiles(); drawFindings(); drawZones(); drawTables(); drawTrust(); drawMapLegend();
-    setTime(view.time);
-    showTab(view.tab, true);
-  }
-  if (!J(view.team)) view.team = other(view.team);
-  if (!J(view.team)) {
-    put($app, h("div", {class: "stack"}, back, h("p", {text: "Aucun jungler n'a pu être identifié dans cette partie."}), actions()));
-    return;
+    drawAdvance(); drawRoute(); drawObjectives();
   }
   renderAll();
-  const fc0 = J(view.team).first_clear;
-  setTime(fc0 ? Math.min(length, fc0.t_end) : Math.min(length, 200));
-  // Lien direct vers un moment clé, depuis le résumé : #/d/<id>/moments/<numéro>
-  const aimed = (wantedHash.match(/^#\/d\/[^/]+\/moments\/(\d+)$/) || [])[1];
-  if (keep !== undefined) settle();
-  else if (aimed !== undefined) openMoment(moments.find(m => String(m.id) === aimed), "open");
+  if (scenes.length) showScene(firstScene());
+  else goTo(jungler.first_clear ? Math.min(length, jungler.first_clear.t_end) : Math.min(length, 200), true);
+  showView(Object.assign({view: "resume"}, gameRoute(location.hash)));
+  settle();
 }
 
 api("/api/version").then(v => {
@@ -2114,4 +2203,4 @@ api("/api/version").then(v => {
   document.getElementById("demo-flag").hidden = !v.demo;
 }).catch(() => {});
 // Les autres scripts sont chargés après ce fichier : la première page attend qu'ils soient là.
-document.addEventListener("DOMContentLoaded", route);
+document.addEventListener("DOMContentLoaded", () => route());

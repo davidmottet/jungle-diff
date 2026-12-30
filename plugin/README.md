@@ -27,7 +27,7 @@ Elle montre une chose à la fois, et aucun résultat : ils sont sur ton site.
    site. Une partie déjà envoyée est reconnue : elle le dit au lieu de recommencer.
 3. **S'il y a un problème**, un seul s'affiche, avec quoi faire. Si le site ne répond pas, la partie est gardée et repart toute seule.
 
-« Qui es-tu dans cette partie », le résumé court et le style de jeu se règlent sur le site. Les réglages de l'appli tiennent en quatre lignes :
+« Qui es-tu dans cette partie », le Résumé et le style de jeu se règlent sur le site. Les réglages de l'appli tiennent en quatre lignes :
 enchaîner les parties (éteint au départ), jours où les images sont gardées, ordinateur relié, fichier de diagnostic. Les parties filmées avant
 elle sont proposées une fois à l'envoi. Une seule copie de l'appli s'ouvre à la fois ; la deuxième montre la première.
 

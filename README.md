@@ -28,8 +28,8 @@ Tout se passe **après** la partie, sur le replay. Aucune consigne en jeu, aucun
 - **Le duo bot** : quand la lane est perdue, ce qui revient dans ses combats (support seul devant, ADC seul devant, infériorité,
   draft), avec les heures. Souvent, la réponse est que rien ne permet de trancher.
 - **Ta jungle** : premier clear, camps, passages en lane, trajets sur la carte.
-- **Le résumé entre deux parties** : 120 mots au plus, à lire pendant la file et la draft. Pourquoi c'est gagné ou perdu, un point
-  réussi, un point raté comparés à tes habitudes, et un objectif pour la suivante. Avec « J'enchaîne », tu télécharges le replay, tu
+- **Le Résumé** : la page d'arrivée, à lire pendant la file et la draft. Ce qui a fait la partie, un seul point à travailler, un conseil
+  pour la suivante, et la carte de ces moments. Tout le détail est dans « Avancé ». Avec « J'enchaîne », tu télécharges le replay, tu
   le lances, et l'appli fait le reste. [Comment ça marche](LISEZMOI.md#enchaîner-les-parties).
 - **Ton style de jeu** : ce qui revient sur toutes tes parties, et un seul point à travailler en premier.
 - **Les règles** : tout le barème est écrit dans l'appli, avec ses limites.
@@ -89,7 +89,7 @@ flowchart LR
 | petite appli | Relier l'ordinateur, attendre le replay, dire ce qui se passe | `guide.py`, `appairage.py`, `web/petite.js` |
 | interface complète, enchaînement des parties | Préparation, capture, « J'enchaîne », envoi | `web/accueil.js`, `session.py` |
 | **Analyse** | Jungle, moments clés, or, duels, duo bot, bilan, style de jeu | `analyse/run.py`, `jungle.py`, `story.py`, `economy.py`, `lineup.py`, `duo.py`, `scoreboard.py`, `style.py` |
-| résumé court | Le texte, les habitudes, l'objectif | `brief.py` |
+| résumé | Le texte, les habitudes, l'objectif | `brief.py` |
 | règles | Le texte du barème, tiré des seuils du code | `rules.py`, [docs/REGLES.md](docs/REGLES.md) |
 | pages du débrief | Les mêmes sur le site et sur le Mac, sans bibliothèque externe | `analyse/web/` |
 | **Site** | Comptes, appareils, parties, limites | `site/` (Django 5.2, PostgreSQL 17, Docker) |
