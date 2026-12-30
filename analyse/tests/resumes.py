@@ -21,7 +21,7 @@ def mes(**more) -> dict:
            "ganks": [[300, "top", "elimination", 0, 15], [420, "mid", "sans", 0, 12], [600, "bot", "sans", 0, 10]],
            "behind": [[640, "reparti", 14]],
            "obj": [[500, "Dragon", 1, "place", 5, 5, None], [900, "Dragon", 0, "retard", 5, 5, None]],
-           "adv": [[310, "kill", "garde", None, 100, 0], [800, "kill", "garde", None, -50, 0]],
+           "adv": [[310, "kill", "garde", None, 100, 0, 0], [800, "kill", "garde", None, -50, 0, 100]],
            "peak": None, "descent": None, "lead": [100, -100], "wards": [2, 2],
            "why": {"camps": None, "rival": None, "or": None, "clear": None}}
     out.update(more)
@@ -46,7 +46,7 @@ def digest(m: dict | None = None, n: int = 0, **more) -> dict:
 #: chaque étape réussie : rien à travailler
 HELD = {"clear": lap(180, 6, 205, 6, -25, 6), "camps": [0.3, 0.5, 80, 60, 24, 19, None],
         "ganks": [[300, "top", "elimination", 0, 15], [420, "mid", "assistance", 0, 12], [600, "bot", "elimination", 0, 10]],
-        "behind": [], "adv": [[310, "kill", "creuse", None, 500, 0], [610, "kill", "creuse", None, 600, 0]],
+        "behind": [], "adv": [[310, "kill", "creuse", None, 500, 0, 0], [610, "kill", "creuse", None, 600, 0, 500]],
         "obj": [[500, "Dragon", 1, "place", 5, 5, None], [900, "Dragon", 1, "place", 5, 5, None],
                 [1300, "Baron", 1, "place", 5, 5, None]]}
 
@@ -85,7 +85,7 @@ def drawn(rnd: random.Random, n: int = 0) -> dict:
         kind = rnd.choice(["creuse", "garde", "rendu", "rendu", "inconnu"])
         adv.append([float(t), rnd.choice(["clear", "kill", "double", "objectif", "farm"]), kind,
                     rnd.choice(CAUSES + (None,)) if kind == "rendu" else None, maybe(rnd.randint(-1500, 1500)),
-                    rnd.randint(0, 1)])
+                    rnd.randint(0, 1), rnd.randint(-3000, 3000)])
     peak = maybe([late(), rnd.randint(500, 4000), rnd.randint(-5000, 5000), rnd.randint(0, 1)], 0.4)
     fall = [peak[0], peak[0] + rnd.randint(60, 600), peak[1], rnd.randint(-800, peak[1] // 2),
             maybe(rnd.choice(CAUSES), 0.3)] if peak and rnd.random() < 0.7 else None

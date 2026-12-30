@@ -7,8 +7,9 @@ et les résumés de tes parties précédentes (`style.digest`). Rien n'est lu da
 - `first` : le premier jet, tiré des chiffres de fin que contient le fichier du replay ;
 - `payload` : la réponse de /api/brief/<id>, premier jet ou résumé complet, avec la progression.
 
-L'objectif n'est enregistré nulle part : il se recalcule en rejouant tes parties dans l'ordre, avec une règle qui
-l'empêche de changer à chaque fois. Les mêmes parties donnent donc toujours le même objectif.
+En jungle, ce que tu travailles vient d'`axes`, le seul endroit qui choisit. Dans un autre rôle, un objectif plus simple est
+choisi ici. Ni l'un ni l'autre n'est enregistré : ils se recalculent en rejouant tes parties dans l'ordre, avec une règle qui
+les empêche de changer à chaque fois. Les mêmes parties donnent donc toujours le même travail.
 
 Bibliothèque standard et modules purs seulement : ce fichier sert aussi au site.
 """
@@ -16,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from . import style
+from . import axes, style
 from .economy import UNSPENT
 from .geo import fmt_time
 from .jungle import EARLY_END
@@ -24,7 +25,7 @@ from .lineup import SECTOR_WHERE, THROW
 from .scoreboard import SAME
 from .story import _join, _pl, _po
 
-FORMAT = 1
+FORMAT = 2
 MAX_WORDS = 120            # le résumé, titres des blocs compris (la ligne de progression vient après)
 WORDS_PER_MINUTE = 180     # lecture tranquille, un œil ailleurs
 WINDOW = 10                # « d'habitude » : tes dix dernières parties dans ce rôle, sans celle-ci
@@ -62,6 +63,9 @@ GOAL_FAR = 1 / 3.0         # objectif « macro » : trop loin dans un moment cl�
 GOAL_UNSPENT = 1           # objectif « dépenser » : la moitié de tes oublis habituels, mais jamais moins d'un permis
 RECENT = 3                 # « les dernières », dans la ligne de progression
 
+#: le domaine d'avant qui montre le mieux une étape de `axes`, pour la ligne de progression
+OF_STEP = {"clear": "farm", "camps": "farm", "ganks": "presence", "vie": "deaths", "avance": "gold", "objectif": "objectives",
+           "pister": "macro"}
 DOMAINS = ("macro", "deaths", "farm", "objectives", "presence", "gold", "vision")     # et l'ordre en cas d'égalité
 LABEL = {"macro": "Macro", "deaths": "Rester en vie", "farm": "Farm", "objectives": "Objectifs",
          "presence": "Ganks et présence", "gold": "Or et objets", "vision": "Vision"}
@@ -278,7 +282,7 @@ def _habit_text(h: dict | None, kind: str) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# L'objectif : choisi une fois, suivi de partie en partie
+# L'objectif des autres rôles que la jungle : choisi une fois, suivi de partie en partie
 # ---------------------------------------------------------------------------
 
 def _not_behind(pair: list | None) -> bool | None:
@@ -878,7 +882,7 @@ def _duel_rows(d: dict, mine: dict, theirs: dict) -> dict | None:
 
 def _blank(meta: dict, stage: str) -> dict:
     return {"v": FORMAT, "id": meta.get("id"), "stage": stage, "case": None, "result": None, "title": None, "sub": None,
-            "made": None, "good": None, "bad": None, "goal": None, "last": None, "note": None, "missing": None,
+            "made": None, "good": None, "bad": None, "axes": None, "goal": None, "last": None, "note": None, "missing": None,
             "action": None, "details": None, "pending": False, "full": None, "simulated": bool(meta.get("simulated"))}
 
 
@@ -886,19 +890,30 @@ def _result(win: bool | None) -> str | None:
     return None if win is None else "victoire" if win else "defaite"
 
 
-def _keep_goal(b: dict, past: list[dict], jungle: bool, head: str) -> None:
+def _keep_goal(b: dict, past: list[dict], jungle: bool) -> None:
     """Partie qui ne compte pas, ou pas encore analysée : l'objectif en cours ne bouge pas."""
+    if jungle:
+        work = axes.overview(past)["follow"]
+        b["goal"] = _work(work["id"], work["name"], work["name"] + ".", None, work, "Travail en cours") if work else None
+        return
     goal, _ = _follow(past, None)
     if goal:
-        b["goal"] = dict(_goal_block(goal, None, jungle), head=head, follow=None)
+        b["goal"] = dict(_goal_block(goal, None, jungle), head="Objectif en cours", follow=None)
 
 
-def build(meta: dict, analysis: dict, history: list[dict]) -> dict:
+def _work(step: str, label: str, text: str, follow: str | None, work: dict | None, head: str | None = None) -> dict:
+    """L'étape d'`axes`, dans la forme de l'objectif."""
+    of = work["of"] if work and work["id"] == step else 0
+    return {"domain": OF_STEP[step], "step": step, "label": label, "text": text, "tries": of,
+            "kept": work["kept"] if of else 0, "new": not of, "follow": follow, "head": head}
+
+
+def build(meta: dict, analysis: dict, history: list[dict], rank: str = "") -> dict:
     """Le résumé d'une partie analysée. `history` : les digests des parties précédentes, avec leur « id »."""
-    return _compose(meta if isinstance(meta, dict) else {}, analysis if isinstance(analysis, dict) else {}, history)[0]
+    return _compose(meta if isinstance(meta, dict) else {}, analysis if isinstance(analysis, dict) else {}, history, rank)[0]
 
 
-def _compose(meta: dict, a: dict, history) -> tuple[dict, list[dict], dict | None]:
+def _compose(meta: dict, a: dict, history, rank: str = "") -> tuple[dict, list[dict], dict | None]:
     """(résumé, parties précédentes du même rôle, celle-ci) : la progression se sert des deux derniers."""
     b = _blank(meta, "complet")
     why = style.why_not(meta, a)
@@ -913,26 +928,35 @@ def _compose(meta: dict, a: dict, history) -> tuple[dict, list[dict], dict | Non
     team = a["me"]["team"]
     d["marks"] = marks(d)
     past = _past(history, d)
-    before, _ = _follow(past, None)
-    goal, last = _follow(past, d)
     habits = {k: habit(k, past) for k in DOMAINS}
     d["rival_name"] = _name(d["rival"], d["rival_name"]) if d["rival"] else None
-    return _fill(b, d, past, habits, before, goal, last, a, team, meta), past, d
+    b["axes"] = x = axes.build(meta, a, d, past, rank)
+    if d["jungle"]:
+        main, last, before = x and x["main"], None, None
+        if main:
+            b["goal"] = _work(main["id"], main["name"], main["do"]["text"], x["follow"] and x["follow"]["text"], x["follow"])
+        else:                                      # rien à juger dans cette partie : ton travail en cours ne bouge pas
+            _keep_goal(b, past, True)
+    else:
+        before = (_follow(past, None)[0] or {}).get("domain")
+        goal, last = _follow(past, d)
+        b["goal"] = _goal_block(goal, last, False) if goal else None
+    return _fill(b, d, past, habits, before, last, a, team, meta), past, d
 
 
-def _fill(b: dict, d: dict, past: list[dict], habits: dict, before: dict | None, goal: dict | None,
-          last: dict | None, a: dict, team: str, meta: dict) -> dict:
+def _fill(b: dict, d: dict, past: list[dict], habits: dict, before: str | None, last: dict | None, a: dict,
+          team: str, meta: dict) -> dict:
     m, win = d["marks"], d["win"]
     tally = _tally(m)
     made = _made(a, team, win, bool(win) and tally[1] - tally[0] >= CLEARLY, meta)
-    good, bad = _both(m, habits, before["domain"] if before else None)
+    good, bad = _both(m, habits, before)
     good = _point(good, "good", d, habits, a, team) if good else _other_moment(a, team, True, made["moment"])
     bad = _point(bad, "bad", d, habits, a, team) if bad else _other_moment(a, team, False, made["moment"])
     case = _case(win, made["course"], tally, bad, d["length"])
     stats = (a.get("scoreboard") or {}).get("players") or {}
     b.update(case=case, result=_result(win), title=_title(case, win, d["length"]), sub=_sub(d), made=made,
              good=good, bad=bad, champion=d["champion"], champion_name=_name(d["champion"], d["champion_name"]),
-             goal=_goal_block(goal, last, d["jungle"]) if goal else None, last=_last_block(last, d["jungle"]),
+             last=_last_block(last, d["jungle"]),
              note=_few(past, True), details=_details(d, m, habits, (stats.get(d["champion"]) or {},
                                                                     stats.get(d.get("rival")) or {})))
     known = sum(1 for k in DOMAINS if m[k][0])
@@ -975,7 +999,7 @@ def _partial(b: dict, why: str, meta: dict, a: dict, history) -> tuple[dict, lis
         _figures(b, d, past, meta)
     else:
         b.update(title=word + " analysée en partie.", made=_plain("Il manque trop de données pour un résumé."))
-        _keep_goal(b, past, jungle, "Objectif en cours")
+        _keep_goal(b, past, jungle)
     b["last"] = None                               # cette partie ne compte pas : on ne dit pas « tenu »
     b["missing"] = _filmed(a) + ". C'est trop peu : cette partie ne compte pas dans tes habitudes." \
         if why == "cut" else \
@@ -989,7 +1013,7 @@ def _too_short(b: dict, length: float, past: list[dict], jungle: bool) -> None:
     b.update(title="Partie trop courte : %s." % fmt_time(length), made=_plain(
         "Moins de %d minutes : trop court pour en tirer une leçon. Cette partie ne compte pas dans tes habitudes."
         % (style.MIN_LENGTH // 60)))
-    _keep_goal(b, past, jungle, "Objectif en cours")
+    _keep_goal(b, past, jungle)
 
 
 def _plain(text: str, head: str | None = None) -> dict:
@@ -1113,15 +1137,15 @@ def _figures(b: dict, d: dict, past: list[dict], meta: dict) -> None:
     """Remplit le résumé avec les seuls chiffres de fin. L'objectif ne bouge pas avant l'analyse complète."""
     d["marks"] = m = marks(d)
     habits = {k: habit(k, past) for k in DOMAINS}
-    goal, _ = _follow(past, None)
+    goal = None if d["jungle"] else _follow(past, None)[0]
     good, bad = _both(m, habits, goal["domain"] if goal else None)
     text = _totals(meta, d["team"]) or "Les chiffres de fin des équipes ne sont pas dans le fichier du replay."
     b.update(result=_result(d["win"]), title=_title("simple", d["win"], d["length"]), sub=_sub(d),
              champion=d["champion"], champion_name=d["champion_name"], made=_plain(text, HEADS["figures"]),
              good=_point(good, "good", d, habits) if good else None, bad=_point(bad, "bad", d, habits) if bad else None,
              details=_details(d, m, habits, d["stats"]))
+    _keep_goal(b, past, d["jungle"])
     if goal:
-        b["goal"] = dict(_goal_block(goal, None, d["jungle"]), head="Objectif en cours", follow=None)
         ok, seen = _measure(goal["key"], goal["target"], d)
         if ok is not None:
             b["last"] = {"status": "tenu" if ok else "rate", "end": None, "domain": goal["domain"],
@@ -1257,12 +1281,13 @@ def _same_game(rows, meta: dict, sid: str) -> str | None:
     return max(found, key=lambda r: r["digest"].get("created") or 0)["id"] if found else None
 
 
-def payload(sid: str, meta: dict | None, analysis: dict | None, history_rows: list[dict]) -> dict:
+def payload(sid: str, meta: dict | None, analysis: dict | None, history_rows: list[dict], rank: str = "") -> dict:
     """La réponse de GET /api/brief/<id> : {"stage", "brief", "progress"}.
 
     `meta` et `analysis` : ceux de cette partie (None s'ils n'existent pas encore) ; `history_rows` : les lignes
     {"id", "digest"} des autres parties.
 
+    `rank` : le rang du compte, s'il est dit ; il ne choisit que le niveau des conseils.
     `brief["pending"]` dit si une version plus complète va suivre : la page ne redemande que dans ce cas.
     `brief["full"]` : la capture qui a le résumé complet, si celle-ci n'était que le premier jet de la même partie.
     """
@@ -1270,7 +1295,7 @@ def payload(sid: str, meta: dict | None, analysis: dict | None, history_rows: li
     status = meta.get("status")
     history = _before(history_rows, meta, sid)
     if status == "done":
-        b, past, d = _compose(meta, analysis if isinstance(analysis, dict) else {}, history)
+        b, past, d = _compose(meta, analysis if isinstance(analysis, dict) else {}, history, rank)
         return _answer("complet", b, past, d, sid)
     pending = status in ("recording", "captured")
     if any(p.get("gold") is not None or p.get("win") is not None for p in _players(meta)):
@@ -1283,7 +1308,7 @@ def payload(sid: str, meta: dict | None, analysis: dict | None, history_rows: li
         return _answer("premier", b, past, d if d and d["length"] >= style.MIN_LENGTH else None, sid)
     b = _blank(meta, "attente")
     past = _past(history, None)
-    _keep_goal(b, past, past[-1]["jungle"] if past else True, "Objectif en cours")
+    _keep_goal(b, past, past[-1]["jungle"] if past else True)
     if pending:
         title, text = "Le résumé arrive.", "Dès que le replay est lu, tes chiffres de fin s'affichent ici."
     else:

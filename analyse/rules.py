@@ -576,18 +576,10 @@ def _style() -> dict:
                     _pct(S.RARE), S.RARE_EVENTS),
                 "Un côté de la carte avant %s : s'il prend plus de %s de ton temps." % (until, _pct(0.5 + S.SIDE_MARGIN))]},
             "Ce qui n'atteint pas ces seuils est rangé dans « Ce qui change d'une partie à l'autre »."]},
-        {"q": "Comment la priorité est-elle choisie ?", "a": [
-            {"list": [
-                "L'appli suit neuf points au plus : morts sans allié, morts sous tourelle, morts qui coûtent un objectif, "
-                "moments perdus où tu es trop loin, nombre de morts, participation, farm, dégâts aux objectifs, vision.",
-                "Elle compte les parties où chaque point est à ton désavantage. Pour les morts sans allié, sous tourelle ou qui "
-                "coûtent un objectif, il en faut au moins %d dans la partie, et plus que la personne d'en face." % S.REPEAT,
-                "Pour « trop loin », il faut au moins %d moments perdus de chaque côté, que tu sois trop loin dans au moins %s "
-                "des tiens, et plus souvent que la personne d'en face dans les siens." % (S.LEAST_LOST, _pct(S.HALF)),
-                "Un point doit revenir %s." % often,
-                "Celui qui revient dans la plus grande part des parties est choisi. À égalité, le premier de la liste."]},
-            "Si aucun ne passe ces seuils, l'appli le dit et ne désigne rien. L'or n'est pas dans la liste : c'est le résultat de "
-            "tout le reste, pas une chose à travailler."]},
+        {"q": "D'où vient « À travailler en premier » ?", "a": [
+            "C'est l'étape que tu travailles, la même que sur le résumé de tes parties. Elle est choisie à un seul endroit, avec "
+            "les sept étapes expliquées plus haut.",
+            "Elle tient compte de toutes tes parties en jungle, même quand la page n'en montre qu'un champion."]},
         {"q": "Et la comparaison entre victoires et défaites ?", "a": [
             "Il faut au moins %d victoires et %d défaites. Chaque défaite est comparée à chaque victoire : une différence n'est "
             "écrite que si le chiffre penche du même côté dans au moins %s de ces comparaisons, et plus que ce que le hasard "
@@ -601,7 +593,7 @@ def _style() -> dict:
 
 
 def _brief() -> dict:
-    B, S = brief, style
+    B, S, X = brief, style, axes
     until = fmt_time(jungle.EARLY_END)
     order = ", ".join(B.LABEL[k].lower() for k in B.DOMAINS)
     share = lambda v: {2 / 3.0: "deux moments sur trois", 0.5: "un moment sur deux"}.get(v, _pct(v) + " des moments")  # noqa: E731
@@ -666,18 +658,14 @@ def _brief() -> dict:
                 "victoire : elle vient surtout de ton équipe." % B.CLEARLY]},
             "Ce sont des constats. Le résumé ne dit pas qu'une chose a causé l'autre, et il ne désigne jamais un coéquipier dans une "
             "défaite."]},
-        {"q": "Pourquoi l'objectif ne change-t-il pas à chaque partie ?", "a": [
-            "Parce qu'on ne travaille bien qu'une chose à la fois. Il change seulement dans trois cas :",
-            {"list": [
-                "tu l'as tenu %d fois de suite : c'est acquis ;" % B.GOAL_STREAK,
-                "tu l'as essayé dans %d parties sans y arriver : on change d'angle ;" % B.GOAL_TRIES,
-                "il ne se mesure pas dans %d parties de suite." % B.GOAL_BLIND]},
-            "Le suivant est le point que tu rates le plus souvent dans tes %d dernières parties, en tenant compte des fois où tu le "
-            "réussis : un point fort passe en dernier. À égalité, le plus marqué dans la dernière. Sa cible part de tes propres "
-            "chiffres." % B.WINDOW,
-            "« Tenu » et « réussi » sont deux choses. Pour le farm, les objectifs et la vision, l'objectif demande de faire jeu égal, "
-            "à %s près. Un point réussi demande un net écart." % _pct(scoreboard.SAME),
-            "Il est recalculé à partir de tes parties, dans l'ordre. Si tu en supprimes ou en ajoutes une ancienne, il peut donc "
+        {"q": "Pourquoi ce que je travaille ne change-t-il pas à chaque partie ?", "a": [
+            "Parce qu'on ne travaille bien qu'une chose à la fois. En jungle, c'est une des sept étapes : elle reste jusqu'à ce que "
+            "tu l'aies tenue %d fois de suite. Au bout de %d parties sans y arriver, l'étape reste et le conseil change. Si elle ne "
+            "se mesure plus dans %d parties de suite, on passe à une autre." % (X.GOAL_STREAK, X.GOAL_TRIES, X.GOAL_BLIND),
+            "Dans un autre rôle, c'est un objectif plus simple : le point que tu rates le plus souvent dans tes %d dernières "
+            "parties. Il change quand tu l'as tenu %d fois de suite, ou après %d parties sans y arriver." % (
+                B.WINDOW, B.GOAL_STREAK, B.GOAL_TRIES),
+            "Tout est recalculé à partir de tes parties, dans l'ordre. Si tu en supprimes ou en ajoutes une ancienne, ça peut donc "
             "changer."]},
         {"q": "Et une partie très courte ?", "a": [
             "Sous %d minutes, elle ne donne ni point réussi, ni point raté, et l'objectif ne bouge pas. Sous %d minutes, elle est "

@@ -62,7 +62,7 @@ function renderStyle() {
 
   // ---- outils de la page
   function draw(data) {
-    const S = data.style, G = data.games;
+    const S = data.style, G = data.games, A = data.axes;
     const mark = (kind, sym) => h("span", {class: "mark " + kind, "aria-hidden": "true", text: sym});
     const day = ts => ts ? new Date(ts * 1000).toLocaleDateString("fr-FR", {day: "numeric", month: "short"}) : "";
     const num = v => known(v) ? v.toLocaleString("fr-FR", {maximumFractionDigits: 1}) : "–";
@@ -76,7 +76,7 @@ function renderStyle() {
     const grid = (heads, rows, cls) => h("div", {class: "table-scroll"}, h("table", {class: cls || null},
       h("thead", {}, h("tr", {}, ...heads.map((t, i) => h("th", {scope: "col", class: i ? "num" : null, text: t})))),
       h("tbody", {}, ...rows.map(r => h("tr", {}, ...r.map((c, i) => h(i ? "td" : "th", i ? {class: "num"} : {scope: "row"}, c)))))));
-    const kit = {S, G, mark, day, num, versus, won, href, kda, result, link, grid};
+    const kit = {S, G, A, mark, day, num, versus, won, href, kda, result, link, grid};
 
     if (!S.games) { put(body, emptyCard(data), skippedCard(data)); return; }
     if (!S.enough) { put(body, fewCard(kit), championCard(kit), gamesCard(kit), skippedCard(data)); return; }
@@ -131,31 +131,24 @@ function renderStyle() {
       h("div", {class: "row st-under"}, h("span", {class: "small muted", text: "Score, participation, farm et or : médianes de ces parties."}), ruleLink("style")));
   }
 
-  // ---- à travailler en premier
+  // ---- à travailler en premier : la même étape que sur les résumés, choisie par `axes`
+  const STEP = {acquis: ["ok", "✓", "Acquis"], presque: ["unknown", "=", "Presque"], en_cours: ["now", "→", "Tu travailles ça"], ensuite: ["unknown", "·", "Ensuite"],
+    plus_tard: ["unknown", "·", "Plus tard"], non_mesure: ["unknown", "?", "Pas mesuré"]};
   function priorityCard(kit) {
-    const {S, G, versus, day, href, result} = kit, P = S.priority;
-    if (!P.found) {
-      return h("section", {class: "card"}, h("h2", {text: "À travailler en premier"}),
-        h("p", {class: "headline", text: "Rien ne ressort assez pour en faire une priorité."}),
-        h("p", {class: "muted", text: P.followed ? "Aucun des " + P.followed + " points suivis ne revient dans assez de tes parties. Ce n'est pas un défaut : c'est que tes parties se suivent sans se ressembler."
-          : "Il manque trop de données dans ces parties pour suivre quoi que ce soit."}), ruleLink("style", "Comment la priorité est choisie ?"));
-    }
-    const proof = r => {
-      const g = G[r.i];
-      return h("li", {}, h("a", {class: "st-proof", href: href(r.i)}, face(g.id, g.champion, g.champion_name, "small"),
-        h("span", {class: "st-proof-text"}, h("strong", {text: versus(g)}), h("span", {class: "small muted"}, day(g.created), " · ", kit.won(g)),
-          h("span", {class: "small", text: r.note + (r.times.length ? " : à " + list(r.times.map(fmt)) : "")})),
-        h("span", {class: "st-go", "aria-hidden": "true", text: "→"})));
-    };
+    const {A, mark} = kit, F = A.follow, asked = "Comment cette étape est choisie ?";
+    if (!A.ladder.some(r => r.state !== "non_mesure")) return null;
+    const steps = h("ol", {class: "st-steps"}, ...A.ladder.map(r => h("li", {class: r.state === "en_cours" ? "on" : null}, mark(...STEP[r.state].slice(0, 2)),
+      h("span", {}, h("strong", {text: r.name}), h("span", {class: "small muted", text: STEP[r.state][2] + " · " + r.text})))));
+    const again = A.again.map(id => kit.G.findIndex(g => g.id === id)).filter(i => i >= 0);
     return h("section", {class: "card st-priority"},
       h("div", {class: "st-main"}, h("h2", {text: "À travailler en premier"}),
-        h("p", {class: "st-title"}, h("mark", {text: P.title})),
-        h("p", {class: "st-lead", text: P.text}),
-        P.recent ? h("p", {class: "st-count"}, h("span", {class: "pips", "aria-hidden": "true"}, ...Array.from({length: P.recent[1]}, (_, i) => h("i", {class: i < P.recent[0] ? "on" : null}))),
-          "Dans tes " + P.recent[1] + " dernières parties : " + (P.recent[0] ? P.recent[0] + " fois" : "aucune fois")) : null,
-        h("p", {class: "st-look"}, h("strong", {text: "À regarder dans le replay. "}), P.look),
-        h("p", {class: "small muted", text: "C'est, sur les " + P.followed + " points suivis, celui qui revient dans la plus grande part de tes parties."}), ruleLink("style", "Comment la priorité est choisie ?")),
-      h("div", {class: "st-proofs"}, h("h3", {text: P.proofs.length > 1 ? "Les parties où c'est le plus marqué" : "La partie où c'est le plus marqué"}), h("ul", {}, ...P.proofs.map(proof))));
+        h("p", {class: "st-title"}, F ? h("mark", {text: F.name}) : "Rien ne revient assez pour en faire une priorité."),
+        F ? h("p", {class: "st-lead", text: F.text}) : null,
+        A.trend ? h("p", {class: "st-look"}, h("strong", {text: "Tes avantages. "}), A.trend.text) : null,
+        A.streak ? h("p", {class: "st-look", text: A.streak.text}) : null,
+        again.length ? h("div", {}, h("h3", {text: "Les dernières parties où ça se voit"}), h("ul", {class: "st-list"}, ...again.map(i => h("li", {}, kit.link(i))))) : null,
+        ruleLink("style", asked)),
+      h("div", {class: "st-proofs"}, h("h3", {text: "Les sept étapes"}), steps));
   }
 
   // ---- face à l'autre

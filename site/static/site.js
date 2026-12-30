@@ -171,12 +171,12 @@ async function renderSiteHome() {
         link("Voir les premiers chiffres"));
       return;
     }
-    const pr = st.priority && st.priority.found ? st.priority : null;
+    const work = data.axes && data.axes.follow;
     put(preview, h("h2", {text: "Ton style de jeu"}),
       st.portrait ? h("p", {class: "headline", text: st.portrait.text}) : null,
       st.portrait && st.portrait.way ? h("p", {text: st.portrait.way}) : null,
-      pr ? h("p", {}, h("strong", {text: "À travailler en premier : "}),
-          pr.title.charAt(0).toLowerCase() + pr.title.slice(1).replace(/\.$/, "") + ".") : null,
+      work ? h("p", {}, h("strong", {text: "À travailler en premier : "}),
+          work.name.charAt(0).toLowerCase() + work.name.slice(1) + ".") : null,
       h("p", {class: "small muted", text: "D'après " + plural(st.games, "partie", "parties")
           + " en jungle : " + plural(st.wins, "victoire", "victoires")
         + ", " + plural(st.losses, "défaite", "défaites")

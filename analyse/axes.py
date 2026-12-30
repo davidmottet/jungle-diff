@@ -25,6 +25,7 @@ from .lineup import SECTOR_WHERE
 from .story import _pl
 
 VERSION = 1
+AGAIN = 3                    # parties à revoir, sur la page de style
 SEVERITY_MAX = 3.0           # une ampleur de 1 : juste au seuil ; un écart énorme ne compte pas plus de trois fois
 
 # Étape 1 : le premier tour (secondes d'écart avec l'autre jungler)
@@ -692,7 +693,9 @@ def _streak(walk: _Walk) -> dict | None:
 def overview(past: list[dict]) -> dict:
     """Ce que la page de style et la liste des parties montrent, avec les mêmes calculs que le résumé d'une partie."""
     walk = _walk(past)
-    return {"follow": _shown(walk, False), "trend": trend(past), "ladder": _ladder(walk, False), "streak": _streak(walk),
+    job = walk.job["id"] if walk.job else None
+    hits = [g["d"].get("id") for g in reversed(walk.games) if job and g["states"][job] == "rate"]
+    return {"follow": _shown(walk, False), "again": [i for i in hits if i][:AGAIN], "trend": trend(past), "ladder": _ladder(walk, False), "streak": _streak(walk),
             "recurring": _recurring(walk, 5)}
 
 

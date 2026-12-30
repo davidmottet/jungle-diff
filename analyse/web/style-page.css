@@ -25,6 +25,11 @@
 .st-title mark { background: linear-gradient(transparent 12%, var(--marker) 12%, var(--marker) 90%, transparent 90%); color: inherit; padding: 0 0.15em;
   margin-left: -0.15em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .st-lead { font-size: 17px; }
+.st-steps { list-style: none; margin: 0; padding: 0; }
+.st-steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; padding: 9px 0; border-top: 1px solid var(--grid); }
+.st-steps li:first-child { border-top: 0; }
+.st-steps li > span:last-child { display: grid; gap: 1px; }
+.st-steps .on strong { background: linear-gradient(transparent 12%, var(--marker) 12%, var(--marker) 90%, transparent 90%); justify-self: start; }
 .st-look { max-width: 60ch; }
 .st-count { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-weight: 600; font-size: 14px; }
 .st-proofs h3 { margin-top: 3px; }

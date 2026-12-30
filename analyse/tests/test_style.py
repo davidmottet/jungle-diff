@@ -45,7 +45,7 @@ def test_an_even_player_gets_no_invented_style():
     assert p["enough"] and p["games"] == 12 and p["wins"] == 6 and p["losses"] == 6
     assert "aucun chiffre ne penche" in p["portrait"]["text"] and p["portrait"]["way"] is None
     assert {a["verdict"] for a in p["axes"]} == {"mixed"} and all(a["even"] == 12 for a in p["axes"])
-    assert [h["key"] for h in p["habits"]] == ["time_side"] and p["priority"] == {"found": False, "followed": p["priority"]["followed"]}
+    assert [h["key"] for h in p["habits"]] == ["time_side"]
     assert p["contrast"]["enough"] and p["contrast"]["lines"] == [] and p["trend"]["lines"] == []
     assert {v["key"] for v in p["varies"]} >= {"clear_side", "first_lane"}
 
@@ -53,7 +53,7 @@ def test_an_even_player_gets_no_invented_style():
 def test_below_the_minimum_only_raw_figures_are_given():
     p = style.build([game(i, axes={"farm": [200, 100]}) for i in range(style.MIN_GAMES - 1)])
     assert not p["enough"] and p["figures"]["kda"] == [4, 4, 6] and p["champions"][0]["games"] == 4
-    assert p["portrait"] is p["priority"] is p["contrast"] is p["trend"] is None and p["axes"] == p["habits"] == []
+    assert p["portrait"] is p["contrast"] is p["trend"] is None and p["axes"] == p["habits"] == []
     empty = style.build([])
     assert empty["games"] == 0 and empty["figures"] is None and not empty["enough"]
 
@@ -102,26 +102,6 @@ def test_shares_of_deaths_and_of_lost_moments():
     assert habit(few, "deaths_alone") is None                              # 5 morts en tout : trop peu
     guessed = style.build([game(i, deaths=alone, exact=False) for i in range(6)])
     assert "probables" in habit(guessed, "deaths_alone")["text"]
-
-
-def test_the_priority_follows_its_rule():
-    alone = [[300.0, "enemy", True, False, False], [900.0, "river", True, False, False]]
-    games = [game(i, deaths=alone if i < 9 else [], axes={"vision": [0.4, 0.9] if i < 8 else [0.9, 0.9]}) for i in range(10)]
-    p = style.build(games)["priority"]
-    assert p["found"] and p["key"] == "deaths_alone" and p["hits"] == 9 and p["n"] == 10
-    assert p["text"] == "Tu meurs au moins 2 fois sans allié à proximité, et plus souvent que l'autre jungler, dans 9 parties sur 10."
-    assert [r["i"] for r in p["proofs"]] == [8, 7, 6] and p["proofs"][0]["times"] == [300.0, 900.0] and p["recent"] == [4, 5]
-    same = [dict(g, rival_deaths=[2, 0]) for g in games]                   # l'autre jungler en fait autant : ça ne compte plus
-    assert style.build(same)["priority"]["key"] == "vision"
-    unknown = [dict(g, rival_deaths=None) for g in games]                  # rien en face pour comparer : on ne dit rien
-    assert style.build(unknown)["priority"]["key"] == "vision"
-
-
-def test_too_far_when_a_moment_is_lost():
-    lost = [[400.0, "absent_far"], [800.0, "absent_far"], [1200.0, "present"]]
-    p = style.build([game(i, lost=lost, rival_lost=[1, 4]) for i in range(8)])["priority"]
-    assert p["key"] == "far" and p["proofs"][0]["note"] == "trop loin dans 2 des 3 moments perdus"
-    assert not style.build([game(i, lost=lost, rival_lost=[3, 4]) for i in range(8)])["priority"]["found"]
 
 
 def test_wins_and_losses_are_compared_only_with_enough_of_both():

@@ -641,19 +641,13 @@ La page « Style de jeu » regarde toutes tes parties avec une marge plus fine :
 
 Ce sont des constats. Le résumé ne dit pas qu'une chose a causé l'autre, et il ne désigne jamais un coéquipier dans une défaite.
 
-### Pourquoi l'objectif ne change-t-il pas à chaque partie ?
+### Pourquoi ce que je travaille ne change-t-il pas à chaque partie ?
 
-Parce qu'on ne travaille bien qu'une chose à la fois. Il change seulement dans trois cas :
+Parce qu'on ne travaille bien qu'une chose à la fois. En jungle, c'est une des sept étapes : elle reste jusqu'à ce que tu l'aies tenue 3 fois de suite. Au bout de 6 parties sans y arriver, l'étape reste et le conseil change. Si elle ne se mesure plus dans 3 parties de suite, on passe à une autre.
 
-- tu l'as tenu 3 fois de suite : c'est acquis ;
-- tu l'as essayé dans 6 parties sans y arriver : on change d'angle ;
-- il ne se mesure pas dans 3 parties de suite.
+Dans un autre rôle, c'est un objectif plus simple : le point que tu rates le plus souvent dans tes 10 dernières parties. Il change quand tu l'as tenu 3 fois de suite, ou après 6 parties sans y arriver.
 
-Le suivant est le point que tu rates le plus souvent dans tes 10 dernières parties, en tenant compte des fois où tu le réussis : un point fort passe en dernier. À égalité, le plus marqué dans la dernière. Sa cible part de tes propres chiffres.
-
-« Tenu » et « réussi » sont deux choses. Pour le farm, les objectifs et la vision, l'objectif demande de faire jeu égal, à 5 % près. Un point réussi demande un net écart.
-
-Il est recalculé à partir de tes parties, dans l'ordre. Si tu en supprimes ou en ajoutes une ancienne, il peut donc changer.
+Tout est recalculé à partir de tes parties, dans l'ordre. Si tu en supprimes ou en ajoutes une ancienne, ça peut donc changer.
 
 ### Et une partie très courte ?
 
@@ -723,15 +717,11 @@ L'écart affiché est la médiane : la moitié des parties sont au-dessus, l'aut
 
 Ce qui n'atteint pas ces seuils est rangé dans « Ce qui change d'une partie à l'autre ».
 
-### Comment la priorité est-elle choisie ?
+### D'où vient « À travailler en premier » ?
 
-- L'appli suit neuf points au plus : morts sans allié, morts sous tourelle, morts qui coûtent un objectif, moments perdus où tu es trop loin, nombre de morts, participation, farm, dégâts aux objectifs, vision.
-- Elle compte les parties où chaque point est à ton désavantage. Pour les morts sans allié, sous tourelle ou qui coûtent un objectif, il en faut au moins 2 dans la partie, et plus que la personne d'en face.
-- Pour « trop loin », il faut au moins 3 moments perdus de chaque côté, que tu sois trop loin dans au moins 50 % des tiens, et plus souvent que la personne d'en face dans les siens.
-- Un point doit revenir dans au moins 65 % des parties où l'appli peut le voir, et dans au moins 4 parties.
-- Celui qui revient dans la plus grande part des parties est choisi. À égalité, le premier de la liste.
+C'est l'étape que tu travailles, la même que sur le résumé de tes parties. Elle est choisie à un seul endroit, avec les sept étapes expliquées plus haut.
 
-Si aucun ne passe ces seuils, l'appli le dit et ne désigne rien. L'or n'est pas dans la liste : c'est le résultat de tout le reste, pas une chose à travailler.
+Elle tient compte de toutes tes parties en jungle, même quand la page n'en montre qu'un champion.
 
 ### Et la comparaison entre victoires et défaites ?
 
