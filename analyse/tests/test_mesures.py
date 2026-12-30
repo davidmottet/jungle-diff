@@ -86,6 +86,9 @@ def test_falling_next_to_a_lane_is_not_a_visit():
     spot = (3800.0, 10800.0)
     m = Scene(me=clear(90) + [(300, 330, spot)], rival=THEIRS, kills=[(320, ME, "Darius", (), spot)]).measures()
     assert m["ganks"] == [] and len(m["deaths"]) == 1
+    # avec le laner à côté, en revanche, tu étais bien venu l'aider
+    near = Scene(me=clear(90) + [(300, 330, (2500.0, 11800.0))], rival=THEIRS, kills=[(320, ME, "Darius", (), (2500.0, 11800.0))])
+    assert [g["result"] for g in near.measures()["ganks"]] == ["mort"]
 
 
 @pytest.mark.parametrize("leave,t,case,left", [(320, 332, "reparti", 12), (340, 330, "sur_place", None), (0, 332, "pas_venu", None)])

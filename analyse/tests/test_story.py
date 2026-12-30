@@ -122,6 +122,16 @@ def test_a_fight_lost_while_you_are_dead_points_back_to_your_death():
     assert v["case"] == "absent_far" and v["agency"] == "peu"
 
 
+def test_coming_back_in_the_second_before_a_fight_does_not_lose_the_story():
+    """Vu dans une vraie partie : le récit entier disparaissait."""
+    back = 400 + geo.respawn_seconds(400)
+    for shift in (0.3, 0.55, 0.75, 0.95):
+        tracks = world({"Evelynn": [(380, 400, MID), (401, int(back) + 1, None), (int(back) + 1, 520, geo.FOUNTAIN["blue"])]})
+        ds = deaths(Evelynn=[death(400, MID, "Zed")], Jinx=[death(back + shift, BOT, "Caitlyn", ["Lulu"])])
+        v = tell(tracks, ds)["moments"][1]["views"]["blue"]
+        assert v["case"] == ("dead_before" if shift < 0.5 else "absent_far"), shift
+
+
 def test_winning_while_their_jungler_is_far_is_explained():
     tracks = world({"Evelynn": [(180, 260, TOP)]})
     ds = deaths(Darius=[death(240, TOP, "Garen", ["Evelynn"])])

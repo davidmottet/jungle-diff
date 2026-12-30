@@ -19,6 +19,7 @@ IDLE_ENEMY = 1800.0          # un adversaire à cette distance : tu joues autour
 WAITS = 60.0                 # un camp qui attend au moins ce temps est montré
 BACK_BEFORE, BACK_AFTER = 8.0, 25.0  # un retour en base commence avant l'arrivée à la fontaine, et on n'en ressort pas d'un coup
 VISIT_GAP = 30.0             # deux actions du jungler à moins de ce délai : une seule venue
+WITH = 2000.0               # un laner à cette distance : vous y étiez ensemble
 RESULT = 20.0                # ce qui arrive dans les 20 s après un passage en lane en fait partie
 BEHIND_NEAR, BEHIND_WINDOW, BEHIND_LEFT = 2500.0, 45, 5
 PLACE = 2500.0               # à cette distance de la fosse, tu es en place
@@ -261,7 +262,9 @@ def passages(ctx: Ctx, lanes: list[dict], champ: str, roles: dict | None = None)
             if near[-1]["seen"] is None:
                 near[-1]["t1"] = max(near[-1]["t1"], float(d["t"]))
             near[-1]["enemies"] += [c for c in foes if c not in near[-1]["enemies"]]
-        elif d["victim"] != champ:                 # tomber à côté d'une lane n'est pas y venir
+        elif d["victim"] != champ or any(          # tomber seul à côté d'une lane n'est pas y venir
+                ctx.team_of.get(c) == ctx.team_of[champ] and q and geo.dist(q, p) <= WITH
+                for c in laners for q in [ctx.pos(c, d["t"], back=8)]):
             out.append({"t0": float(d["t"]), "t1": float(d["t"]), "lane": lane, "enemies": foes, "seen": None})
     return sorted(out, key=lambda v: v["t0"])
 
