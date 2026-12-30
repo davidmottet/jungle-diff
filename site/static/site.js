@@ -7,12 +7,14 @@ const ROLES = {TOP: "top", JUNGLE: "jungle", MIDDLE: "mid", BOTTOM: "ADC", UTILI
 const TAGS = {waiting: "Analyse en cours", running: "Analyse en cours", failed: "Analyse ratée"};
 const SOON = 3000, LATER = 20000;                    // ms entre deux regards sur la liste
 const view = {champion: "", win: "", page: 1};       // gardé quand on revient d'un débrief
+const notNow = new Set();                            // parties pour lesquelles « Qui étais-tu ? » attendra
 
 async function renderSiteHome() {
   let alive = true, turn = 0, timer = null, last = "", listed = "", waiting = 0;
   stopView = () => { alive = false; clearTimeout(timer); };
   document.title = "Jungle Diff";
   const preview = h("section", {class: "card lead style-preview", hidden: true, "aria-label": "Ton style de jeu"});
+  const who = h("div", {hidden: true});
   const list = h("div", {class: "sessions"});
   const status = h("p", {class: "small muted", role: "status"});
   const champion = h("select", {"aria-label": "Champion",
@@ -58,13 +60,14 @@ async function renderSiteHome() {
     if (!data.all) { put($app, welcome(data.devices)); return; }
     if (waiting > data.pending) loadStyle();       // une analyse vient de finir : ton style de jeu a pu changer
     waiting = data.pending;
-    if (!shown) { put($app, h("div", {class: "stack site-home"}, preview, games)); shown = true; }
+    if (!shown) { put($app, h("div", {class: "stack site-home"}, who, preview, games)); shown = true; }
     if (view.champion && !data.champions.some(c => c.champion === view.champion)) {
       view.champion = "";
       load();
       return;
     }
     view.page = data.page;
+    askWho(data.games);
     const names = JSON.stringify(data.champions);
     if (names !== listed) {                        // refaire un menu ouvert le fermerait
       put(champion, h("option", {value: "", text: "Tous les champions"}),
@@ -92,8 +95,22 @@ async function renderSiteHome() {
     if (focusTitle) { title.focus({preventScroll: true}); games.scrollIntoView({block: "start"}); }
   }
 
+  // Une seule question à la fois : la partie la plus récente où personne n'est désigné.
+  let asked = null;
+  function askWho(rows) {
+    const g = rows.find(x => x.who && !notNow.has(x.id));
+    if (asked === (g ? g.id : null)) return;        // la même question reste en place, sans perdre le clavier
+    const held = who.contains(document.activeElement);
+    asked = g ? g.id : null;
+    who.hidden = !g;
+    put(who, g ? whoAsk(g.id, g.who, "Partie du " + fmtDate(g.created) + ", durée " + fmt(g.length)
+        + ". Choisis ton champion : le débrief se fait de ton point de vue.", () => load(),
+      h("p", {}, h("button", {class: "quiet", text: "Plus tard", onclick: () => { notNow.add(g.id); askWho(rows); }}))) : null);
+    if (held) title.focus({preventScroll: true});
+  }
+
   function row(g) {
-    const name = g.champion_name || "Partie sans joueur choisi";
+    const name = g.champion_name || (g.who ? "Qui étais-tu ?" : "Partie sans joueur choisi");
     const result = g.win === true ? ["ok", "✓", "Victoire"] : g.win === false ? ["bad", "×", "Défaite"] : null;
     const bits = [fmtDate(g.created), "durée " + fmt(g.length)];
     if (ROLES[g.role]) bits.push(ROLES[g.role]);
@@ -168,27 +185,22 @@ async function renderSiteHome() {
   loadStyle();
 }
 
-// Aucune partie : comment relier le Mac au site.
-function welcome(devices) {
-  const button = (cls, text) => h("a", {class: "button" + cls, href: "/appareils/", text});
-  if (devices) return h("section", {class: "card lead site-welcome"}, h("h1", {text: "Aucune partie pour l'instant"}),
-    h("p", {text: "Un code de connexion existe déjà. S'il est collé dans l'appli, ta prochaine partie "
-        + "arrivera ici toute seule."}),
-    h("p", {text: "Pour les parties que tu as déjà : sur l'accueil de l'appli, dans « Ton site », "
-        + "clique sur « Tout envoyer »."}),
-    h("p", {}, button("", "Voir tes appareils")));
-  return h("section", {class: "card lead site-welcome"}, h("h1", {text: "Relie ton Mac à ce site"}),
-    h("p", {text: "L'appli Jungle Diff filme tes replays sur ton Mac, puis envoie ce qu'elle a mesuré. "
-        + "C'est ici que tu lis ton débrief, ton résumé court et ton style de jeu."}),
+// Aucune partie : installer l'appli, puis ouvrir un replay. Une seule chose à faire à la fois.
+function welcome(linked) {
+  if (linked) return h("section", {class: "card lead site-welcome"}, h("h1", {text: "Ouvre un replay"}),
+    h("p", {text: "Ton ordinateur est relié. Garde l'appli ouverte, puis lance le replay d'une partie dans League of Legends : "
+        + "ton profil, l'historique, puis la flèche à côté de la partie."}),
+    h("p", {text: "L'appli le filme et l'envoie toute seule. Ton débrief arrivera ici."}),
+    h("p", {class: "muted"}, h("span", {class: "br-live"}), "J'attends ta première partie"),
+    h("p", {class: "small"}, h("a", {href: "/appareils/", text: "Voir tes appareils"})));
+  return h("section", {class: "card lead site-welcome"}, h("h1", {text: "Tes débriefs s'afficheront ici"}),
+    h("p", {text: "Une petite appli filme tes replays sur ton ordinateur. Ce site les analyse et t'explique tes parties."}),
     h("ol", {class: "steps"},
-      h("li", {text: "Crée un code de connexion sur la page « Appareils »."}),
-      h("li", {text: "Sur ton Mac, ouvre l'appli et colle ce code dans « Ton site »."}),
-      h("li", {text: "Clique sur « Tout envoyer » pour les parties que tu as déjà. "
-          + "Les suivantes partiront toutes seules."})),
-    h("p", {}, button(" primary", "Créer un code de connexion")),
-    h("p", {class: "small muted",
-        text: "Le site reçoit les trajets, les événements, les chiffres de la partie et le fond de carte. "
-        + "Ni les images filmées ni les pseudos ne quittent ton Mac."}));
+      h("li", {text: "Installe l'appli."}),
+      h("li", {text: "Relie-la à ton compte, en un clic."}),
+      h("li", {text: "Ouvre un replay. Le reste se fait tout seul."})),
+    h("p", {}, h("a", {class: "button primary", href: "/appli/", text: "Installer l'appli"})),
+    h("p", {class: "small muted", text: "Ni les images filmées ni les pseudos ne quittent ton ordinateur."}));
 }
 
 window.renderSiteHome = renderSiteHome;

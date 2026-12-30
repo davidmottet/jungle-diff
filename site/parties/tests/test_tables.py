@@ -172,6 +172,9 @@ class Constraints(SiteTest):
                 self.refused(remove)
 
 
+    def test_the_migrations_follow_the_models(self):
+        call_command("makemigrations", "--check", "--dry-run", stdout=mock.Mock())
+
     def test_the_base_itself_removes_the_releve_with_its_game(self):
         """La version 0.6 ne connaît pas cette table : après un retour en arrière, elle doit pouvoir effacer une partie."""
         pk = self.sent()
@@ -299,6 +302,14 @@ class Roles(TransactionTestCase):
             call_command("reanalyser", "--tout", stdout=mock.Mock())
             call_command("travailler", "--une-fois", stdout=mock.Mock())  # le vrai, avec son processus à part
             self.assertEqual(set(Releve.objects.values_list("state", flat=True)), {"done"})
+            asked = Client().post("/api/v1/appairage/", {"nom": "Mac"}, content_type="application/json").json()
+            ask = lambda: Client().post("/api/v1/appairage/attente/", {"demande": asked["demande"]},  # noqa: E731
+                                        content_type="application/json").json()
+            self.assertEqual(ask(), {"etat": "attente"})
+            self.assertEqual(web.post(asked["page"], {"reponse": "oui"}).status_code, 302)
+            linked = "jd_" + ask()["code_connexion"].split("#jd_")[1]
+            left = Client().post("/api/v1/delier", headers={"Authorization": "Bearer " + linked})
+            self.assertEqual((left.status_code, left.json()), (200, {"ok": True}))
             pk = web.get("/api/games").json()["games"][0]["id"]
             for path in (f"/api/session/{pk}", f"/api/session/{pk}/state", f"/api/brief/{pk}"):
                 self.assertEqual(web.get(path).status_code, 200, path)
@@ -306,7 +317,7 @@ class Roles(TransactionTestCase):
             self.assertEqual((chosen.status_code, analyse_all()), (200, 1))
             self.assertEqual(web.post(f"/api/games/{pk}/delete").status_code, 200)
             self.assertGreater(len(b"".join(web.post("/compte/export/").streaming_content)), 1000)
-            self.assertEqual(web.post(f"/appareils/{user.devices.get().pk}/revoquer/").status_code, 302)
+            self.assertEqual(web.post(f"/appareils/{user.devices.get(revoked=None).pk}/revoquer/").status_code, 302)
             new = {
                 "mdp-old_password": PASSWORD,
                 "mdp-new_password": "encore une phrase",

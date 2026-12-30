@@ -27,11 +27,11 @@ STATUS = {"too_big": 413, "plugin_old": 403, "plugin_new": 403}
 
 
 class Refused(Exception):
-    """Un envoi refusé, avec le code HTTP et la phrase à montrer."""
+    """Un envoi refusé, avec le code HTTP et la phrase à montrer. `code` : la raison, pour l'appli, quand elle doit agir."""
 
-    def __init__(self, message: str, status: int = 400):
+    def __init__(self, message: str, status: int = 400, code: str = ""):
         super().__init__(message)
-        self.message, self.status = message, status
+        self.message, self.status, self.code = message, status, code
 
 
 @dataclass
@@ -47,7 +47,8 @@ def read(body: bytes) -> Package:
         try:
             releve = reader.read(body)
         except reader.Refused as e:
-            raise Refused(TOO_OLD if e.code == "plugin_old" else e.message, STATUS.get(e.code, 400)) from None
+            old = e.code == "plugin_old"                   # l'appli demande alors sa mise à jour, et garde la partie
+            raise Refused(TOO_OLD if old else e.message, STATUS.get(e.code, 400), e.code if old else "") from None
         if releve["simulated"] and not settings.LOCAL:
             raise Refused("C'est une partie simulée : le site ne garde que de vraies parties.")
         try:

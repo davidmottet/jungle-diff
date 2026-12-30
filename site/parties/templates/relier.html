@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Relier un ordinateur · Jungle Diff{% endblock %}
+{% block page_class %} narrow{% endblock %}
+{% block content %}<section class="card one-thing">
+{% if case == "question" %}  <h1>Relier «&nbsp;{{ pairing.name }}&nbsp;» à ton compte ?</h1>
+  <p>L'appli affiche un code. Est-ce exactement celui-ci ?</p>
+  <p class="pair-code"><span aria-hidden="true">{{ code }}</span><span class="sr">{% for c in code %}{{ c }} {% endfor %}</span></p>
+  <p class="hint warn"><strong>Autorise seulement si tu viens d'ouvrir l'appli toi-même.</strong> Quelqu'un t'a envoyé ce
+  lien ou ce code ? Refuse.</p>
+{% if elsewhere %}  <p class="hint warn error">Cette demande vient d'un autre réseau que le tien. Si l'ordinateur n'est pas
+  à côté de toi, refuse.</p>
+{% endif %}  <form method="post" action="/relier/?code={{ code|urlencode }}" class="answers">{% csrf_token %}
+    <button class="primary" name="reponse" value="oui">Autoriser</button>
+    <button name="reponse" value="non">Refuser</button>
+  </form>
+  <p class="small muted">Compte : {{ user.get_username }}.{% if pairing.system %} Ordinateur : {{ pairing.system }}.{% endif %}
+  Il pourra envoyer des parties ici, remplacer les tiennes et en voir la liste. Rien d'autre.</p>
+{% elif case == "accorde" %}  <h1>C'est autorisé</h1>
+  <p>Retourne dans l'appli : elle continue toute seule.</p>
+  <p class="small muted">Tu changes d'avis ? Retire «&nbsp;{{ pairing.name }}&nbsp;» dans <a href="/appareils/">tes appareils</a>.</p>
+{% elif case == "refuse" %}  <h1>C'est refusé</h1>
+  <p>«&nbsp;{{ pairing.name }}&nbsp;» n'a accès à rien. Si c'était une erreur, clique sur « Recommencer » dans l'appli.</p>
+{% elif case == "tard" %}  <h1>«&nbsp;{{ pairing.name }}&nbsp;» n'est pas relié</h1>
+  <p>Tu l'avais autorisé, mais l'accès n'est plus valable. Dans l'appli, clique sur « Recommencer ».</p>
+{% elif case == "complet" %}  <h1>Tu as déjà {{ max_devices }} appareils</h1>
+  <p>Retires-en un, puis reviens sur cette page. Le code reste valable quelques minutes.</p>
+  <p><a class="button primary" href="/appareils/">Voir mes appareils</a></p>
+{% elif case == "absent" %}  <h1>Il manque le code</h1>
+  <p>Ouvre l'appli sur ton ordinateur et clique sur « Me connecter » : elle ouvre cette page avec le bon code.</p>
+  <p><a class="button" href="/appli/">Je n'ai pas encore l'appli</a></p>
+{% else %}  <h1>Ce code n'est plus valable</h1>
+  <p>Il est faux, trop vieux ou déjà utilisé. Dans l'appli, clique sur « Recommencer » : elle en donne un nouveau.</p>
+{% endif %}</section>{% endblock %}

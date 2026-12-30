@@ -125,6 +125,39 @@ function show(v, unit) {
 }
 // Lien vers la règle qui explique un résultat.
 const ruleLink = (id, text) => h("a", {class: "rule-link small", href: "#/regles/" + id, text: text || "Comment c'est calculé ?"});
+// « Qui étais-tu ? » : les joueurs des deux équipes, à cliquer. `me` : celui déjà choisi.
+const ROLE_ORDER = {TOP: 0, JUNGLE: 1, MIDDLE: 2, BOTTOM: 3, UTILITY: 4};
+const ROLE_NAME = {TOP: "Top", JUNGLE: "Jungle", MIDDLE: "Mid", BOTTOM: "ADC", UTILITY: "Support"};
+const roleOf = p => p.role || p.position || "";
+function whoTeams(id, players, me, pick) {
+  const team = side => h("div", {}, h("h3", {}, h("span", {class: "dot", style: {background: `var(--team-${side})`}}), side === "blue" ? "Équipe bleue" : "Équipe rouge"),
+    h("div", {class: "who-list"}, ...players.filter(p => p.team === side).sort((p, q) => (ROLE_ORDER[roleOf(p)] ?? 9) - (ROLE_ORDER[roleOf(q)] ?? 9)).map(p => {
+      const mine = p.champion === me, name = p.champion_name || p.champion, f = face(id, p.champion, name, "small");
+      f.style.setProperty("--team", `var(--team-${side})`);
+      return h("button", {class: "who-pick", "aria-pressed": String(mine), onclick: () => pick(p)}, f,
+        h("span", {}, h("strong", {text: name}), h("small", {text: [ROLE_NAME[roleOf(p)], p.name].filter(Boolean).join(" · ")})),
+        mine ? h("span", {class: "tag", text: "toi"}) : null);
+    })));
+  return h("div", {class: "cols"}, team("blue"), team("red"));
+}
+// La question seule, sur le site : l'analyse est refaite dès la réponse. `done` : quoi afficher ensuite.
+function whoAsk(id, players, words, done, later) {
+  const say = h("p", {class: "small muted", role: "status"});
+  const card = h("section", {class: "card who-card who-ask", "aria-label": "Qui étais-tu ?"},
+    h("h1", {text: "Qui étais-tu ?"}), h("p", {class: "muted", text: words}),
+    whoTeams(id, players, null, async p => {
+      const buttons = card.querySelectorAll("button");
+      buttons.forEach(b => { b.disabled = true; });
+      say.textContent = "C'est noté : " + (p.champion_name || p.champion) + ".";
+      let r;
+      try { r = await api("/api/session/" + id + "/me", {champion: p.champion}); } catch (e) { r = {}; }
+      if (!card.isConnected) return;
+      if (r.ok) { done(); return; }
+      say.textContent = r.error || "Ton choix n'a pas pu être gardé. " + NO_ANSWER;
+      buttons.forEach(b => { b.disabled = false; });
+    }), say, later);
+  return card;
+}
 // Portrait d'un champion ; s'il manque, ses deux premières lettres le remplacent.
 function face(sid, champion, name, cls) {
   const box = h("span", {class: "face " + (cls || ""), "aria-hidden": "true"});
@@ -297,7 +330,8 @@ async function renderRules(wanted) {
   }});
   put($app, h("div", {class: "rules-page"}, back,
     h("div", {class: "rules-head"}, h("div", {}, h("h1", {text: "Les règles de l'appli"}),
-      h("p", {class: "muted", text: "Ce qu'elle regarde, les seuils qu'elle applique et ce qu'elle ne sait pas. Les nombres affichés ici sont ceux que le calcul utilise."})), all),
+      h("p", {class: "muted", text: "Ce qu'elle regarde, les seuils qu'elle applique et ce qu'elle ne sait pas. Les nombres affichés ici sont ceux que le calcul utilise."}),
+      SITE ? h("p", {}, h("a", {href: "/appli/", text: "Installer l'appli et la relier à ton compte"})) : null), all),
     h("div", {class: "rules-layout"},
       h("nav", {class: "rules-nav", "aria-label": "Sommaire des règles"}, ...data.sections.map(q => h("a", {href: "#/regles/" + q.id, text: q.title,
         onclick: e => { e.preventDefault(); window.history.replaceState(null, "", "#/regles/" + q.id); go(q.id); }}))),
@@ -307,6 +341,7 @@ async function renderRules(wanted) {
 
 // ================================================================= débrief
 // `keep` : la page est refaite sur place (nouvelle analyse), à cette hauteur (`y`) et avec le clavier au même endroit (`focus`).
+const readAnyway = new Set();      // parties lues sans dire qui tu étais, jusqu'au prochain chargement du site
 async function renderDebrief(id, keep) {
   let alive = true;
   const wantedHash = location.hash;
@@ -425,7 +460,19 @@ async function renderDebrief(id, keep) {
         e.target.disabled = false;
       }}), images.busy ? h("span", {class: "small muted", text: "Une analyse est en cours : attends qu'elle soit finie."}) : null), say);
   }
-  if (JOB && (!A || !data.tracks)) {
+  // Personne n'est désigné : on le demande, seul sur la page. Le débrief se lit quand même si tu préfères.
+  if (JOB && canChoose && !JOB.chosen && !(A && A.me) && !readAnyway.has(id)) {
+    const list = (A && A.players) || meta.players || [];
+    if (list.length) {
+      document.title = "Qui étais-tu ? · Jungle Diff";
+      put($app, h("div", {class: "stack"}, back, whoAsk(id, list,
+        "Partie du " + fmtDate(meta.created) + ". Choisis ton champion : le débrief se fait de ton point de vue.", again,
+        A && data.tracks ? h("p", {}, h("button", {class: "quiet", text: "Lire le débrief sans choisir", onclick: () => { readAnyway.add(id); again(); }})) : null)));
+      return;
+    }
+  }
+  // Ton choix vient d'être fait, et le débrief d'avant n'avait pas de point de vue : on attend le nouveau.
+  if (JOB && (!A || !data.tracks || (coming && JOB.chosen && !A.me && !readAnyway.has(id)))) {
     const su = meta.summary || {}, name = su.champion_name || su.champion;
     const res = su.win === true ? "Victoire" : su.win === false ? "Défaite" : null;
     document.title = "Jungle Diff";
@@ -577,8 +624,6 @@ async function renderDebrief(id, keep) {
   for (const w of A.warnings || []) banners.append(h("div", {class: "banner", text: w}));
 
   // Qui es-tu ? Le replay donne les dix joueurs, pas lequel l'a enregistré : ce choix se fait ici.
-  const ROLE_ORDER = {TOP: 0, JUNGLE: 1, MIDDLE: 2, BOTTOM: 3, UTILITY: 4};
-  const ROLE_NAME = {TOP: "Top", JUNGLE: "Jungle", MIDDLE: "Mid", BOTTOM: "ADC", UTILITY: "Support"};
   const roleKey = p => (A.lineup && A.lineup.roles && A.lineup.roles[p.champion]) || p.position || "";
   const choose = async p => {
     whoCard.querySelectorAll("button").forEach(b => { b.disabled = true; });
@@ -593,19 +638,12 @@ async function renderDebrief(id, keep) {
     whoCard.querySelectorAll("button").forEach(b => { b.disabled = false; });
   };
   const whoState = h("p", {class: "small muted", role: "status"});
-  const whoTeam = team => h("div", {}, h("h3", {}, h("span", {class: "dot", style: {background: teamColor(team)}}), team === "blue" ? "Équipe bleue" : "Équipe rouge"),
-    h("div", {class: "who-list"}, ...players.filter(p => p.team === team).sort((p, q) => (ROLE_ORDER[roleKey(p)] ?? 9) - (ROLE_ORDER[roleKey(q)] ?? 9)).map(p => {
-      const me = !!(A.me && A.me.champion === p.champion), f = face(id, p.champion, cname(p.champion), "small");
-      f.style.setProperty("--team", teamColor(team));
-      return h("button", {class: "who-pick", "aria-pressed": String(me), onclick: () => (me ? toggleWho(false) : choose(p))}, f,
-        h("span", {}, h("strong", {text: cname(p.champion)}), h("small", {text: [ROLE_NAME[roleKey(p)], p.name].filter(Boolean).join(" · ")})),
-        me ? h("span", {class: "tag", text: "toi"}) : null);
-    })));
   const whoCard = h("section", {class: "card who-card", id: "qui", hidden: !!A.me, "aria-label": "Choisir ton joueur"},
     h("h2", {text: "Qui étais-tu dans cette partie ?"}),
     h("p", {class: "small muted", text: "Le replay contient les dix joueurs, mais il ne dit pas lequel est toi. Choisis-toi : le débrief est refait de ton point de vue" + (SITE ? "." : ", et ton pseudo est retenu pour les prochaines captures.")
       + (A.me ? "" : " En attendant, il suit le jungler de l'équipe bleue.")}),
-    h("div", {class: "cols"}, whoTeam("blue"), whoTeam("red")), whoState);
+    whoTeams(id, players.map(p => ({...p, champion_name: cname(p.champion), role: roleKey(p)})), A.me && A.me.champion,
+      p => (A.me && A.me.champion === p.champion ? toggleWho(false) : choose(p))), whoState);
   const whoBtn = h("button", {"aria-controls": "qui", "aria-expanded": String(!A.me), text: A.me ? "Changer" : "Choisir", onclick: () => toggleWho(whoCard.hidden)});
   function toggleWho(open) {
     whoCard.hidden = !open;

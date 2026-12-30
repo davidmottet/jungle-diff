@@ -3,10 +3,11 @@
 {% block page_class %} narrow{% endblock %}
 {% block content %}<section class="card">
   <h1>Choisis ton mot de passe</h1>
-  <p>Celui que tu viens d'utiliser est provisoire. Remplace-le pour ouvrir le site et relier ton Mac.</p>
+  <p>Celui que tu viens d'utiliser est provisoire. Remplace-le pour ouvrir le site et relier ton ordinateur.</p>
   <form method="post" action="/compte/mot-de-passe/" class="form">{% csrf_token %}
     <input class="sr" type="text" name="username" value="{{ user.get_username }}" autocomplete="username"
       tabindex="-1" aria-hidden="true" readonly>
+    <input type="hidden" name="next" value="{{ next }}">
     {% for field in password_form %}{% include "champ.html" %}{% endfor %}
     <button class="primary">Enregistrer</button>
   </form>

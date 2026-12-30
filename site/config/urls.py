@@ -2,7 +2,7 @@
 from django.conf import settings
 from django.urls import path
 
-from parties import api, pages, upload
+from parties import api, appairage, pages, upload
 
 urlpatterns = [
     path("", pages.home),
@@ -14,6 +14,8 @@ urlpatterns = [
     path("compte/supprimer/", pages.delete_account),
     path("appareils/", pages.devices),
     path("appareils/<int:pk>/revoquer/", pages.revoke_device),
+    path("appli/", pages.install),
+    path("relier/", appairage.link_page),
     path("sante/", pages.health),
 
     path("api/version", api.version),
@@ -31,6 +33,9 @@ urlpatterns = [
 
     path("api/v1/ping", upload.ping),
     path("api/v1/games", upload.games),
+    path("api/v1/delier", upload.unlink),
+    path("api/v1/appairage/", appairage.start),
+    path("api/v1/appairage/attente/", appairage.wait),
 ]
 if settings.JD_ADMIN:
     from django.contrib import admin
