@@ -662,11 +662,11 @@ def test_only_one_copy_runs(tmp_path):
     home.mkdir()
     first = start(home)
     try:
-        wait_for(lambda: first.poll() is not None or os.path.exists(str(home / "ouverte.json")), 30)
+        wait_for(lambda: first.poll() is not None or os.path.exists(str(home / "ouverte.json")), 120)   # Mac de GitHub, lent
         assert first.poll() is None, first.stdout.read()
         port = settings.read_json(str(home / "ouverte.json"))["port"]
         second = start(home, "jungle-diff://relier?site=https://site.example")
-        assert second.wait(30) == 0 and "déjà ouverte" in second.stdout.read()
+        assert second.wait(120) == 0 and "déjà ouverte" in second.stdout.read()
         view = call(port, "GET", "/api/petite")[1]
         assert view["ecran"] == "confirmer" and view["hote"] == "site.example"        # le lien est arrivé à la première
         assert call(port, "GET", "/api/version")[1]["demo"] is True
