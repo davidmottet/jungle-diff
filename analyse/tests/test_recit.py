@@ -7,7 +7,7 @@ import re
 import pytest
 
 import partie
-from analyse import recit, style
+from analyse import brief, recit, style
 
 KINDS = ("ouverture", "tour", "avantage", "sommet", "bascule", "objectif", "moment", "equilibre", "garder")
 AXES = {"verdict": {"case": "avance_rendue", "title": "Tu étais devant jusqu'à 12:00.", "figures": []},
@@ -119,3 +119,12 @@ def test_another_role_gets_no_jungle_slide(games):
     other = next(p["champion"] for p in a["players"] if p["team"] == a["me"]["team"] and p["champion"] != a["me"]["champion"])
     ids = [s["id"] for s in recit.build(dict(a, me=dict(a["me"], champion=other)), d, None)["slides"]]
     assert not [i for i in ids if i.startswith(("tour", "avantage", "sommet", "objectif"))]
+
+
+def test_the_summary_carries_the_story():
+    """La réponse du résumé porte la story ; elle finit sur ce que le résumé dit de travailler."""
+    doc = partie.full(partie.releve(partie.LongGame(seed=2, minutes=24)))
+    b = brief.payload("a", dict(doc["meta"], status="done"), doc["analysis"], [])["brief"]
+    last = b["story"]["slides"][-1]
+    assert last["id"] == "garder" and b["axes"]["main"]["do"]["text"] in [q["text"] for q in last["lines"]]
+    assert brief.payload("a", {"status": "recording"}, None, [])["brief"]["story"] is None

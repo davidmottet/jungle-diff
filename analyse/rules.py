@@ -46,7 +46,7 @@ def _identity() -> dict:
             "Ton pseudo est retenu la première fois que tu te désignes dans un débrief. Tu peux aussi l'écrire toi-même "
             "sur la page d'accueil, dans « Préparation »."]},
         {"q": "Et si elle se trompe, ou si je regarde la partie de quelqu'un d'autre ?", "a": [
-            "En haut du débrief, clique sur « Changer » à côté de « Tu jouais », puis choisis le bon joueur parmi les dix. "
+            "En bas du Résumé, clique sur « Ce n'est pas toi ? », puis choisis le bon joueur parmi les dix. "
             "Tout le débrief est refait de son point de vue : conclusion, bilan, moments clés.",
             "Ton dernier choix devient le pseudo retenu pour les prochaines captures."]},
         {"q": "Et si je n'ai pas joué jungle ?", "a": [

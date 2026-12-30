@@ -184,7 +184,7 @@ class _Story:
             lines.append({"tone": "even", "label": "À égalité", "text": even[0]["text"]})
         if main:
             lines.append({"tone": "bad", "label": "Pour aller plus haut" if main.get("more") else "À travailler", "text": main["title"] + "."})
-            lines.append({"tone": "next", "label": "La prochaine fois", "text": main["do"]["text"]})
+            lines.append({"tone": "next", "label": main["do"].get("label") or "La prochaine fois", "text": main["do"]["text"]})
         self.add("garder", "even", "Et maintenant", "Ce que tu gardes, ce que tu travailles." if len(lines) > 1 else "C'était ta partie.",
                  None if lines else "Le détail est dans la vue Avancé.", "bilan", lines=lines)
 

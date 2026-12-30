@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from . import axes, style
+from . import axes, recit, style
 from .economy import UNSPENT
 from .geo import fmt_time
 from .jungle import EARLY_END
@@ -882,7 +882,7 @@ def _duel_rows(d: dict, mine: dict, theirs: dict) -> dict | None:
 
 def _blank(meta: dict, stage: str) -> dict:
     return {"v": FORMAT, "id": meta.get("id"), "stage": stage, "case": None, "result": None, "title": None, "sub": None,
-            "made": None, "good": None, "bad": None, "axes": None, "goal": None, "last": None, "note": None, "missing": None,
+            "made": None, "good": None, "bad": None, "axes": None, "story": None, "goal": None, "last": None, "note": None, "missing": None,
             "action": None, "details": None, "pending": False, "full": None, "simulated": bool(meta.get("simulated"))}
 
 
@@ -1296,6 +1296,7 @@ def payload(sid: str, meta: dict | None, analysis: dict | None, history_rows: li
     history = _before(history_rows, meta, sid)
     if status == "done":
         b, past, d = _compose(meta, analysis if isinstance(analysis, dict) else {}, history, rank)
+        b["story"] = recit.build(analysis, d, b["axes"])
         return _answer("complet", b, past, d, sid)
     pending = status in ("recording", "captured")
     if any(p.get("gold") is not None or p.get("win") is not None for p in _players(meta)):
