@@ -102,7 +102,7 @@ def test_what_the_pages_share_stays_the_same_on_both_sides():
 
 
 def test_the_site_does_not_need_the_home_page_of_the_plugin():
-    for name in ("app.js", "style.js", "brief.js"):
+    for name in ("app.js", "carte.js", "resume.js", "style.js"):
         script = web("analyse", "web", name)
         assert "accueil.css" not in script and "renderHome()" not in script
     assert not os.path.exists(os.path.join(ROOT, "analyse", "web", "index.html"))

@@ -23,6 +23,8 @@ from django.db.models import Exists, F, OuterRef, Q, Sum
 
 TEAMS = ("blue", "red")
 ROLES = ("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY")
+RANKS = [("iron", "Fer"), ("bronze", "Bronze"), ("silver", "Argent"), ("gold", "Or"), ("platinum", "Platine"),
+         ("emerald", "Émeraude"), ("diamond", "Diamant"), ("master", "Maître et plus")]
 KINDS = ("fight", "objective", "building")
 VERDICTS = ("good", "bad", "even")
 CASES = ("died", "died_first", "died_late", "present", "absent_near", "absent_far", "dead_before", "unknown")
@@ -41,10 +43,14 @@ class User(AbstractUser):
     """Un compte. Le site n'a pas besoin d'adresse e-mail et n'en demande pas."""
     #: posé avec un mot de passe provisoire : rien d'autre n'est possible tant qu'il n'a pas été changé
     must_change_password = models.BooleanField("mot de passe à changer", default=False)
+    #: choisi à la main, vide si la personne ne l'a pas dit : ne sert qu'à choisir des conseils à sa portée
+    rank = models.CharField("rang", max_length=10, blank=True, default="", db_default="", choices=RANKS)
     REQUIRED_FIELDS: list[str] = []
 
     class Meta:
         verbose_name = "compte"
+        constraints = [models.CheckConstraint(condition=Q(rank__in=["", *(code for code, _name in RANKS)]),
+                                              name="compte_rang")]
 
     def lock(self) -> None:
         """À appeler dans une transaction : les écritures d'un même compte passent l'une après l'autre."""

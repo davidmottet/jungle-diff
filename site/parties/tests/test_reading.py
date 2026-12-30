@@ -59,6 +59,25 @@ class Reading(SiteTest):
         for query in ("page=-1", "page=999999", "page=x", "page=٣", "win=x", "champion=%00", "champion=' OR 1=1"):
             self.assertEqual(self.client.get("/api/games?" + query).status_code, 200)
 
+    def test_each_game_says_what_to_work_on(self):
+        """L'axe d'une partie et la tendance viennent de toutes tes parties, même avec un filtre, et du rang choisi."""
+        lap = [225, 6, True, 200, 6, True, 25, 20, None, 6, 15, 15]          # fini 25 s après l'autre, trou de 20 s
+        mes = {"v": 1, "src": ["minutes", 0.8, True], "clear": lap, "camps": [0.4, 0.4, 60, 60, 20, 20, None],
+               "adv": [[310 + 200 * k, "kill", "garde", None, 100, 0, 0] for k in range(2)]}
+        for n in range(2, 8):
+            game = self.stored(n)
+            game.digest = {"v": 2, "order": game.order, "created": 1.8e9 + n, "length": 1800.0, "champion": "LeeSin",
+                           "champion_name": "Lee Sin", "role": "JUNGLE", "jungle": True, "win": False, "rival": "Vi",
+                           "rival_name": "Vi", "exact": True, "cut": False, "kda": [4, 4, 6], "axes": {}, "mes": mes}
+            game.save(update_fields=["digest"])
+        data = self.client.get("/api/games").json()
+        axis = {g["id"]: g["axis"] for g in data["games"]}
+        self.assertEqual(axis[str(game.pk)], {"id": "clear", "name": "Ton premier tour"})
+        self.assertIn(" 12 gardés", data["trend"]["text"])                   # la partie du départ en a un, sans suite visible
+        few = self.client.get("/api/games?win=1").json()
+        self.assertEqual(few["trend"], data["trend"])
+        self.assertTrue(all(g["axis"] == axis[g["id"]] for g in few["games"]))
+
     def test_style_rules_version(self):
         style = self.client.get("/api/style?role=all").json()
         self.assertIn("style", style)
@@ -78,7 +97,7 @@ class Reading(SiteTest):
         page = self.client.get("/").content.decode()
         self.assertIn('data-site="1"', page)
         self.assertRegex(page, r'<meta name="csrf-token" content="\w{64}">')
-        for name in ("app", "style", "brief", "site"):
+        for name in ("app", "style", "carte", "resume", "site"):
             self.assertRegex(page, r'src="/static/%s\.\w+\.js"' % name)
 
 

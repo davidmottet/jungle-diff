@@ -15,6 +15,7 @@ async function renderSiteHome() {
   document.title = "Jungle Diff";
   const preview = h("section", {class: "card lead style-preview", hidden: true, "aria-label": "Ton style de jeu"});
   const who = h("div", {hidden: true});
+  const trend = h("p", {class: "site-trend", hidden: true});
   const list = h("div", {class: "sessions"});
   const status = h("p", {class: "small muted", role: "status"});
   const champion = h("select", {"aria-label": "Champion",
@@ -60,7 +61,7 @@ async function renderSiteHome() {
     if (!data.all) { put($app, welcome(data.devices)); return; }
     if (waiting > data.pending) loadStyle();       // une analyse vient de finir : ton style de jeu a pu changer
     waiting = data.pending;
-    if (!shown) { put($app, h("div", {class: "stack site-home"}, who, preview, games)); shown = true; }
+    if (!shown) { put($app, h("div", {class: "stack site-home"}, who, trend, preview, games)); shown = true; }
     if (view.champion && !data.champions.some(c => c.champion === view.champion)) {
       view.champion = "";
       load();
@@ -75,6 +76,9 @@ async function renderSiteHome() {
       listed = names;
     }
     champion.value = view.champion;
+    // Ce qui revient d'une partie à l'autre : la phrase vient du serveur.
+    trend.hidden = !(data.trend && data.trend.text);
+    trend.textContent = trend.hidden ? "" : (data.trend.short || data.trend.text).replace(/(\d) /g, "$1\u00a0");
     status.textContent = view.champion || view.win ? plural(data.total, "partie", "parties") + " sur " + data.all
         : plural(data.all, "partie", "parties");
     if (data.pending) status.append(" · " + plural(data.pending, "analyse en cours", "analyses en cours"));
@@ -120,21 +124,22 @@ async function renderSiteHome() {
       bits.push(m.won ? plural(m.won, "moment clé gagné", "moments clés gagnés") + (m.lost ? ", " + m.lost
           + (m.lost > 1 ? " perdus" : " perdu") : "") : plural(m.lost, "moment clé perdu", "moments clés perdus"));
     }
-    return h("div", {class: "session"},
+    return h("div", {class: "session" + (g.win === true ? " won" : g.win === false ? " lost" : "")},
       g.champion ? face(g.id, g.champion, g.champion_name) : h("span", {class: "face", "aria-hidden": "true",
           text: "–"}),
       h("div", {}, h("div", {class: "session-title"}, h("a", {class: "game-link", href: "#/d/" + g.id, text: name}),
           result ? h("span", {class: "verdict"}, h("span", {class: "mark " + result[0], "aria-hidden": "true",
               text: result[1]}), result[2]) : null,
           known(g.kills) ? h("span", {class: "kda", title: "éliminations / morts / assistances",
-              text: g.kills + " / " + g.deaths + " / " + g.assists}) : null,
+              "aria-label": g.kills + " éliminations, " + g.deaths + " morts, " + g.assists + " assistances", role: "img"},
+              h("span", {class: "k", text: g.kills}), " / ", h("span", {class: "d", text: g.deaths}), " / ",
+              h("span", {class: "a", text: g.assists})) : null,
           TAGS[g.analysis] ? h("span", {class: "tag" + (g.analysis === "failed" ? "" : " br-live"),
               text: TAGS[g.analysis]}) : null,
           g.simulated ? h("span", {class: "tag", text: "partie simulée"}) : null),
-        h("div", {class: "small muted", text: bits.join(" · ")})),
+        h("div", {class: "small muted", text: bits.join(" · ")}),
+        g.axis && g.axis.name ? h("p", {class: "session-axis small"}, "À travailler : ", h("strong", {text: g.axis.name})) : null),
       h("div", {class: "row"},
-        h("a", {class: "button quiet", href: "#/bref/" + g.id, text: "Résumé court",
-            "aria-label": "Résumé court : " + name + ", " + fmtDate(g.created)}),
         h("button", {class: "quiet", text: "Supprimer",
             "aria-label": "Supprimer la partie : " + name + ", " + fmtDate(g.created), onclick: async e => {
           if (!confirm("Supprimer cette partie du site ?\n\n"
@@ -169,12 +174,12 @@ async function renderSiteHome() {
         link("Voir les premiers chiffres"));
       return;
     }
-    const pr = st.priority && st.priority.found ? st.priority : null;
+    const work = data.axes && data.axes.follow;
     put(preview, h("h2", {text: "Ton style de jeu"}),
       st.portrait ? h("p", {class: "headline", text: st.portrait.text}) : null,
       st.portrait && st.portrait.way ? h("p", {text: st.portrait.way}) : null,
-      pr ? h("p", {}, h("strong", {text: "À travailler en premier : "}),
-          pr.title.charAt(0).toLowerCase() + pr.title.slice(1).replace(/\.$/, "") + ".") : null,
+      work ? h("p", {}, h("strong", {text: "À travailler en premier : "}),
+          work.name.charAt(0).toLowerCase() + work.name.slice(1) + ".") : null,
       h("p", {class: "small muted", text: "D'après " + plural(st.games, "partie", "parties")
           + " en jungle : " + plural(st.wins, "victoire", "victoires")
         + ", " + plural(st.losses, "défaite", "défaites")

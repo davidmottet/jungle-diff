@@ -34,9 +34,10 @@ def test_the_page_runs_under_a_strict_policy(running):      # noqa: F811
     conn.close()
     assert "script-src 'self'" in policy and "style-src 'self'" in policy and "unsafe" not in policy
     assert not re.search(r"\son\w+=|\sstyle=|<style|https?://", page) and "<script>" not in page
-    for name in ("app.js", "style.js", "brief.js", "accueil.js", "style.css", "style-page.css", "brief.css", "accueil.css"):
+    for name in ("app.js", "carte.js", "resume.js", "style.js", "accueil.js", "style.css", "style-page.css", "resume.css",
+                 "accueil.css"):
         assert '"/static/%s"' % name in page
-    for name in ("app.js", "style.js", "brief.js"):
+    for name in ("app.js", "carte.js", "resume.js", "style.js"):
         script = open(os.path.join(pont.web_dir(), name), encoding="utf-8").read()
         assert "innerHTML" not in script and "insertAdjacentHTML" not in script and "eval(" not in script
 

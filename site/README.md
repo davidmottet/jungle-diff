@@ -235,6 +235,14 @@ l'ancienne version ne démarre pas, remets la copie faite juste avant avec `scri
 Sur ta machine, sans `.env`, c'est `git pull` puis `docker compose up -d --build --remove-orphans`.
 Chaque mise à jour laisse d'anciennes images : `docker image prune -f` les efface.
 
+### Passer à la version 0.9
+
+`scripts/update.sh` suffit : il n'y a rien à ajouter dans `.env`. Les règles ont changé : toutes les parties sont réanalysées pendant que
+le site tourne, une par une. L'appli du Mac n'a pas besoin d'être mise à jour.
+
+Une colonne s'ajoute aux comptes, `rank` (le rang choisi dans les réglages, vide au départ). **Revenir à la 0.8.0** marche avec
+`scripts/update.sh VERSION` : elle ignore cette colonne et refait les analyses avec ses propres règles.
+
 ### Passer à la version 0.8
 
 `scripts/update.sh` suffit : il n'y a rien à ajouter dans `.env`. Cette version relie la petite appli en un clic.
@@ -369,6 +377,7 @@ Ces tests n'ont besoin que des dossiers `site/` et `analyse/`. Ceux de l'analyse
 | Ce que lisent les pages | `parties/api.py` |
 | Les tables | `parties/models.py`, `parties/tables.py` |
 | Les pages de comptes et d'appareils | `parties/templates/`, `static/` |
+| Le logo, le menu et le pied de page | `parties/templates/base.html` et `logo.html`, `static/menu.js` |
 | Les pages du débrief | `../analyse/web/` |
 | Les réglages, le numéro de version du site | `config/` |
 

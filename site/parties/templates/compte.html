@@ -2,6 +2,23 @@
 {% block title %}Ton compte · Jungle Diff{% endblock %}
 {% block content %}<h1>Ton compte</h1>
 <section class="card">
+  <h2>Ton jeu</h2>
+  <p class="play-label">Ton rôle</p>
+  <ul class="roles">{% for code, word, ready in roles %}
+    <li{% if not ready %} class="off"{% endif %}>{% include "logo.html" with role=code word=word %}<span class="sr">{% if ready %} : c'est le tien{% else %} : pas encore disponible{% endif %}</span></li>{% endfor %}
+  </ul>
+  <p class="small muted">Le site ne sait analyser que la jungle pour l'instant. Le logo suivra ton rôle.</p>
+  <form method="post" action="/compte/jeu/" class="form">{% csrf_token %}
+    {% include "champ.html" with field=play_form.rank %}
+    <p class="small muted">Il sert à choisir des conseils à ta portée, jamais à te noter. Si les rangs viennent d'être remis à
+    zéro, garde celui d'avant.</p>
+    <button class="primary">Enregistrer</button>
+  </form>
+  <h3>Qui tu joues</h3>
+  <p class="small muted">C'est l'appli qui te reconnaît dans une partie. Ton pseudo ne quitte pas ton ordinateur : le site ne
+  l'a pas. Si l'appli ne te trouve pas, le site te demande une fois quel champion tu jouais.</p>
+</section>
+<section class="card">
   <h2>{{ user.get_username }}</h2>
   <p>{{ games }} partie{{ games|pluralize }} sur {{ max_games }} au plus, {{ megabytes }} Mo sur
   {{ max_megabytes }}.</p>

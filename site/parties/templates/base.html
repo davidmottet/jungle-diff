@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>{% block title %}Jungle Diff{% endblock %}</title>
 <link rel="icon" href="{% static 'site-icon.svg' %}" type="image/svg+xml">
@@ -11,22 +11,25 @@
 {% block head %}{% endblock %}</head>
 <body{% block body_attrs %}{% endblock %}>
 <header class="top">
-  <a class="brand" href="/#/">Jungle Diff</a>
-{% block header %}{% if not bare and user.is_authenticated and not user.must_change_password %}  <nav class="top-nav" aria-label="Pages">
-    <a class="top-link" href="/#/">Tes parties</a>
-    <a class="top-link" href="/#/style">Style de jeu</a>
-    <a class="top-link" href="/#/regles">Règles et FAQ</a>
-  </nav>
-{% endif %}{% endblock %}{% if not bare and user.is_authenticated %}  <nav class="site-nav" aria-label="Site">
-{% if not user.must_change_password %}    <a href="/appareils/"{% if here == "appareils" %} aria-current="page"{% endif %}>Appareils</a>
-    <a href="/compte/"{% if here == "compte" %} aria-current="page"{% endif %}>Compte</a>
-{% endif %}    <form method="post" action="/deconnexion/">{% csrf_token %}<button class="quiet">Se déconnecter</button></form>
-  </nav>
+  <a class="brand" href="/#/" aria-label="Jungle Diff, tes parties">{% include "logo.html" with role="JUNGLE" %}</a>
+{% block header %}{% endblock %}{% if not bare and user.is_authenticated %}  <details class="user-menu" id="user-menu">
+    <summary><span class="user-name">{{ user.get_username }}</span><span class="avatar" aria-hidden="true">{{ user.get_username|first|upper }}</span></summary>
+    <nav class="user-links" aria-label="Ton menu">
+{% if not user.must_change_password %}      <a href="/compte/"{% if here == "compte" %} aria-current="page"{% endif %}>Compte</a>
+      <a href="/appareils/"{% if here == "appareils" %} aria-current="page"{% endif %}>Appareils</a>
+      <a class="top-link" href="/#/style">Style de jeu</a>
+      <a class="top-link" href="/#/regles">Règles et FAQ</a>
+{% endif %}      <form method="post" action="/deconnexion/">{% csrf_token %}<button>Se déconnecter</button></form>
+    </nav>
+  </details>
 {% endif %}</header>
 {% block main %}<main class="page{% block page_class %}{% endblock %}">
-{% if not bare %}{% for message in messages %}  <p class="banner" role="status">{{ message }}</p>
+{% if not bare %}{% if here and not user.must_change_password %}  <a class="page-back" href="/#/">← Tes parties</a>
+{% endif %}{% for message in messages %}  <p class="banner" role="status">{{ message }}</p>
 {% endfor %}{% endif %}{% block content %}{% endblock %}
 </main>{% endblock %}
+<footer class="foot"><span>Jungle Diff</span> <span id="version">version {{ site_version }}</span></footer>
 {% block scripts %}<script src="{% static 'site-pages.js' %}"></script>{% endblock %}
+<script src="{% static 'menu.js' %}"></script>
 </body>
 </html>

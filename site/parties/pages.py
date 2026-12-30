@@ -26,7 +26,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from . import api, appairage, errors, journal, limits
 from .middleware import allowed_with_temporary_password
-from .models import Device, EventKind, Releve, User
+from .models import RANKS, Device, EventKind, Releve, User
 
 log = logging.getLogger(__name__)
 QUARTER = 900
@@ -225,10 +225,21 @@ class DeleteForm(forms.Form):
                               error_messages={"required": "Coche la case pour confirmer."})
 
 
-def _account(request, status: int = 200, password=None, delete=None):
+class PlayForm(forms.Form):
+    rank = forms.ChoiceField(label="Ton rang habituel", required=False, choices=[("", "Je ne le dis pas"), *RANKS],
+                             error_messages={"invalid_choice": "Choisis un rang de la liste."})
+
+
+#: les rôles, dans l'ordre du jeu : le code, le mot du logo, et si le site sait l'analyser
+ROLE_LOGOS = [("TOP", "top", False), ("JUNGLE", "jungle", True), ("MIDDLE", "mid", False), ("BOTTOM", "adc", False),
+              ("UTILITY", "support", False)]
+
+
+def _account(request, status: int = 200, password=None, delete=None, play=None):
     usage = request.user.usage()
     return render(request, "compte.html", {
         "here": "compte",
+        "play_form": play or PlayForm(initial={"rank": request.user.rank}, prefix="jeu"), "roles": ROLE_LOGOS,
         "password_form": password or PasswordForm(request.user), "delete_form": delete or DeleteForm(prefix="fin"),
         "games": usage["games"], "max_games": settings.JD_MAX_GAMES,
         "events": journal.recent(request.user), "refused": journal.refused(request.user),
@@ -240,6 +251,17 @@ def _account(request, status: int = 200, password=None, delete=None):
 @require_GET
 def account(request):
     return _account(request)
+
+
+@require_POST
+def play_settings(request):
+    form = PlayForm(request.POST, prefix="jeu")
+    if not form.is_valid():
+        return _account(request, 400, play=form)
+    request.user.rank = form.cleaned_data["rank"]
+    request.user.save(update_fields=["rank"])
+    messages.success(request, "C'est noté.")
+    return redirect("/compte/")
 
 
 def too_many_passwords(request):
@@ -335,7 +357,7 @@ def _archive(user):
         def add(name, value):
             z.writestr(name, value if isinstance(value, bytes) else json.dumps(value, ensure_ascii=False, indent=2))
         add("compte.json", {
-            "nom": user.get_username(), "cree": user.date_joined.isoformat(),
+            "nom": user.get_username(), "rang": user.rank, "cree": user.date_joined.isoformat(),
             "appareils": [{"nom": d.name, "debut_du_jeton": d.prefix, "cree": d.created.isoformat(),
                            "dernier_envoi": d.last_used and d.last_used.isoformat(),
                            "revoque": d.revoked and d.revoked.isoformat()} for d in user.devices.all()],

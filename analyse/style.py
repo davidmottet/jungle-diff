@@ -19,13 +19,15 @@ import os
 import re
 import statistics
 
+from . import avance
 from .economy import UNSPENT, UNSPENT_AT_DEATH
 from .geo import fmt_time
 from .jungle import EARLY_END
+from .mesures import RIVAL_SEEN
 from .scoreboard import SAME
 from .story import _join, _pl, _po
 
-FORMAT = 1
+FORMAT = 2                 # 2 : avec les mesures de la jungle (`mes`) ; un résumé au format 1 se lit encore, sans elles
 MIN_LENGTH = 600.0         # une partie plus courte (abandon, remake) ne dit rien d'un style
 CUT_S = 60.0               # une capture arrêtée plus d'une minute avant la fin est une capture incomplète
 MIN_GAMES = 5              # en dessous, seuls les chiffres bruts sont montrés
@@ -38,13 +40,11 @@ RARE_EVENTS = 20           # … sur au moins vingt passages
 SIDE_MARGIN = 0.05         # temps par côté : entre 45 et 55 %, aucun côté ne l'emporte
 EARLY_SAME = 200           # po d'écart à 14:00 : en dessous, égalité
 REPEAT = 2                 # une erreur compte dans une partie si elle y arrive au moins deux fois
-LEAST_LOST = 3             # moments perdus qu'il faut dans une partie pour dire où tu étais
 SPLIT_GAMES = 5            # victoires et défaites (ou parties récentes et précédentes) : au moins cinq de chaque
 SPLIT_SHARE = 0.75         # le chiffre est plus haut dans au moins trois comparaisons sur quatre…
 SPLIT_Z = 2.0              # … et l'écart dépasse ce que le hasard produit d'habitude avec si peu de parties
 RECENT_MAX = 10            # « dernières parties » : le tiers le plus récent, entre SPLIT_GAMES et dix
-PROOFS = 3                 # parties à revoir données en preuve
-MAX_BYTES = 6000           # taille d'un résumé de partie
+MAX_BYTES = 8000           # taille d'un résumé de partie
 
 ROLES = ("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY")
 LANES = ("top", "mid", "bot")
@@ -177,6 +177,7 @@ def _digest(meta: dict, a: dict) -> dict | None:
         "rival_paid": len(other_side.get("chains") or []) if other_side else None,
         "rival_lost": [sum(1 for v in their_lost if case(v) == "absent_far"), len(their_lost)] if other_side else None,
         "unspent": None if whole else unspent, "path": _path(a, me, team, foe) if board.get("jungle") else None,
+        "mes": _measures(a, me, team) if board.get("jungle") else None,
     }
 
 
@@ -200,6 +201,49 @@ def _path(a: dict, me: str, team: str, foe: str) -> dict | None:
         else None,
         "camps": len(camps), "enemy_camps": sum(1 for v in camps if v["enemy"]),
         "top_share": round(zones["side_share"]["top"], 3) if (zones.get("seen") or 0) > 120 else None,
+    }
+
+
+def _measures(a: dict, me: str, team: str) -> dict | None:
+    """Les mesures de la jungle, réduites à ce qu'il faut pour choisir quoi travailler (voir `mesures` et `avance`)."""
+    m = ((a.get("measures") or {}).get("teams") or {}).get(team) or {}
+    v = ((a.get("advantage") or {}).get("teams") or {}).get(team) or {}
+    if m.get("who") != me:
+        return None
+    clear, camps, series = m["clear"], m["camps"], v.get("series")
+    run = lambda r: [r["t1"], r["count"], r["done4"]] if r else [None, None, None]                    # noqa: E731
+    waits = {"top": 0.0, "bot": 0.0}
+    for w in camps["waits"]:
+        waits[w["side"]] += w["t1"] - w["t0"]
+    side = max(waits, key=waits.get)
+    farm = camps["cs14"] if None not in camps["cs14"].values() else camps["cs10"]
+    lead = [None, None]
+    if series:
+        at = [g for t, g in zip(series["t"], series["gold"]) if t <= EARLY_END + 1]
+        lead = [at[-1] if series["t"][-1] >= EARLY_END - 1 else None, series["gold"][-1]]
+    peak, fall = v.get("peak"), v.get("descent")
+    mine, theirs = clear["me"] or {}, clear["rival"] or {}
+    gaps = (a["measures"]["rhythm"] != "normal", (m["seen"]["rival"] or 0) < RIVAL_SEEN)
+    return {
+        "v": 1, "src": [v.get("source") or "none", m["seen"]["rival"], bool(a.get("exact_deaths"))],
+        "clear": run(mine) + run(theirs) + [clear["gap"], mine.get("gap_max"), mine.get("stopped_by"), clear["at"],
+                                            mine.get("camp_time"), theirs.get("camp_time")],
+        "camps": [camps["standing"]["me"], camps["standing"]["rival"], farm["me"], farm["rival"], camps["done"]["me"],
+                  camps["done"]["rival"], side if waits[side] >= 2 * min(waits.values()) and waits[side] >= 180 else None],
+        "idle": [[i["t0"], i["t1"] - i["t0"], len(i["up"])] for i in m["idle"] if i["t0"] < EARLY_END][:6],
+        "backs": [[b["t"], b["gold"], b["missed"]] for b in m["backs"] if b["t"] < EARLY_END][:12],
+        "deaths": [[d["t"], d["gold"]] for d in m["deaths"]][:24],
+        "ganks": [[g["t0"], g["lane"], g["result"], len(g["up"]), round(g["t1"] - g["t0"])]
+                  for g in m["ganks"] if g["t0"] < EARLY_END][:16],
+        "behind": [[b["t"], b["case"], b["left"]] for b in m["behind"]][:8],
+        "obj": [[o["t"], o["type"], int(o["ours"]), o["me"]["state"], o["alive"]["us"], o["alive"]["them"], o["me"]["died"]]
+                for o in m["objectives"]][:14],
+        "adv": [[g["t1"], g["from"], g["verdict"], g["cause"], g["delta"], int(g["costly"]), g["gold0"]] for g in v.get("list") or []][:16],
+        "peak": [peak["t"], peak["gold"], peak["team_gold"], int(peak["carry"])] if peak else None,
+        "descent": [fall["t0"], fall["t1"], fall["gold0"], fall["gold1"], fall["cause"]] if fall else None,
+        "lead": lead, "wards": [m["wards"]["control"]["me"], m["wards"]["control"]["rival"]],
+        "why": {"camps": "rythme" if gaps[0] else camps["why"], "rival": "rival_non_vu" if gaps[1] else None, "or": v.get("why"),
+                "clear": clear["why"]},
     }
 
 
@@ -252,7 +296,7 @@ def _pair(v, lo: float, hi: float) -> list | None:
 
 def _clean(d) -> dict | None:
     """Le résumé ramené à la forme attendue : absent ou incohérent devient None."""
-    if not isinstance(d, dict) or d.get("v") != FORMAT or isinstance(d.get("v"), bool):
+    if not isinstance(d, dict) or d.get("v") not in (1, FORMAT) or isinstance(d.get("v"), bool):
         return None
     champion, length = _text(d.get("champion")), _num(d.get("length"), MIN_LENGTH, 36000)
     if not champion or length is None:
@@ -287,6 +331,7 @@ def _clean(d) -> dict | None:
         "paid": _times(d.get("paid")), "rival_paid": _int(d.get("rival_paid"), 0, 500),
            "unspent": _times(d.get("unspent")),
         "path": _clean_path(d.get("path")) if jungle else None,
+        "mes": _clean_measures(d.get("mes")) if jungle else None,
     }
     return out
 
@@ -304,6 +349,61 @@ def _clean_path(p) -> dict | None:
             "contact_kills": _int(p.get("contact_kills"), 0, 500),
             "rival_contacts": _int(p.get("rival_contacts"), 0, 500), "camps": _int(p.get("camps"), 0, 500),
             "enemy_camps": _int(p.get("enemy_camps"), 0, 500), "top_share": _num(p.get("top_share"), 0, 1)}
+
+
+_T = (0, 36000)
+_CUTS = ("lane", "combat", "mort", "base", "capture")
+_WHYS = ("rival_non_vu", "trop_peu_vu", "coupe", "camps_differents", "rythme", "trop_court", "sans_or", "sans_evenements")
+_RUN = [_T, (1, 6), bool]
+#: ce que chaque liste contient, case par case : des bornes, des mots permis ou un oui/non
+_MES_ONE = {
+    "src": [("minutes", "events", "none"), (0, 1), bool],
+    "clear": _RUN + _RUN + [(-600, 600), _T, _CUTS, (1, 6), _T, _T],
+    "camps": [(0, 1), (0, 1), (0, 1000), (0, 1000), (0, 200), (0, 200), ("top", "bot")],
+    "peak": [_T, (0, 1e5), (-2e5, 2e5), (0, 1)], "descent": [_T, _T, (-1e5, 1e5), (-1e5, 1e5), avance.CAUSES],
+    "lead": [(-1e5, 1e5), (-1e5, 1e5)], "wards": [(0, 200), (0, 200)],
+}
+#: les listes de listes : longueur la plus grande, cases, et celles sans lesquelles une ligne ne vaut rien
+_MES_MANY = {
+    "idle": (6, [_T, _T, (0, 6)], 2), "backs": (12, [_T, (0, 1e5), (0, 6)], 1),
+    "deaths": (24, [_T, (0, 1e5)], 1),
+    "ganks": (16, [_T, LANES, ("elimination", "assistance", "echange", "mort", "sans"), (0, 6), _T], 4),
+    "behind": (8, [_T, ("reparti", "sur_place", "pas_venu", "mort", "inconnu"), _T], 2),
+    "obj": (14, [_T, ("Dragon", "Horde", "Herald", "Baron", "Atakhan"), (0, 1), ("place", "retard", "loin", "mort", "inconnu"),
+                 (0, 5), (0, 5), _T], 4),
+    "adv": (16, [_T, avance.KINDS, ("creuse", "garde", "rendu", "inconnu"), avance.CAUSES, (-1e5, 1e5), (0, 1), (-1e5, 1e5)], 3),
+}
+
+
+def _cells(row, shape: list) -> list | None:
+    if not isinstance(row, list) or len(row) != len(shape):
+        return None
+    out = []
+    for v, want in zip(row, shape):
+        v = _flag(v) if want is bool else _one_of(v, want) if isinstance(want[0], str) else _num(v, *want)
+        out.append(round(v, 2) if isinstance(v, float) else v)
+    return out
+
+
+def _clean_measures(m) -> dict | None:
+    if not isinstance(m, dict) or m.get("v") != 1 or isinstance(m.get("v"), bool):
+        return None
+    out: dict = {"v": 1}
+    for key, shape in _MES_ONE.items():
+        out[key] = _cells(m.get(key), shape)
+    if out["src"] is None or out["clear"] is None or out["camps"] is None:
+        return None
+    for key, (most, shape, least) in _MES_MANY.items():
+        rows = [_cells(r, shape) for r in _list(m.get(key), most) or []]
+        out[key] = [r for r in rows if r is not None and None not in r[:least]]
+    for key in ("peak", "descent"):
+        if out[key] is not None and None in out[key][:4]:
+            out[key] = None
+    for key in ("lead", "wards"):
+        out[key] = out[key] or [None, None]
+    why = m.get("why") if isinstance(m.get("why"), dict) else {}
+    out["why"] = {key: _one_of(why.get(key), _WHYS) for key in ("camps", "rival", "or", "clear")}
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -667,94 +767,6 @@ def _trend(games: list[dict], metrics: list[tuple]) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# À travailler en premier
-# ---------------------------------------------------------------------------
-
-def _candidates(games: list[dict], axes: list[dict], rival: str) -> list[dict]:
-    """Les points suivis. Pour chacun, les parties où on peut le voir, et celles où il arrive (avec les heures).
-
-    Tous se comparent à la personne d'en face. L'or gardé reste donc une simple habitude : le débrief ne dit pas si
-    l'autre en fait autant.
-    """
-    out = []
-
-    def add(key, title, text, look, rows):
-        """rows : (partie, concernée ?, ampleur, heures, note)"""
-        hits = [r for r in rows if r[1]]
-        out.append({"key": key, "title": title, "text": text, "look": look, "n": len(rows), "rows": rows, "hits": hits})
-    by = {g["i"]: g for g in games}
-    for key, k, r, title, what, look in (
-            ("deaths_alone", 2, 0, "Tes morts sans allié à côté", "sans allié à proximité",
-             "Juste avant chaque mort : qui pouvait venir t'aider, et qu'est-ce que tu allais chercher là ?"),
-            ("deaths_tower", 3, 1, "Tes morts sous la tourelle adverse", "sous une tourelle adverse",
-             "Juste avant chaque mort : combien de temps restes-tu sous la tourelle, et pour quoi faire ?")):
-        rows = []
-        for g in games:
-            if g["rival_deaths"] is None or any(d[k] is None for d in g["deaths"]):
-                continue
-            times = [d[0] for d in g["deaths"] if d[k]]
-            rows.append((g["i"], len(times) >= REPEAT and len(times) > g["rival_deaths"][r], len(times), times,
-                         _pl(len(times), "mort", "morts") + " " + what))
-        add(key, title, "Tu meurs au moins %d fois %s, et plus souvent que %s," % (REPEAT, what, rival), look, rows)
-    add("paid", "Tes morts qui coûtent un objectif",
-        "Au moins %d de tes morts sont suivies d'un objectif ou d'une tourelle perdus avant ton retour, "
-        "plus que pour %s," % (REPEAT, rival),
-        "Avant chaque mort : quel objectif ou quelle tourelle pouvait tomber juste après ?",
-        [(g["i"], len(g["paid"]) >= REPEAT and len(g["paid"]) > g["rival_paid"], len(g["paid"]),
-          g["paid"], _pl(len(g["paid"]), "mort suivie d'une perte", "morts suivies d'une perte"))
-         for g in games if g["paid"] is not None and g["rival_paid"] is not None])
-    rows = []
-    for g in games:
-        if min(len(g["lost"] or []), (g["rival_lost"] or [0, 0])[1]) < LEAST_LOST:
-            continue
-        far = [t for t, case in g["lost"] if case == "absent_far"]
-        share, theirs = len(far) / len(g["lost"]), g["rival_lost"][0] / g["rival_lost"][1]
-        rows.append((g["i"], share >= HALF and share > theirs, share, far,
-                     "trop loin dans %d des %d moments perdus" % (len(far), len(g["lost"]))))
-    add("far", "Être plus près quand ça se joue",
-        "Tu es trop loin pour intervenir dans au moins la moitié des moments que ton équipe perd, plus souvent que %s "
-        "dans les siens," % rival,
-        "Dans la minute qui précède chaque moment : de quel côté de la carte es-tu, et est-ce que quelque chose "
-        "l'annonçait ?", rows)
-    looks = {
-        "survival": ("Mourir moins", "Tu meurs plus que %s" % rival,
-                     "Prends tes morts une par une : combien d'adversaires autour de toi, combien d'alliés ?"),
-        "kp": ("Être plus souvent dans les éliminations", "Tu participes moins aux éliminations que %s" % rival,
-               "Regarde les éliminations de ton équipe sans toi : où étais-tu trente secondes plus tôt ?"),
-        "farm": ("Ton farm", "Tu farmes moins que %s" % rival,
-                 "Cherche les minutes où ton farm ne bouge pas : que fais-tu à la place ?"),
-        "objectives": ("Tes dégâts aux objectifs", "Tu fais moins de dégâts aux objectifs que %s" % rival,
-                       "Regarde chaque dragon, héraut, baron et tourelle : où es-tu quand il tombe ?"),
-        "vision": ("Ta vision", "Ton score de vision est plus bas que celui de %s" % rival,
-                   "Regarde où tu es une minute avant chaque objectif, et si une balise y est posée.")}
-    scale = {a["key"]: a for a in axes}
-    for key, (title, text, look) in looks.items():
-        if key in scale:
-            add(key, title, text, look, [
-                (r["i"], r["side"] == "behind", abs(r["gap"]), [d[0] for d in by[r["i"]]["deaths"]]
-                 if key == "survival" else [],
-                 r["text"]) for r in scale[key]["games"]])
-    return out
-
-
-def _priority(games: list[dict], axes: list[dict], rival: str) -> dict:
-    """UNE priorité : le point qui revient dans la plus grande part des parties. À égalité, l'ordre de _candidates."""
-    followed = [c for c in _candidates(games, axes, rival) if c["n"] >= max(MIN_GAMES, HALF * len(games))]
-    solid = [c for c in followed if _often(len(c["hits"]), c["n"])]
-    if not solid:
-        return {"found": False, "followed": len(followed)}
-    best = max(solid, key=lambda c: len(c["hits"]) / c["n"])          # max garde le premier en cas d'égalité
-    place = {g["i"]: k for k, g in enumerate(games)}
-    proofs = sorted(best["hits"], key=lambda r: (-r[2], -place[r[0]]))[:PROOFS]
-    last = best["rows"][-SPLIT_GAMES:]
-    return {"found": True, "followed": len(followed), "key": best["key"], "title": best["title"],
-            "text": "%s %s." % (best["text"], _games(len(best["hits"]), best["n"])), "look": best["look"],
-            "hits": len(best["hits"]), "n": best["n"], "games": [r[0] for r in best["hits"]],
-            "recent": [sum(1 for r in last if r[1]), len(last)] if best["n"] > len(last) else None,
-            "proofs": [{"i": r[0], "note": r[4], "times": r[3][:6]} for r in proofs]}
-
-
-# ---------------------------------------------------------------------------
 # Le portrait
 # ---------------------------------------------------------------------------
 
@@ -836,6 +848,11 @@ def _sorted(rows: list[dict]) -> list[dict]:
     return sorted(rows, key=lambda g: g["created"] or 0)
 
 
+def played(rows: list[dict]) -> list[dict]:
+    """Les parties lisibles, à partir de lignes {"id", "digest"}, dans l'ordre où elles ont été jouées."""
+    return _sorted([dict(d, id=r["id"]) for r, d in ((r, _clean(r.get("digest"))) for r in rows) if d])
+
+
 def build(digests: list[dict]) -> dict:
     """Le profil. Partout, une partie est désignée par sa place dans `digests` (« i », « games », « last »).
 
@@ -850,13 +867,12 @@ def build(digests: list[dict]) -> dict:
                enough=len(games) >= MIN_GAMES, order=[g["i"] for g in games], figures=_figures(games, all_jungle)
                if games else None,
                champions=_by_champion(games, all_jungle), portrait=None, axes=[], habits=[], varies=[], lost=None,
-               contrast=None, trend=None, priority=None)
+               contrast=None, trend=None)
     if not out["enough"]:
         return out
     axes, habits, metrics = _axes(games, all_jungle), _habits(games), _metrics(all_jungle, rival)
     out.update(portrait=_portrait(axes, habits, rival), axes=axes, habits=habits.found, varies=habits.varies,
-               lost=_lost_moments(games), contrast=_contrast(games, metrics), trend=_trend(games, metrics),
-               priority=_priority(games, axes, rival))
+               lost=_lost_moments(games), contrast=_contrast(games, metrics), trend=_trend(games, metrics))
     return out
 
 
@@ -867,9 +883,10 @@ def report(rows: list[dict], champion: str | None = None, role: str = "jungle",
     « games » est dans le même ordre que ce qu'a reçu build : les numéros du profil y renvoient.
     `skipped` : parties qui ne peuvent pas compter ({"id", "reason", …}), reprises telles quelles.
     """
-    known = [dict(d, id=r["id"]) for r, d in ((r, _clean(r.get("digest"))) for r in rows) if d]
+    known = played(rows)
     role = "all" if role == "all" else "jungle"
     in_role = [d for d in known if role == "all" or d["jungle"]]
+    from . import axes                             # `axes` se sert de ce module : on ne le charge qu'ici
     champions: dict[str, dict] = {}
     for d in in_role:
         c = champions.setdefault(d["champion"], {"champion": d["champion"], "champion_name": d["champion_name"],
@@ -884,6 +901,7 @@ def report(rows: list[dict], champion: str | None = None, role: str = "jungle",
         "filters": {"champion": champion or None, "role": role, "total": len(known),
                     "jungle": sum(1 for d in known if d["jungle"]),
                     "champions": sorted(champions.values(), key=lambda c: (-c["games"], c["champion_name"]))},
+        "axes": axes.overview(known),     # toutes tes parties en jungle : le même travail que sur chaque résumé
         "skipped": skipped or []}
 
 
