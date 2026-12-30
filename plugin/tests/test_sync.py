@@ -42,8 +42,35 @@ def test_the_code_is_kept_private(site):      # noqa: F811
     assert stat.S_IMODE(os.stat(sync.site_path()).st_mode) == 0o600
     assert sync.load_site()["token"] == TOKEN and app.outbox.state()["auto"] is False
     assert TOKEN not in json.dumps(app.outbox.state())
-    assert app.outbox.disconnect() == {"ok": True, "site": {"connected": False}}
+    assert app.outbox.disconnect() == {"ok": True, "site": {"connected": False}, "told": True} and site.unlinked == 1
     assert not os.path.exists(sync.site_path()) and app.outbox.set_auto(True)["ok"] is False
+
+
+def test_unlinking_tells_the_site_but_never_waits_for_it(site, monkeypatch):      # noqa: F811
+    app = server.App()
+
+    def leave() -> tuple[bool, float]:
+        assert app.outbox.connect(site.code)["ok"]
+        t0 = time.monotonic()
+        prepare()
+        out = app.outbox.disconnect()
+        assert out["ok"] is True and sync.load_site() is None                  # délié ici, quoi que dise le site
+        return out["told"], time.monotonic() - t0
+    prepare = lambda: None                                                                      # noqa: E731
+    assert leave()[0] is True and site.unlinked == 1
+    method, _path, headers = next(r for r in site.requests if r[1] == "/api/v1/delier")
+    assert method == "POST" and headers["Authorization"] == "Bearer " + TOKEN                    # lui, et aucun autre
+    assert app.outbox.disconnect()["told"] is True and site.unlinked == 1                        # rien à délier
+    for status, told in ((401, True), (404, False), (500, False), (302, False)):                 # déjà retiré ; site trop ancien
+        prepare = lambda: site.answers.append(("POST", status, {}, {"Location": "https://ailleurs.example/"}))      # noqa: B023, E731
+        assert leave()[0] is told, status
+    prepare = lambda: setattr(site, "alive", False)                                              # noqa: E731
+    assert leave()[0] is False
+    site.alive = True
+    monkeypatch.setattr(sync, "UNLINK_S", 0.3)
+    prepare = lambda: monkeypatch.setattr(sync, "request", lambda *a, **k: time.sleep(3) or {})        # noqa: E731
+    told, took = leave()
+    assert told is False and took < 2                                                            # un site qui traîne ne bloque rien
 
 
 def test_a_refused_or_wrong_address_is_not_saved(site):      # noqa: F811

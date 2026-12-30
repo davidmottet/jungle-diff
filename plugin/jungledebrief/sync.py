@@ -26,6 +26,7 @@ from .releve import uid_for
 
 PING_TIMEOUT = 10.0
 SEND_TIMEOUT = 90.0
+UNLINK_S = 5.0                          # « Délier » : le temps laissé au site pour retirer cet ordinateur, pas plus
 MAX_ANSWER = 4_000_000
 RETRY_S = (5.0, 30.0, 120.0, 600.0)     # délais avant de réessayer quand le site ne répond pas
 RETRY_AFTER_MAX = 3600.0
@@ -266,6 +267,22 @@ def ping(site: dict) -> dict:
     return data
 
 
+def _unlink(site: dict) -> bool:
+    """Demande au site de retirer cet ordinateur. À part : chercher l'adresse d'un site éteint peut prendre plus longtemps
+    que le délai d'une requête."""
+    done = []
+
+    def ask() -> None:
+        try:
+            done.append(request(site, "POST", "/api/v1/delier", b"{}", UNLINK_S, packed=False).get("ok") is True)
+        except SyncError as e:
+            done.append(e.status == 401)        # il ne connaît déjà plus ce jeton
+    thread = threading.Thread(target=ask, name="delier", daemon=True)
+    thread.start()
+    thread.join(UNLINK_S)
+    return done == [True]
+
+
 # ----------------------------------------------------------------- empreinte
 def content_key(meta: dict) -> str:
     """Change dès que la partie est relue, complétée, ou racontée du point de vue d'un autre joueur."""
@@ -333,6 +350,9 @@ class Outbox:
         return sum(1 for info in self.view(self._metas()).values() if info["state"] in TO_SEND)
 
     def disconnect(self) -> dict:
+        """Oublie le site ici d'abord, puis lui demande de retirer cet ordinateur. `told` : il l'a fait (vrai s'il n'y avait
+        rien à retirer). Un site muet ou trop ancien ne bloque rien : le jeton est déjà effacé d'ici."""
+        site = load_site()
         with self._site_lock:
             for path in (site_path(), site_path() + ".tmp"):
                 try:
@@ -340,7 +360,7 @@ class Outbox:
                 except FileNotFoundError:
                     pass
         self._drop_queue()
-        return {"ok": True, "site": self.state()}
+        return {"ok": True, "site": self.state(), "told": site is None or _unlink(site)}
 
     def _drop_queue(self) -> None:
         with self._cond:

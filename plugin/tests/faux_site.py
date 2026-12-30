@@ -25,6 +25,7 @@ class FakeSite:
         self.posts, self.requests, self.answers, self.games, self.alive = [], [], [], {}, True
         self.asked: list[dict] = []             # demandes pour relier un ordinateur : ce que la page montrerait
         self.token = TOKEN                      # révoqué ou remplacé par un test
+        self.unlinked = 0                       # ordinateurs retirés par « Délier » dans l'appli
         self.cut = 0                            # nombre de réponses à couper au milieu, comme une ligne qui lâche
         self.every = 0.05                       # intervalle demandé à l'appli entre deux questions
         site = self
@@ -64,6 +65,10 @@ class FakeSite:
                     return self.reply(status, data, headers, raw)
                 if self.path == "/api/v1/ping":
                     return self.reply(200, {"ok": True, "site": "Jungle Diff", "user": "compte", "device": "Mac"})
+                if self.path == "/api/v1/delier" and self.command == "POST":
+                    site.token = "jd_" + "0" * 43       # retiré : ce jeton ne vaut plus rien
+                    site.unlinked += 1
+                    return self.reply(200, {"ok": True})
                 if self.path == "/api/v1/games" and self.command == "GET":
                     return self.reply(200, {"games": [{"uid": u, "id": g["id"], "app_version": "x", "sent_at": 1}
                                                       for u, g in site.games.items()]})

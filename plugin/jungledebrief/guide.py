@@ -440,14 +440,17 @@ class Guide(session.Chain):
             self.link = None
         return out
 
-    def _do_delier(self, body: dict) -> None:
+    def _do_delier(self, body: dict) -> dict:
         self.pairing.cancel()
         self.last = self.target = None
         keep = {"site_address": self._address()}                        # pour le relier à nouveau sans rien retaper
         if self.app.outbox.left():
             keep["old_offered"] = False         # des parties n'étaient pas encore parties : elles seront proposées
         settings.save_config(keep)
-        self.app.outbox.disconnect()
+        told = self.app.outbox.disconnect()["told"]
+        return {"ok": True, "mot": "Cet ordinateur est délié, ici et sur ton site." if told else
+                "Cet ordinateur est délié ici, mais ton site n'a pas confirmé. Quand il répondra, retire-le aussi sur sa page "
+                "« Appareils »."}
 
     # -- préparer
     def _do_autoriser(self, body: dict) -> None:

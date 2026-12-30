@@ -97,8 +97,9 @@ def test_nothing_of_the_game_ever_reaches_the_window(small, site, sim_run):     
     w.watch(w.download(NUMBER))
 
     def done():
-        seen.append(json.dumps([w.view(), w.app.chain.options()], ensure_ascii=False))
-        return w.view()["ecran"] == "fini"
+        now = w.view()                                      # lu une seule fois : l'écran peut changer entre deux regards
+        seen.append(json.dumps([now, w.app.chain.options()], ensure_ascii=False))
+        return now["ecran"] == "fini"
     w.until(done, 250, "la fin")
     said = " ".join(seen)
     game = sim_run["game"]
@@ -394,7 +395,9 @@ def test_an_unlinked_computer(small, site):      # noqa: F811
 
 
 @pytest.mark.parametrize("answer,name", [
-    ((426, {"error": "x"}), "appli_ancienne"), ((400, {"error": "Cet envoi vient d'un plugin trop ancien : mets le plugin à jour."}), "appli_ancienne"),
+    ((426, {"error": "x"}), "appli_ancienne"),
+    ((403, {"error": "x", "code": "plugin_old"}), "appli_ancienne"),
+    ((400, {"error": "Cet envoi vient d'un plugin trop ancien : mets le plugin à jour."}), "appli_ancienne"),
     ((403, {"error": "Change d'abord ton mot de passe."}), "compte"), ((413, {"error": "Ton compte n'a plus de place."}), "refusee")])
 def test_what_the_site_can_refuse(small, site, answer, name):      # noqa: F811
     w = small
@@ -553,8 +556,13 @@ def test_refused_expired_and_the_pasted_code(small, site):      # noqa: F811
     assert w.do("adresse", texte=site.code)["ok"]                              # le secours
     w.see("preparation")
     assert w.app.chain.options()["relie"]["user"] == "compte"
-    w.do("delier")
+    out = w.do("delier")
     assert sync.load_site() is None and w.view()["ecran"] == "connexion"
+    assert out["ok"] and "ici et sur ton site" in out["mot"] and site.unlinked == 1
+    w.do("adresse", texte=site.code)
+    site.alive = False
+    out = w.do("delier")
+    assert out["ok"] and "n'a pas confirmé" in out["mot"] and w.view()["ecran"] == "connexion"
 
 
 # --------------------------------------------------------------------------- la fenêtre et ses protections

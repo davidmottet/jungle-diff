@@ -197,7 +197,7 @@ function draw() {
       h("h1", {tabindex: -1, text: tidy(s.title)}), s.strong && h("p", {class: "hote"}, h("strong", {text: s.strong})), h("p", {text: tidy(s.text)}),
       s.field && h("label", {class: "champ"}, s.field.label, h("input", {type: "text", value, placeholder: s.field.hint, autocomplete: "off", autocapitalize: "off",
         spellcheck: "false", "aria-describedby": "aide", onkeydown: e => { if (e.key === "Enter") act(s.button); }}), h("span", {id: "aide", text: s.field.note})),
-      error && h("p", {class: "erreur", role: "alert", text: tidy(error)}), note && h("p", {class: "petit note", role: "status", text: note}),
+      error && h("p", {class: "erreur", role: "alert", text: tidy(error)}), note && h("p", {class: "petit note", role: "status", text: tidy(note)}),
       h("div", {class: "bas"}, h("div", {class: "vif"}), s.wait && h("div", {class: "attente", text: s.wait}), control(s.button), control(s.link, "lien")));
     if (changed) {                                    // un lecteur d'écran entend le nouvel écran, une fois
       said = place;
@@ -242,7 +242,7 @@ function drawOptions() {
     o.relie && row(sure ? "Délier cet ordinateur ?" : "Ordinateur relié",
       sure ? "Tes parties restent sur le site et ici." : [o.relie.user, o.relie.device, o.relie.host].filter(Boolean).join(" · "),
       h("button", {type: "button", id: "o-delier", text: sure ? "Oui, délier" : "Délier",
-        onclick: () => tooSoon() ? null : sure ? act(ask("", "delier")).then(back) : (sure = true, drawOptions())})),
+        onclick: () => tooSoon() ? null : sure ? (told = "Je préviens ton site…", act(ask("", "delier")).then(back)) : (sure = true, drawOptions())})),
     row("Fichier de diagnostic", o.capture ? "Pour demander de l'aide. Regarde-le avant de le donner : il contient une image de ton écran." : "Pour demander de l'aide.",
       h("button", {type: "button", id: "o-diagnostic", text: "Enregistrer", onclick: diagnostic})),
     row("Version", o.version)), told && h("p", {class: "petit", role: "status", text: told}),
@@ -274,6 +274,7 @@ async function act(what) {
   if (local === "stop") local = null;
   await news().catch(() => {});
   trouble = out.ok || state.ecran !== from && state.erreur ? "" : out.error || "";
+  if (out.ok && out.mot) note = out.mot;                // reste jusqu'au prochain écran
   draw();
 }
 async function news() {
