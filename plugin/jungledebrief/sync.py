@@ -267,7 +267,7 @@ def ping(site: dict) -> dict:
     return data
 
 
-def _unlink(site: dict) -> bool:
+def unlink(site: dict) -> bool:
     """Demande au site de retirer cet ordinateur. À part : chercher l'adresse d'un site éteint peut prendre plus longtemps
     que le délai d'une requête."""
     done = []
@@ -328,7 +328,7 @@ class Outbox:
             site = {"url": url, "token": token}
             who = ping(site)
         except SyncError as e:
-            return {"ok": False, "error": str(e), "retry": e.retry}
+            return {"ok": False, "error": str(e), "retry": e.retry, "kind": e.kind}
         if not still():
             return {"ok": False, "error": "Abandonné : rien n'est relié."}
         site.update({"user": clean_text(who.get("user"), token, 60), "device": clean_text(who.get("device"), token, 60),
@@ -360,7 +360,7 @@ class Outbox:
                 except FileNotFoundError:
                     pass
         self._drop_queue()
-        return {"ok": True, "site": self.state(), "told": site is None or _unlink(site)}
+        return {"ok": True, "site": self.state(), "told": site is None or unlink(site)}
 
     def _drop_queue(self) -> None:
         with self._cond:

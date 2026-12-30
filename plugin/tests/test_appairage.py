@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import os
-import time
 
 import pytest
 
@@ -100,6 +99,46 @@ def test_the_connection_code_is_not_lost_in_a_cut(site, pairing):      # noqa: F
     assert sync.load_site()["token"] == TOKEN
 
 
+def test_a_site_that_falls_right_after_the_yes_is_waited_for(site, pairing):      # noqa: F811
+    """Le site redémarre juste après avoir donné le code : ton accord n'est pas perdu, et la fenêtre dit ce qui se passe."""
+    pairing.start(site.url)
+    site.answers += [("GET", 503, {}, None)] * 12
+    site.decide("accepte")
+    wait_for(lambda: pairing.view()["silent"])
+    assert pairing.view()["state"] == "waiting"
+    ended(pairing, "done")
+    assert sync.load_site()["token"] == TOKEN and pairing.view()["silent"] is False
+
+
+@pytest.mark.parametrize("cancel", [True, False])
+def test_a_computer_accepted_then_dropped_is_taken_off_the_site(site, pairing, monkeypatch, cancel):      # noqa: F811
+    monkeypatch.setattr(appairage, "CONNECT_S", 0.3)
+    monkeypatch.setattr(appairage, "_between", lambda value, *a: 0.3 if value == 600 else 0.05)
+    pairing.start(site.url)
+    site.answers += [("GET", 503, {}, None)] * 60
+    site.decide("accepte")
+    wait_for(lambda: pairing.view()["silent"])
+    if cancel:
+        pairing.cancel()
+    wait_for(lambda: site.unlinked == 1)
+    assert sync.load_site() is None and pairing.view()["state"] == (None if cancel else "failed")
+
+
+def test_taken_off_the_site_before_the_check(site, pairing):      # noqa: F811
+    """Retiré sur la page « Appareils » juste après l'accord : il n'y a pas de code à coller, il faut recommencer."""
+    pairing.start(site.url)
+    site.answers += [("GET", 401, {"ok": False, "error": "Code refusé."}, None)]
+    site.decide("accepte")
+    said = ended(pairing, "failed")["error"]
+    assert "Recommence" in said and "colle" not in said and sync.load_site() is None
+
+
+def test_asked_too_often_it_says_how_long_to_wait(site, pairing):      # noqa: F811
+    for wait, said in (("840", "14 minutes"), ("20", "une minute"), (None, "une minute")):
+        site.answers.append(("PAIR", 429, {}, wait and {"Retry-After": wait}))
+        assert "Attends %s, puis" % said in pairing.start(site.url)["error"]
+
+
 def test_the_token_only_serves_the_chosen_site(site, pairing):      # noqa: F811
     """Un site qui écrit une autre adresse devant son jeton ne fait pas partir les parties ailleurs."""
     pairing.start(site.url)
@@ -148,7 +187,7 @@ def test_giving_up_during_the_last_check_links_nothing(site, pairing, monkeypatc
     pairing.start(site.url)
     site.decide("accepte")
     wait_for(lambda: seen)
-    time.sleep(0.3)
+    wait_for(lambda: site.unlinked == 1)        # le site avait déjà ajouté cet ordinateur : il est prévenu
     assert sync.load_site() is None and pairing.view()["state"] is None and settings.load_config()["site_address"] is None
 
 

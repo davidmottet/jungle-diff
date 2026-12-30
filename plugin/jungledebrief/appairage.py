@@ -10,6 +10,7 @@ fenêtre, ni dans un journal, ni dans un message d'erreur. Seul `Outbox.connect`
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import threading
@@ -23,7 +24,8 @@ ASK, WAIT = "/api/v1/appairage/", "/api/v1/appairage/attente/"
 EXPIRE_S, EXPIRE_MAX_S = 600.0, 3600.0     # durée de vie du code si le site ne la dit pas, et la plus longue acceptée
 EVERY_S, EVERY_MAX_S = 3.0, 60.0           # délai entre deux questions, de même
 SLOWER_S = 5.0                             # le site nous trouve trop pressés sans dire de combien
-CONNECT_TRIES = 5                          # le code de connexion n'est donné qu'une fois : on insiste s'il y a une coupure
+CONNECT_S = 60.0                           # le site a dit oui puis ne répond plus : le temps laissé au moins pour le vérifier
+TAKEN_OFF = "Le site a dit oui, puis il a retiré cet ordinateur. Recommence."
 
 #: ni 0 ni O, ni 1 ni I ni L : le code se compare d'un coup d'œil
 CODE_RE = re.compile(r"^[2-9A-HJKMNP-Z]{2,5}(?:-[2-9A-HJKMNP-Z]{2,5}){1,2}\Z")
@@ -123,7 +125,9 @@ class Pairing:
             return ("Ce site ne sait pas encore relier un ordinateur de cette façon. Vérifie l'adresse, ou colle ici un code "
                     "créé sur sa page « Appareils ».")
         if e.status == 429:
-            return "Trop de demandes d'affilée. Attends une minute, puis réessaie."
+            minutes = math.ceil((e.after or 60) / 60)
+            return "Trop de demandes d'affilée. Attends %s, puis réessaie." % (
+                "une minute" if minutes == 1 else "%d minutes" % minutes)
         if e.kind == sync.OLD_APP:
             return "Ton site demande une version plus récente de l'appli. Mets-la à jour, puis recommence."
         if e.status and 300 <= e.status < 400:
@@ -163,25 +167,28 @@ class Pairing:
             if state == "expire":
                 return self._end(turn, "expired")
             if state == "accepte":
-                return self._accepted(turn, wake, url, str(got.get("code_connexion") or ""), every)
+                return self._accepted(turn, wake, url, str(got.get("code_connexion") or ""), every, until)
         return None
 
-    def _accepted(self, turn: int, wake: threading.Event, url: str, code: str, every: float) -> None:
+    def _accepted(self, turn: int, wake: threading.Event, url: str, code: str, every: float, until: float) -> None:
         try:
             # Le jeton ne sert qu'au site qui vient de le donner, quelle que soit l'adresse écrite devant.
-            code = "%s#%s" % (url, sync.parse_code(code)[1])
+            token = sync.parse_code(code)[1]
         except SyncError:
             return self._end(turn, "failed", "Le site a dit oui, mais je n'ai pas compris son code. Recommence.")
-        out: dict = {}
-        for _ in range(CONNECT_TRIES):
-            with self._lock:
-                if turn != self._turn:          # abandonné entre-temps : on ne relie rien
-                    return None
-            out = self.outbox.connect(code, still=lambda: turn == self._turn)
-            if out["ok"] or not out.get("retry"):
+        until = max(until, time.monotonic() + CONNECT_S)
+        while turn == self._turn:
+            out = self.outbox.connect("%s#%s" % (url, token), still=lambda: turn == self._turn)
+            if out["ok"]:
+                settings.save_config({"site_address": url})
+                self.linked()
+                return self._end(turn, "done")
+            if not out.get("retry") or time.monotonic() >= until:
+                self._end(turn, "failed", TAKEN_OFF if out.get("kind") == "refused" else out["error"])
                 break
+            with self._lock:
+                if turn == self._turn:
+                    self.silent = True          # la fenêtre dit que le site ne répond pas, et qu'on réessaie
             wake.wait(every)
-        if out["ok"]:
-            settings.save_config({"site_address": url})
-            self.linked()
-        return self._end(turn, "done" if out["ok"] else "failed", out.get("error"))
+        # Abandonné après ton accord : sans ça, le site garderait un ordinateur relié qui ne l'est pas.
+        sync.unlink({"url": url, "token": token})
