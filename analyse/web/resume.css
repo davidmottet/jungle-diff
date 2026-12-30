@@ -37,8 +37,9 @@
 .rs-why .rule-link { display: inline-block; margin-right: 18px; }
 .rs-scene { display: grid; grid-template-rows: 1fr auto; min-width: 0; border-left: 1px solid var(--border); }
 .rs-map { padding: 14px 14px 0; align-self: center; }
-.rs-map.bare { padding: 0; }
-.rs-map .map-wrap { max-width: min(100%, max(260px, calc(100vh - 400px))); }
+.rs-map.bare { display: none; }
+.rs-map.bare + .rs-under { grid-row: 1 / -1; align-self: center; }
+.rs-map .map-wrap { max-width: min(100%, max(260px, calc(100vh - 446px))); }
 .rs-under { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; padding: 10px 16px 12px; }
 .rs-under .rs-caption { flex: 1 1 200px; font-size: 15px; font-weight: 600; }
 .rs-under button { min-height: 40px; }

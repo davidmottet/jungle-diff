@@ -97,7 +97,7 @@ class Reading(SiteTest):
         page = self.client.get("/").content.decode()
         self.assertIn('data-site="1"', page)
         self.assertRegex(page, r'<meta name="csrf-token" content="\w{64}">')
-        for name in ("app", "style", "brief", "site"):
+        for name in ("app", "style", "carte", "resume", "site"):
             self.assertRegex(page, r'src="/static/%s\.\w+\.js"' % name)
 
 

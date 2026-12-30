@@ -120,9 +120,9 @@ Le bouton « Mode manuel » (sous « Démarrer la capture ») fait la même chos
 
 ## Ce que montre le débrief
 
-### Le résumé court
+### Le Résumé
 
-Le bouton **« Résumé court »** d'un débrief ouvre la version à lire en moins d'une minute : ce qui a fait la partie, un point réussi, un point raté, et un seul objectif pour la prochaine. Chaque point est comparé à tes 10 dernières parties dans le même rôle. Il en faut au moins 5 ; en dessous, le résumé le dit et ne compare pas. L'objectif reste le même tant que tu ne l'as pas tenu 3 fois de suite, sauf s'il ne marche pas au bout de 6 essais ou ne se mesure plus.
+Une partie s'ouvre sur son **Résumé**, à lire en dix secondes : ce qui a fait la partie, un seul point à travailler, un conseil pour la prochaine, et la carte de ces moments. Une heure cliquée montre d'où tu venais, d'où venait l'autre jungler et les camps faits en route. En dessous : ce que tu fais bien, ce qui coince et où tu en es. « Voir tout le détail » ouvre la vue **Avancé** : tous les onglets, avec à côté les scènes de la partie, l'une après l'autre, et la carte libre. Chaque point est comparé à tes 10 dernières parties dans le même rôle. Il en faut au moins 5 ; en dessous, le résumé le dit et ne compare pas. L'objectif reste le même tant que tu ne l'as pas tenu 3 fois de suite, sauf s'il ne marche pas au bout de 6 essais ou ne se mesure plus.
 
 Le résumé ne lit ni la draft ni la partie en cours, seulement tes parties finies. Les seuils sont dans « Règles et FAQ ».
 
@@ -238,10 +238,10 @@ Pour relier ton Mac avec la petite appli, ouvre « Installer l'appli » sur ton 
 2. Dans l'appli, sur l'accueil, colle-le dans « Ton site ». L'appli te dit combien de parties tu as déjà.
 3. Clique sur « Tout envoyer » pour les mettre sur le site. Les suivantes partent toutes seules ; une case permet de couper cet envoi.
 
-Le site fait l'analyse lui-même. Une partie qui vient d'arriver porte « Analyse en cours », et son débrief s'affiche tout seul, d'ordinaire en quelques secondes. Le résumé court et la page « Style de jeu » y sont aussi.
+Le site fait l'analyse lui-même. Une partie qui vient d'arriver porte « Analyse en cours », et son débrief s'affiche tout seul, d'ordinaire en quelques secondes. Le Résumé et la page « Style de jeu » y sont aussi.
 
 - **« Qui étais-tu ? »** : si l'appli ne l'a pas deviné, le site te le demande. Clique sur ton champion, le débrief se fait aussitôt.
-- **Tu n'étais pas ce joueur ?** Clique sur « Changer », en haut du débrief sur le site. Le débrief se refait de ton point de vue ; celui d'avant reste lisible en attendant.
+- **Tu n'étais pas ce joueur ?** Clique sur « Ce n'est pas toi ? », tout en bas du Résumé. Le débrief se refait de ton point de vue ; celui d'avant reste lisible en attendant.
 - **Après une mise à jour du site**, il refait ses analyses tout seul. Ton Mac n'a rien à renvoyer.
 
 **Ce qui part :** ce que la capture a mesuré (les trajets, les événements, les chiffres de la partie), le fond de carte, les portraits des champions et le numéro de la partie. Le débrief n'en fait pas partie : c'est ton site qui le refait. La liste exacte est dans [docs/RELEVE.md](docs/RELEVE.md). Ce numéro suffit à retrouver la partie chez Riot, avec les pseudos des dix joueurs : ne donne pas une copie de ton site à n'importe qui.

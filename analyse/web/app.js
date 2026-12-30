@@ -116,6 +116,8 @@ function emph(text) {
   return String(text).split(/(\d+:\d\d|[+−]?\d[\d\u202f]*(?:,\d+)?(?: (?:fois|po|%|s)(?![a-zà-ÿ]))?)/)
     .map((bit, i) => (i % 2 && !/^\d+:\d\d$/.test(bit) ? h("strong", {text: bit}) : bit));
 }
+// « de LeeSin », « d'Evelynn ».
+const of = name => (/^[aeiouyhàâéèêîôû]/i.test(name) ? "d'" : "de ") + name;
 const known = v => v !== null && v !== undefined && !Number.isNaN(v);
 // Valeur lisible selon son unité ; une donnée absente se dit « non connu ».
 function show(v, unit) {
@@ -660,7 +662,7 @@ async function renderDebrief(id, keep) {
   const banners = h("div", {class: "stack"});
   if (meta.simulated) banners.append(h("div", {class: "banner", text: "Partie simulée, créée pour tester l'appli : ce n'est pas une vraie partie et les champions sont fictifs."}));
   if (coming) banners.append(h("div", {class: "banner job-banner", role: "status"}, h("span", {class: "br-live"}), h("strong", {text: "Analyse en cours. "}),
-    JOB.chosen && !(A.me && A.me.champion === JOB.chosen) ? "Le débrief se refait du point de vue de " + cname(JOB.chosen) + "." : "Ce que tu lis est le débrief d'avant : le nouveau prendra sa place tout seul.", lateNote));
+    JOB.chosen && !(A.me && A.me.champion === JOB.chosen) ? "Le débrief se refait du point de vue " + of(cname(JOB.chosen)) + "." : "Ce que tu lis est le débrief d'avant : le nouveau prendra sa place tout seul.", lateNote));
   else if (JOB && JOB.state === "failed") banners.append(h("div", {class: "banner job-banner"}, h("p", {text: JOB.text + " Ce que tu lis est le débrief d'avant."}),
     h("div", {class: "row"}, askButton("Réessayer")), jobSay));
   for (const w of A.warnings || []) banners.append(h("div", {class: "banner", text: w}));
@@ -669,7 +671,7 @@ async function renderDebrief(id, keep) {
   const roleKey = p => (A.lineup && A.lineup.roles && A.lineup.roles[p.champion]) || p.position || "";
   const choose = async p => {
     whoCard.querySelectorAll("button").forEach(b => { b.disabled = true; });
-    put(whoState, "Le débrief est refait du point de vue de " + cname(p.champion) + "…");
+    put(whoState, "Le débrief est refait du point de vue " + of(cname(p.champion)) + "…");
     // Le serveur refait les moments clés du point de vue de ce joueur : on recharge le débrief.
     let r;
     try { r = await api("/api/session/" + id + "/me", {champion: p.champion}); } catch (e) { r = {ok: false}; }
@@ -696,11 +698,11 @@ async function renderDebrief(id, keep) {
     if (open) (whoCard.querySelector('[aria-pressed="true"]') || whoCard.querySelector("button")).focus();
     else if (whoBtn) whoBtn.focus();
   }
-  function whoLine() {
+  function whoLine(full) {
     const p = A.me && byChamp[A.me.champion], j = J(view.team) && J(view.team).champion, line = h("div", {class: "who-line"});
     const btn = h("button", {class: "quiet", "aria-controls": "qui", "aria-expanded": "false", text: p ? "Ce n'est pas toi ?" : "Choisir ton champion",
       onclick: () => toggleWho(whoCard.hidden || whoCard.parentNode !== line, line, btn)});
-    put(line, h("p", {class: "small muted"}, p ? "Partie lue du point de vue de " + cname(p.champion)
+    put(line, h("p", {class: "small muted"}, p && !full ? null : p ? "Partie lue du point de vue " + of(cname(p.champion))
       + (A.me.source === "choice" ? ", choisi par toi" : A.me.source === "name" ? ", reconnu à ton pseudo" : "") + ". " : "On ne sait pas encore qui tu étais. ",
       p && j && p.champion !== j ? "« Ta jungle » suit " + cname(j) + ", le jungler de ton équipe. " : null,
       canChoose ? btn : "Ça se change dans l'appli."));
@@ -746,7 +748,7 @@ async function renderDebrief(id, keep) {
     h("button", {"data-mode": "scene", text: "Scènes", onclick: () => pickScene(view.scene || firstScene())}),
     h("button", {"data-mode": "free", text: "Carte libre", onclick: () => goTo(view.time, true)}));
   const sceneBox = h("div", {class: "scene-box"}, sceneTitle, sceneRead,
-    h("div", {class: "scene-steps"}, scenePrev, sceneCount, sceneNext), h("div", {class: "row"}, readBtn), filterSeg,
+    h("div", {class: "scene-steps"}, scenePrev, sceneCount, sceneNext), filterSeg, h("div", {class: "row"}, readBtn),
     h("details", {class: "map-key"}, h("summary", {text: "Légende de la carte"}), sceneLegend), sceneSay);
   const freeBox = h("div", {class: "free-box"}, h("div", {class: "player"}, playBtn, scrub),
     h("div", {class: "player"}, speedSel, trailSel),
@@ -756,7 +758,7 @@ async function renderDebrief(id, keep) {
     if (view.mode !== "scene" || e.target.matches("input, select") || e.altKey || e.ctrlKey || e.metaKey) return;
     const d = {ArrowLeft: -1, ArrowRight: 1}[e.key];
     if (d) { e.preventDefault(); step(d); }
-  }}, h("div", {class: "map-head"}, h("h2", {text: "La partie vue de dessus"}), clock, closeMap), modeSeg, mapBox, sceneBox, freeBox);
+  }}, h("div", {class: "map-head"}, h("h2", {text: "La partie vue de dessus"}), modeSeg, clock, closeMap), mapBox, sceneBox, freeBox);
   // À côté des onglets sur un écran large ; sur un écran étroit, une barre en bas l'ouvre en plein écran.
   const mapPanel = h("dialog", {class: "map-panel", "aria-label": "La scène sur la carte"}, mapCard);
   const mapBar = h("button", {class: "map-bar", "aria-haspopup": "dialog", onclick: () => openMap()});
@@ -855,7 +857,10 @@ async function renderDebrief(id, keep) {
     const C = A.lineup && A.lineup.teams && A.lineup.teams[view.team] && A.lineup.teams[view.team].conclusion;
     told = {stage: "complet", brief: {title: C && C.headline, made: C && C.sub ? {text: C.sub} : null}};
   }
-  const R = JD.resume({id, told, map: mapOf, scenes, rival: versus && cname(versus.champion), detail: true, story: hasStory,
+  // Le Résumé suit la personne, quel que soit son rôle ; les scènes et la carte libre suivent les junglers.
+  const us = A.me && A.me.team === view.team && A.me.champion !== jungler.champion && tracks[A.me.champion] ? A.me.champion : null;
+  const facing = us && ((((A.lineup || {}).teams || {})[view.team] || {}).duels || []).find(d => d.us === us);
+  const R = JD.resume({id, told, map: us ? {...mapOf, me: us, rival: facing && facing.them, you: true} : mapOf, scenes, rival: versus && cname(versus.champion), detail: true, story: hasStory,
     jungle: !A.me || A.me.champion === jungler.champion, who: whoLine()}, keep !== undefined);
   cleanups.push(R.stop);
   const storyBox = h("div", {class: "story-host"});
@@ -935,7 +940,7 @@ async function renderDebrief(id, keep) {
     const me = J(view.team), them = J(other(view.team));
     const am = activeMoment(t);
     put(nowText,
-      h("div", {}, h("strong", {text: who(view.team) + " (" + (me ? cname(me.champion) : "—") + ") : "}), activityAt(view.team, t)),
+      h("div", {}, h("strong", {text: who(view.team) + " (" + (me ? cname(me.champion) : "non reconnu") + ") : "}), activityAt(view.team, t)),
       them ? h("div", {class: "muted"}, h("strong", {text: "En face (" + cname(them.champion) + ") : "}), activityAt(other(view.team), t)) : null,
       am ? h("div", {}, h("strong", {text: "Moment clé de " + fmt(am.t0) + " : "}), mview(am).title) : null);
     moveNow();
@@ -953,6 +958,8 @@ async function renderDebrief(id, keep) {
   function setMode(mode) {
     view.mode = mode;
     modeSeg.hidden = !scenes.length;
+    mapCard.classList.toggle("scenes", mode === "scene");
+    mapCard.querySelector("h2").className = scenes.length ? "sr" : "";          // les deux boutons disent déjà ce que c'est
     sceneBox.hidden = mode !== "scene"; freeBox.hidden = mode !== "free";
     for (const b of modeSeg.children) b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
   }
@@ -1795,7 +1802,7 @@ async function renderDebrief(id, keep) {
     }});
     put(momentsCard, h("h2", {text: "Moments clés"}),
       h("p", {class: "small muted", text: "Chaque combat, objectif ou tourelle qui a compté, dans l'ordre de la partie, vu depuis "
-        + (S.heroes[view.team] ? cname(S.heroes[view.team]) : "ton équipe") + ". Ouvre un moment pour son détail : la carte se place 8 secondes avant."}),
+        + (S.heroes[view.team] ? cname(S.heroes[view.team]) : "ton équipe") + ". Ouvre un moment pour son détail : " + (scenes.length ? "la carte montre la scène." : "la carte se place 8 secondes avant.")}),
       moments.length ? h("div", {class: "row", style: {marginBottom: "4px"}}, seg, unfold) : null,
       moments.length ? h("div", {class: "legend", style: {margin: "8px 0 4px"}},
         h("span", {class: "key"}, h("span", {class: "dot", style: {background: teamColor(view.team)}}), "pour ton équipe"),
@@ -2072,21 +2079,28 @@ async function renderDebrief(id, keep) {
   function drawAdvance() {
     advanceCard.hidden = !lead || (!lead.list.length && !lead.series && !lead.why);
     if (advanceCard.hidden) return;
-    const seriesUsed = lead.series && lead.series.gold.some(known), top = lead.peak, words = (rows, sep) => (rows || []).map(q => q.text).join(sep);
-    put(advanceCard, h("div", {class: "row between"}, h("h2", {text: "Ton avance, et ce que tu en as fait"}), ruleLink("avance")),
+    const seriesUsed = lead.series && lead.series.gold.some(known), top = lead.peak, down = lead.descent, cs = down && down.cs || {};
+    const words = rows => {                    // « Dragon, Dragon » → « Dragon ×2 »
+      const n = new Map();
+      for (const q of rows || []) n.set(q.text, (n.get(q.text) || 0) + 1);
+      return [...n].map(([t, k]) => (k > 1 ? t + " ×" + k : t)).join(", ");
+    };
+    put(advanceCard, h("div", {class: "row between"}, h("h2", {text: "Ton avance, et ce que tu en as fait"}), ruleLink("mesures")),
       lead.why === "sans_or" ? h("p", {class: "small muted", text: "Sans l'or minute par minute, on suit tes avantages avec les éliminations, les objectifs et tes camps."})
         : lead.why === "rival_non_vu" ? h("p", {class: "small muted", text: "L'autre jungler n'est pas assez visible pour suivre ton avance."})
         : lead.why ? h("p", {class: "small muted", text: "Il manque les évènements de la partie pour suivre tes avantages."}) : null,
-      top ? h("p", {}, "Ton plus haut : ", h("strong", {text: signed(top.gold) + " po"}), " à ", jumpBtn(top.t), ".") : null,
+      top ? h("p", {}, "Ton plus haut : ", h("strong", {text: signed(top.gold) + " po"}), " à ", jumpBtn(top.t), ".",
+        down ? [" De ", jumpBtn(down.t0), " à " + fmt(down.t1) + ", il passe de " + signed(down.gold0) + " à " + signed(down.gold1) + " po"
+          + (known(cs.me) && known(cs.rival) ? ", avec " + plural(cs.me, "monstre ou sbire", "monstres et sbires") + " contre " + cs.rival : "") + "."] : null) : null,
       seriesUsed ? advanceBox : null,
       seriesUsed ? h("div", {class: "legend"}, h("span", {class: "key", text: "Ton or, moins celui de l'autre jungler. Avantages : ▲ creusé, ◆ gardé, ▼ rendu"})) : null,
       seriesUsed ? seriesTable(["Ton avance", "Avance de ton équipe"], lead.series.t, [lead.series.gold, lead.series.team || []], "po") : null,
-      table(["Heure", "Avantage", "Ton avance", "Ce que tu en as fait", "Ensuite, contre toi"], lead.list.map(q => {
+      table(["Heure", "Avantage", "Ton écart d'or", "Ce que tu en as fait", "Ensuite, contre toi"], lead.list.map(q => {
         const [glyph, word] = USED[q.verdict] || USED.inconnu;
         return [jumpBtn(q.t0), h("strong", {text: cap(q.label)}), known(q.gold0) && known(q.gold1) ? signed(q.gold0) + " → " + signed(q.gold1) + " po" : "–",
-          h("div", {}, h("strong", {}, h("span", {"aria-hidden": "true", text: glyph + " "}), cap(word)), h("div", {class: "small", text: words(q.took, ", ") || "rien de visible"})),
-          words(q.left, ", ") || "–"];
-      }), lead.why ? "Aucun avantage à suivre." : "Aucun avantage net repéré."));
+          h("div", {}, h("strong", {}, h("span", {"aria-hidden": "true", text: glyph + " "}), cap(word)), h("div", {class: "small", text: words(q.took) || "rien de visible"})),
+          words(q.left) || "–"];
+      }), lead.why === "sans_evenements" ? "" : "Aucun avantage net repéré."));
   }
   function drawAdvanceChart() {
     if (!lead || !lead.series || !lead.series.gold.some(known)) return;
@@ -2110,7 +2124,7 @@ async function renderDebrief(id, keep) {
         : known(stand.me) ? h("p", {}, "Avant " + fmt(A.measures.end) + ", tes camps attendent ", h("strong", {text: pct(stand.me)}), " du temps",
           known(stand.rival) ? [" ; ceux de l'autre jungler, ", h("strong", {text: pct(stand.rival)})] : null, ".") : null,
       fold("Tes camps qui attendent", waits, table(["Camp", "Côté", "Prêt à", "Attend jusqu'à", "Pendant"],
-        waits.map(w => [w.name, w.side || "–", jumpBtn(w.t0), fmt(w.t1), Math.round(w.t1 - w.t0) + " s"]), "Aucun camp n'attend longtemps sur cette période.")),
+        waits.map(w => [w.name, w.side || "–", jumpBtn(w.t0), fmt(w.t1), fmt(w.t1 - w.t0)]), "Aucun camp n'attend longtemps sur cette période.")),
       fold("Tes temps creux", idle, table(["De", "À", "Où", "Camps prêts à ce moment-là"],
         idle.map(q => [jumpBtn(q.t0), fmt(q.t1), zoneLabel(A.zone_ids.indexOf(q.zone), view.team), campNames(q.up) || "aucun"]), "Aucun temps creux repéré sur cette période.")),
       fold("Tes retours en base", backs, table(["Heure", "Or en poche", "Camps prêts en partant", "Camps apparus pendant"],
@@ -2131,7 +2145,7 @@ async function renderDebrief(id, keep) {
         q.alive ? q.alive.us + " contre " + q.alive.them : "–"]), ""));
   }
 
-  const trustWho = whoLine();
+  const trustWho = whoLine(true);
   function drawTrust() {
     const q = A.calibration && A.calibration.quality;
     put(trustCard, h("h2", {text: "Fiabilité de la lecture"}),
@@ -2162,7 +2176,7 @@ async function renderDebrief(id, keep) {
       moments.length ? h("span", {class: "key", text: "pendant un moment clé : × mort, ◆ objectif, ■ tourelle (couleur de l'équipe du champion mort, ou de l'équipe qui prend)"}) : null);
     put(sceneLegend,
       h("span", {class: "key"}, h("span", {class: "linekey", style: {borderTopColor: teamColor(view.team), borderTopWidth: "3px"}}), "d'où vient " + (mapOf.you ? "ton champion" : cname(me.champion)) + " ; plus le trait est vif, plus c'est récent"),
-      them ? h("span", {class: "key"}, h("span", {class: "linekey", style: {borderTopColor: teamColor(other(view.team))}}), "trajet de " + cname(them.champion)) : null,
+      them ? h("span", {class: "key"}, h("span", {class: "linekey", style: {borderTopColor: teamColor(other(view.team))}}), "trajet " + of(cname(them.champion))) : null,
       h("span", {class: "key"}, h("span", {class: "linekey dotted", style: {borderTopColor: teamColor(view.team)}}), "ce qui suit"),
       h("span", {class: "key"}, h("span", {class: "linekey dashed", style: {borderTopColor: cssVar("--text-2")}}), "position déduite, icône cachée"),
       h("span", {class: "key", text: "① ② ③ camps faits en route, dans l'ordre"}),

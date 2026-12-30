@@ -36,7 +36,7 @@ Moins d'une minute, sans le plugin ni le site.
 | L'ordre des étapes, les mises en garde | `run.py` |
 | Camps, ganks, trajets | `jungle.py`, `geo.py`, `track.py`, `buildings.py` |
 | Or, objets, moments clés, duels, bilan | `economy.py`, `story.py`, `lineup.py`, `scoreboard.py` |
-| Style de jeu, résumé court | `style.py`, `brief.py` |
+| Style de jeu, Résumé | `style.py`, `brief.py` |
 | Le texte du barème | `rules.py`, puis `python outils/regles_en_markdown.py` à la racine |
 | Les pages | `web/` |
 

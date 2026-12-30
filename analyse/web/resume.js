@@ -31,9 +31,9 @@ JD.resume = (() => {
     const X = B.axes || null, G = B.goal, verdict = X && X.verdict;
     const point = p => p && {text: (p.domain ? p.label + " : " : "") + p.text + (p.habit && p.habit.text ? " " + p.habit.text : ""), tab: p.tab,
       scene: known(p.moment) ? "m" + p.moment : null};
-    const old = !(X && X.main) && G ? {title: G.text, kicker: G.head || "Ta prochaine partie",
+    const old = !X && G ? {title: G.text, kicker: G.head || "Ta prochaine partie",
       why: B.bad ? (B.bad.domain ? B.bad.label + " : " : "") + B.bad.text : null, tab: B.bad && B.bad.tab,
-      moments: (B.bad && B.bad.times || []).slice(0, 3).map(t => ({t, text: fmt(t) + (B.bad.domain ? ", " + B.bad.label.toLowerCase() + "." : ".")}))} : null;
+      moments: (B.bad && B.bad.times || []).slice(0, 3).map(t => ({t, plain: fmt(t) + (B.bad.domain ? ", " + B.bad.label.toLowerCase() + "." : ".")}))} : null;
     const main = X && X.main || old;
     return {
       title: verdict && verdict.title || B.title || "Voici ce qu'on sait de cette partie.",
@@ -143,7 +143,7 @@ JD.resume = (() => {
         const sc = sceneOf(m);
         picked = i;
         buttons.forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
-        caption.textContent = tidy(m.text || (sc ? fmt(sc.t) + ", " + sc.title : fmt(m.t)));
+        caption.textContent = tidy(m.text || (sc ? fmt(sc.t) + ", " + sc.title + "." : m.plain || fmt(m.t)));
         const drawn = map.scene(sc || {t: m.t, paths: [ctx.map.me, ctx.map.rival].filter(Boolean), stops: [], marks: []});
         box.classList.toggle("bare", !drawn);
         read.hidden = !drawn;
