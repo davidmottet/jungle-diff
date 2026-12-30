@@ -5,7 +5,7 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 """
 from __future__ import annotations
 
-from . import avance, axes, brief, conseils, duo, economy, jungle, lineup, mesures, run, scoreboard, story, style
+from . import avance, axes, brief, conseils, duo, economy, jungle, lineup, mesures, recit, run, scoreboard, story, style
 from .geo import fmt_time, load_camps
 
 SP = "\u202f"
@@ -46,7 +46,7 @@ def _identity() -> dict:
             "Ton pseudo est retenu la première fois que tu te désignes dans un débrief. Tu peux aussi l'écrire toi-même "
             "sur la page d'accueil, dans « Préparation »."]},
         {"q": "Et si elle se trompe, ou si je regarde la partie de quelqu'un d'autre ?", "a": [
-            "En haut du débrief, clique sur « Changer » à côté de « Tu jouais », puis choisis le bon joueur parmi les dix. "
+            "En bas du Résumé, clique sur « Ce n'est pas toi ? », puis choisis le bon joueur parmi les dix. "
             "Tout le débrief est refait de son point de vue : conclusion, bilan, moments clés.",
             "Ton dernier choix devient le pseudo retenu pour les prochaines captures."]},
         {"q": "Et si je n'ai pas joué jungle ?", "a": [
@@ -323,6 +323,32 @@ def _moments() -> dict:
             "de %s." % (_u(T.SPEED), _pct(T.DETOUR - 1), _u(T.R_FIGHT))]}]}
 
 
+def _tale() -> dict:
+    R = recit
+    return {"id": "story", "title": "La story de ta partie", "items": [
+        {"q": "Que raconte-t-elle ?", "a": [
+            "Le fil d'une partie en %d écrans au plus, dans l'ordre du temps : un avantage, puis ce que tu en fais. Tu avances "
+            "au bouton, aux flèches du clavier ou en glissant le doigt. Rien ne défile tout seul." % R.MOST,
+            {"list": [
+                "Ton premier tour de jungle contre celui de l'autre jungler, au même camp.",
+                "Jusqu'à %d avantages : le premier, le plus gros, le mieux creusé et celui qui a coûté le plus." % R.ADVANTAGES,
+                "Ton plus haut, puis ce qui l'a fait fondre, ou le moment qui coûte le plus si tu n'as jamais été devant.",
+                "Le point à travailler, montré sur la carte si aucun autre écran ne le montre déjà.",
+                "L'objectif le plus lourd et ton meilleur moment.",
+                "Ce que tu gardes, ce que tu travailles, et quoi faire la prochaine fois."]},
+            "Deux écrans ne montrent jamais la même action : à moins de %s s d'un avantage déjà raconté, on passe. "
+            "Un avantage rendu par une mort que la chute de ton avance raconte déjà n'a pas son écran." % _n(R.SAME_TIME)]},
+        {"q": "D'où viennent les images ?", "a": [
+            "C'est le fond de la minimap filmée dans ton replay, assombri pour que les trajets ressortent. Par-dessus : les portraits "
+            "à leur place, le chemin qui mène à l'action, ce qui suit en pointillé, et tes camps numérotés avec leur heure.",
+            "Une position que la minimap ne montrait pas reste absente. Rien n'est deviné."]},
+        {"q": "Pourquoi ma partie n'a pas de story ?", "a": [
+            "Il faut au moins %d écrans. Une partie trop courte, une capture coupée ou un joueur inconnu n'en donnent pas assez."
+            % R.LEAST,
+            "Sans l'or minute par minute, il manque ton plus haut et la courbe. Si tu ne tenais pas la jungle, il manque tout ce qui "
+            "parle des camps et des avantages."]}]}
+
+
 def _jungle() -> dict:
     J = jungle
     return {"id": "jungle", "title": "Ta jungle : camps, ganks, trajets", "items": [
@@ -397,7 +423,8 @@ def _advantage() -> dict:
         {"q": "Un avantage rendu, c'est une erreur ?", "a": [
             "Pas forcément. L'écart d'or bouge aussi tout seul d'une minute à l'autre. C'est pour ça qu'une raison n'est donnée que si "
             "un fait précis l'accompagne : une mort, des camps qui attendent, un doublé sans rien prendre ensuite. Sinon, la page "
-            "dit qu'elle ne voit pas de cause nette."]},
+            "dit qu'elle ne voit pas de cause nette. Un doublé pris avant le premier dragon (%s) n'est jamais compté comme « rien pris » : "
+            "il n'y a presque rien à prendre." % fmt_time(avance.TAKE_FROM)]},
         {"q": "Quand es-tu « devant » ?", "a": [
             "À partir de %s po d'avance sur l'autre jungler, %s avant %s, sur deux relevés de suite. Pour l'équipe, la limite est de "
             "%s po." % (_n(A.AHEAD), _n(A.AHEAD_EARLY), fmt_time(A.EARLY), _n(A.TEAM_AHEAD))]},
@@ -740,6 +767,6 @@ def _limits() -> dict:
 
 
 def build() -> dict:
-    return {"sections": [_identity(), _sources(), _conclusion(), _duels(), _duo(), _deaths(), _board(), _moments(), _jungle(),
+    return {"sections": [_identity(), _sources(), _conclusion(), _duels(), _duo(), _deaths(), _board(), _moments(), _tale(), _jungle(),
                          _measures(), _ladder(), _advantage(), _level(), _origins(),
                          _gold(), _brief(), _chain(), _style(), _data(), _limits()]}

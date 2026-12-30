@@ -11,7 +11,7 @@ from .geo import fmt_time
 from .story import _pl, _po
 
 VERSION = 1
-MOST = 40                    # scènes au plus
+MOST = 120                   # scènes au plus : une vraie partie de 38 minutes en a 73, et chacune pèse environ 1 Ko
 BEFORE, AFTER = 90.0, 30.0   # trajet montré autour de l'instant
 CLEAR_FROM = 85.0            # premier tour : depuis 1:25
 LONG_BEFORE, LONG_AFTER, LONGEST = 60.0, 180.0, 240.0        # avantage et plus haut : ce qui suit compte plus

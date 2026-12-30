@@ -116,7 +116,7 @@ def test_two_scenes_at_the_same_place_become_one():
 
 def test_too_many_scenes_keep_the_key_ones():
     row = {"kind": "mort", "tone": "bad", "read": [], "steps": [], "moment": None, "place": None, "also": []}
-    rows = [dict(row, id="d%d" % i, t=100 * i, weight=5.0) for i in range(60)] + [
+    rows = [dict(row, id="d%d" % i, t=100 * i, weight=5.0) for i in range(scenes.MOST + 20)] + [
         dict(row, id="m0", kind="combat", t=50, weight=0.1, moment=0), dict(row, id="clear", kind="clear", t=210, weight=0.1)]
     kept = [r["id"] for r in scenes._keep(rows)]
     assert len(kept) == scenes.MOST and {"m0", "clear"} <= set(kept)

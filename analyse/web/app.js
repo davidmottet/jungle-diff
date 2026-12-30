@@ -1,8 +1,8 @@
 "use strict";
 
-// Script classique : ses fonctions sont partagées avec carte.js, resume.js et style.js, puis avec la page d'accueil : site.js sur
+// Script classique : ses fonctions sont partagées avec carte.js, resume.js, story.js et style.js, puis avec la page d'accueil : site.js sur
 // le site, accueil.js (dans le plugin) sur un ordinateur où les deux moitiés sont là.
-// JD porte ce que les autres fichiers ajoutent à la page d'une partie : JD.carte, JD.resume et, plus tard, JD.story.
+// JD porte ce que les autres fichiers ajoutent à la page d'une partie : JD.carte, JD.resume et JD.story.
 const JD = {};
 const SITE = document.body.dataset.site === "1";
 const ON_MAC = "ça se fait sur ton Mac, dans l'appli, qui renvoie ensuite la partie ici.";
@@ -851,6 +851,7 @@ async function renderDebrief(id, keep) {
   const mapOf = {id, tracks, players, camps, team: view.team, length, name: cname, me: jungler.champion, rival: versus && versus.champion,
     you: who(view.team) === "Toi"};
   const scenes = (A.scenes && A.scenes.team === view.team && A.scenes.list) || [];
+  const gained = A.advantage && A.advantage.teams && A.advantage.teams[view.team], leadOf = gained && gained.series;
   const slides = (told && told.brief.story && told.brief.story.slides) || [];
   const hasStory = !!JD.story && slides.length >= 3;             // en dessous, il n'y a pas de quoi raconter
   if (!told) {
@@ -884,9 +885,9 @@ async function renderDebrief(id, keep) {
       if (k === key) viewLinks[k].setAttribute("aria-current", "page"); else viewLinks[k].removeAttribute("aria-current");
     }
     shownView = key;
-    // JD.story(boite, {id, slides, map, scenes}) : { show(n), stop() }. Écrit par story.js, quand il est là.
-    if (tale && key !== "story") { tale.stop(); tale = null; }
-    if (key === "story") { tale = tale || JD.story(storyBox, {id, slides, map: mapOf, scenes}); tale.show(g.slide || 1); }
+    const handed = tale && key !== "story" && tale.stop();        // la story rend la main au bouton qui l'avait ouverte
+    if (key !== "story") tale = null;
+    else { tale = tale || JD.story(storyBox, {id, slides, map: mapOf, scenes, lead: leadOf}); tale.show(g.slide || 1); }
     if (key !== g.view) window.history.replaceState(null, "", "#/d/" + id);
     if (key === "avance") {
       const at = g.scene && scenes.find(q => q.id === g.scene), m = g.scene && /^m\d+$/.test(g.scene) && moments.find(q => "m" + q.id === g.scene);
@@ -894,7 +895,7 @@ async function renderDebrief(id, keep) {
       showTab(g.tab || view.tab, true);
       if (g.tab === "moments" && (m || at && known(at.moment))) openMoment(m || moments.find(q => q.id === at.moment), "open", true);
     }
-    if (lost) (key === "avance" ? tabBtns[view.tab] : viewLinks[key]).focus({preventScroll: true});
+    if (lost && !handed) (key === "avance" ? tabBtns[view.tab] : viewLinks[key]).focus({preventScroll: true});
   }
   cleanups.push(() => { if (tale) tale.stop(); });
   gameShow = g => {

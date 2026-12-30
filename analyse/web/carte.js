@@ -15,8 +15,8 @@ JD.carte = (() => {
   // Fond de carte atténué : les couleurs vives sont réservées aux trajets et aux champions. Sans les couleurs
   // d'équipe de ses bâtiments, la carte ne peut pas non plus être prise pour la minimap du jeu par l'appli
   // quand cette page reste visible sur un autre écran pendant une capture.
-  const MAP_COLOR = 0.3;           // part de la saturation d'origine qui est gardée
-  const VEIL = "rgba(0,0,0,0.38)";
+  const MAP_COLOR = 0.45;          // part de la saturation d'origine qui est gardée ; avec ce voile, l'appli n'y voit aucun bâtiment
+  const VEIL = "rgba(0,0,0,0.25)";
   const FRESH = 20, FAINT = 0.25;  // trajet : pleine couleur sur les 20 dernières secondes, un quart au début
   const FAR = 2500;                // un saut plus grand entre deux secondes : retour en base, le trait est coupé
   const ARROW = 30;                // une flèche toutes les 30 s

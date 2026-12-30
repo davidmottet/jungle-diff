@@ -14,6 +14,7 @@ ne sait pas.
 - [Les morts](#morts)
 - [Le bilan de fin de partie](#bilan)
 - [Les moments clés](#moments)
+- [La story de ta partie](#story)
 - [Ta jungle : camps, ganks, trajets](#jungle)
 - [Tes camps, tes retours, les objectifs : comment on compte](#mesures)
 - [Quoi travailler : les sept étapes](#echelle)
@@ -39,7 +40,7 @@ Ton pseudo est retenu la première fois que tu te désignes dans un débrief. Tu
 
 ### Et si elle se trompe, ou si je regarde la partie de quelqu'un d'autre ?
 
-En haut du débrief, clique sur « Changer » à côté de « Tu jouais », puis choisis le bon joueur parmi les dix. Tout le débrief est refait de son point de vue : conclusion, bilan, moments clés.
+En bas du Résumé, clique sur « Ce n'est pas toi ? », puis choisis le bon joueur parmi les dix. Tout le débrief est refait de son point de vue : conclusion, bilan, moments clés.
 
 Ton dernier choix devient le pseudo retenu pour les prochaines captures.
 
@@ -332,6 +333,35 @@ Quand l'or minute par minute est connu, son évolution autour du moment est affi
 
 Le trajet est estimé à 400 unités par seconde, avec 25 % de détour pour contourner les murs. « Sur place » veut dire à moins de 2 800 unités.
 
+<a id="story"></a>
+
+## La story de ta partie
+
+### Que raconte-t-elle ?
+
+Le fil d'une partie en 10 écrans au plus, dans l'ordre du temps : un avantage, puis ce que tu en fais. Tu avances au bouton, aux flèches du clavier ou en glissant le doigt. Rien ne défile tout seul.
+
+- Ton premier tour de jungle contre celui de l'autre jungler, au même camp.
+- Jusqu'à 4 avantages : le premier, le plus gros, le mieux creusé et celui qui a coûté le plus.
+- Ton plus haut, puis ce qui l'a fait fondre, ou le moment qui coûte le plus si tu n'as jamais été devant.
+- Le point à travailler, montré sur la carte si aucun autre écran ne le montre déjà.
+- L'objectif le plus lourd et ton meilleur moment.
+- Ce que tu gardes, ce que tu travailles, et quoi faire la prochaine fois.
+
+Deux écrans ne montrent jamais la même action : à moins de 45 s d'un avantage déjà raconté, on passe. Un avantage rendu par une mort que la chute de ton avance raconte déjà n'a pas son écran.
+
+### D'où viennent les images ?
+
+C'est le fond de la minimap filmée dans ton replay, assombri pour que les trajets ressortent. Par-dessus : les portraits à leur place, le chemin qui mène à l'action, ce qui suit en pointillé, et tes camps numérotés avec leur heure.
+
+Une position que la minimap ne montrait pas reste absente. Rien n'est deviné.
+
+### Pourquoi ma partie n'a pas de story ?
+
+Il faut au moins 3 écrans. Une partie trop courte, une capture coupée ou un joueur inconnu n'en donnent pas assez.
+
+Sans l'or minute par minute, il manque ton plus haut et la courbe. Si tu ne tenais pas la jungle, il manque tout ce qui parle des camps et des avantages.
+
 <a id="jungle"></a>
 
 ## Ta jungle : camps, ganks, trajets
@@ -493,7 +523,7 @@ Sans l'or minute par minute, seuls les faits comptent : ta mort, une nouvelle é
 
 ### Un avantage rendu, c'est une erreur ?
 
-Pas forcément. L'écart d'or bouge aussi tout seul d'une minute à l'autre. C'est pour ça qu'une raison n'est donnée que si un fait précis l'accompagne : une mort, des camps qui attendent, un doublé sans rien prendre ensuite. Sinon, la page dit qu'elle ne voit pas de cause nette.
+Pas forcément. L'écart d'or bouge aussi tout seul d'une minute à l'autre. C'est pour ça qu'une raison n'est donnée que si un fait précis l'accompagne : une mort, des camps qui attendent, un doublé sans rien prendre ensuite. Sinon, la page dit qu'elle ne voit pas de cause nette. Un doublé pris avant le premier dragon (5:00) n'est jamais compté comme « rien pris » : il n'y a presque rien à prendre.
 
 ### Quand es-tu « devant » ?
 

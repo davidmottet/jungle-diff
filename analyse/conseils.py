@@ -68,7 +68,7 @@ CONSEILS = {
                       "Choisis la lane où un gank est possible, pas la plus proche.",
                       "Va là où ton équipe peut contrôler en premier."),
         "suivi": None,                             # le conseil est celui de « pister » (voir `advice`)
-        "inconnue": ("Regarde les heures ci-contre : l'adversaire avait-il encore de quoi fuir ?",) * 3,
+        "inconnue": ("Revois ces passages : l'adversaire avait-il encore de quoi fuir ?",) * 3,
     },
     "vie": {
         "seul": ("Personne à côté de toi ? N'entre pas dans le noir.",
