@@ -132,7 +132,7 @@ function renderStyle() {
   }
 
   // ---- à travailler en premier : la même étape que sur les résumés, choisie par `axes`
-  const STEP = {acquis: ["ok", "✓", "Acquis"], presque: ["unknown", "=", "Presque"], en_cours: ["now", "→", "Tu travailles ça"], ensuite: ["unknown", "·", "Ensuite"],
+  const STEP = {acquis: ["ok", "✓", "Acquis"], presque: ["unknown", "=", "Presque"], en_cours: ["st-now", "→", "Tu travailles ça"], ensuite: ["unknown", "·", "Ensuite"],
     plus_tard: ["unknown", "·", "Plus tard"], non_mesure: ["unknown", "?", "Pas mesuré"]};
   function priorityCard(kit) {
     const {A, mark} = kit, F = A.follow, asked = "Comment cette étape est choisie ?";

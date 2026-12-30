@@ -321,6 +321,8 @@ def _objective(mes: dict, d: dict, _done: dict) -> dict:
              "first": {label(r): [r[1], r[0], r[3]] for r in reversed(lost)}}
     proven = _top(counts, conseils.CONSEILS["objectif"])
     if len(bad) >= OBJECTIVES_LOST and 2 * len(bad) >= len(lost):
+        if max(counts.values()) < TIMES:           # une raison différente chaque fois : aucune ne donne le titre
+            return _row("rate", len(bad) / float(OBJECTIVES_LOST), None, [e for e in events if e["state"] != "place"], causes=[], **facts)
         return _row("rate", len(bad) / float(OBJECTIVES_LOST), proven[0], events, causes=proven, **facts)
     if len(known) >= OBJECTIVES_KNOWN and there >= IN_PLACE * len(known) - 1e-9 and taken >= against:
         return _row("tenu", **facts)
@@ -755,6 +757,13 @@ def _ahead_until(analysis: dict, team: str | None, mes: dict) -> tuple[float | N
     return peak[0], False
 
 
+def _passed_at(analysis: dict, team: str | None) -> float | None:
+    """L'heure où l'autre jungler passe devant : le début de son plus long passage, s'il dure."""
+    rows = [p for p in _block(analysis, "advantage", team).get("phases") or [] if p.get("state") == "derriere"
+            and p["t1"] - p["t0"] >= LED_LEAST]
+    return max(rows, key=lambda p: p["t1"] - p["t0"])["t0"] if rows else None
+
+
 def _no_gold(d: dict) -> str | None:
     """Sans l'or : le farm et la participation, s'ils ne se contredisent pas."""
     ax = d.get("axes") or {}
@@ -818,7 +827,9 @@ def verdict(meta: dict | None, analysis: dict | None, digest: dict, main: str | 
     elif state == "devant" and lead is not None and max(lead) < TEAM_LEAD:
         put("equipe_seule", "even", "Tu étais devant, ton équipe non.", (hours or "") + after)
     elif state == "derriere":
-        when = " avant %s" % fmt_time(EARLY_END) if early == "derriere" else " après %s" % fmt_time(EARLY_END) if early else ""
+        since = _passed_at(a, team)
+        when = " vers %s" % fmt_time(since) if since else " avant %s" % fmt_time(EARLY_END) if early == "derriere" else \
+            " après %s" % fmt_time(EARLY_END) if early else ""
         put("derriere", "bad", "L'autre jungler a pris l'avantage%s." % when, (hours or "") + after)
     elif lead is not None and max(abs(v) for v in lead) < TEAM_LEAD:
         put("serree", "even", "Partie serrée jusqu'au bout.", after)
@@ -1039,9 +1050,11 @@ def build(meta: dict | None, analysis: dict | None, digest: dict | None, past: l
     return {
         "v": VERSION, "verdict": verdict(meta, a, digest, main), "main": first, "second": other,
         "good": [_line(s, rows, a, digest) for s in at("tenu")][:3],
-        "bad": [_line(s, rows, a, digest) for s in sorted(at("rate"), key=lambda s: s != second)][:2],
+        "bad": [_line(s, rows, a, digest) for s in sorted(at("rate"), key=lambda s: s != second)][:2]
+        # Bien plus de morts que l'autre jungler, déjà comptées dans une autre étape : l'écart se dit quand même ici.
+        + [_line(s, rows, a, digest) for s in STEPS if rows[s]["facts"].get("elsewhere")],
         "even": [{"id": s, "text": conseils.say(s, rows[s], foe)} for s in at("egal")
-                 if not rows[s]["facts"].get("elsewhere")],        # ses morts sont déjà comptées dans une autre étape
+                 if not rows[s]["facts"].get("elsewhere")],
         "carry": _pace(digest.get("mes") or {}, a) if jungle else None,
         "ladder": _ladder(walk, jungle), "follow": _shown(walk, jungle), "trend": trend(games + [digest]),
         "streak": _streak(walk), "level": walk.level(main, rank) if main else None, "reason": reason,

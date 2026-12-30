@@ -352,6 +352,8 @@ def test_a_death_counts_once():
     found = axes.states(d["mes"], d)
     assert found["objectif"]["state"] == found["avance"]["state"] == "rate"
     assert found["vie"]["state"] == "egal" and found["vie"]["facts"]["elsewhere"]
+    block = axes.build({}, R.analysis(d), d, [], "")               # l'écart de morts reste dit, du côté de ce qui coince
+    assert "vie" in [p["id"] for p in block["bad"]] and "vie" not in [p["id"] for p in block["even"]]
     alone = R.digest(deaths=deaths(2, 6), axes={"survival": [6, 3]})
     assert axes.states(alone["mes"], alone)["vie"]["state"] == "rate"
 
@@ -397,6 +399,21 @@ def test_the_lead_must_have_lasted(rows, case, title):
     d = R.digest(R.mes(lead=[-900, -2000], peak=[720, 1500, 0, 0]), win=False, axes={"gold": [300, 350], "early": [0, 900]})
     v = axes.verdict({}, R.analysis(d, "bot", advantage=phases(*rows)), d, "clear")
     assert v["case"] == case and (title is None or v["title"] == title)
+
+
+def test_the_other_jungler_leads_from_a_known_hour():
+    d = R.digest(R.mes(lead=[-600, -2400]), win=False, axes={"gold": [300, 350], "early": [0, 600]})
+    v = axes.verdict({}, R.analysis(d, advantage=phases((0, 1260, "egal"), (1260, 1800, "derriere"))), d, "vie")
+    assert v["title"] == "L'autre jungler a pris l'avantage vers 21:00."
+
+
+def test_two_objectives_two_reasons_no_single_blame():
+    obj = [[590, "Horde", 0, "retard", 4, 5, None], [900, "Dragon", 0, "place", 5, 5, None], [1025, "Herald", 0, "mort", 4, 5, 1000]]
+    d = R.held(obj=obj, win=False)
+    main = axes.build({}, R.analysis(d), d, [], "")["main"]
+    assert (main["id"], main["cause"], main["title"]) == ("objectif", None, "Sois là pour l'objectif")
+    assert "chaque fois pour une autre raison" in main["why"] and main["do"]["label"] == "À essayer"
+    assert [m["t"] for m in main["moments"]] == [590, 1025]
 
 
 def test_a_win_shared_between_the_junglers():

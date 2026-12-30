@@ -30,6 +30,7 @@
 .st-steps li:first-child { border-top: 0; }
 .st-steps li > span:last-child { display: grid; gap: 1px; }
 .st-steps .on strong { background: linear-gradient(transparent 12%, var(--marker) 12%, var(--marker) 90%, transparent 90%); justify-self: start; }
+.st-steps .mark.st-now { background: var(--accent); color: var(--on-accent); }
 .st-look { max-width: 60ch; }
 .st-count { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-weight: 600; font-size: 14px; }
 .st-proofs h3 { margin-top: 3px; }
