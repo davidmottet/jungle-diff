@@ -606,6 +606,8 @@ def _ladder(walk: _Walk, current: bool) -> list[dict]:
         waiting = waiting or state == "ensuite"
         text = "pas mesuré" if not seen else "tenu %d fois sur %d" % (seen.count("tenu"), len(seen)) if "tenu" in seen else \
             "pas encore tenu, sur %s" % _pl(len(seen), "partie", "parties")
+        if state == "acquis":
+            text = "tenu %d fois de suite" % GOAL_STREAK
         out.append({"id": s, "n": NUMBER[s], "name": NAME[s], "state": state, "text": text,
                     "game": walk.games[-1]["states"][s] if current and walk.games else None})
     return out

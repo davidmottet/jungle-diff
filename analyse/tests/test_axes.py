@@ -472,6 +472,8 @@ def test_job_is_acquired_after_three_in_a_row():
     assert (f["id"], f["kept"], f["of"]) == ("clear", 2, 2)
     f = axes.follow(games(SLOW, SLOW, SLOW, FAST, FAST, FAST))
     assert f["id"] is None and f["acquired"] == ["clear"] and f["last"]["end"] == "acquis"
+    step = axes.overview(games(SLOW, SLOW, SLOW, FAST, FAST, FAST))["ladder"][0]
+    assert (step["state"], step["text"]) == ("acquis", "tenu 3 fois de suite")
     # À égalité, ce n'est pas tenu : la suite repart de zéro.
     assert axes.follow(games(SLOW, SLOW, SLOW, FAST, FAST, {}, FAST))["acquired"] == []
     # Pas mesurable : la suite attend.
