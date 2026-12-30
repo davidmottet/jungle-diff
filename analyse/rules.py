@@ -5,7 +5,7 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 """
 from __future__ import annotations
 
-from . import brief, duo, economy, jungle, lineup, run, scoreboard, story, style
+from . import brief, duo, economy, jungle, lineup, mesures, run, scoreboard, story, style
 from .geo import fmt_time
 
 SP = "\u202f"
@@ -117,7 +117,7 @@ def _conclusion() -> dict:
             "Avant %s : un passage en lane au contact d'un adversaire, ou une élimination où tu tombes, tues ou assistes avec un joueur "
             "de cette lane, à moins de %s d'elle, rivière et jungle comprises. Deux actions à moins de %s s font une seule venue. "
             "La même règle sert pour l'autre jungler. L'onglet « Ta jungle », lui, ne compte que les passages sur la lane." % (
-                fmt_time(L.LANE_PHASE[1]), _u(duo.RIVER_AREA), _n(L.VISIT_GAP))]},
+                fmt_time(L.LANE_PHASE[1]), _u(duo.RIVER_AREA), _n(mesures.VISIT_GAP))]},
         {"q": "Et si on menait avant de perdre ?", "a": [
             "Si ton équipe a eu au moins %s po d'avance et perd quand même, la conclusion commence par le moment où cette "
             "avance s'en va, avant de parler d'un poste, et elle n'est jamais dite « nette ». Il faut l'or minute par minute "

@@ -108,6 +108,8 @@ def camp_visits(track: dict, team: str) -> list[dict]:
 
     def close() -> None:
         camp, a, b = run
+        if (camp["spawn"] or 0) <= b:
+            a = max(a, camp["spawn"] or 0)                # posté sur le camp avant qu'il apparaisse : ça ne compte pas
         dur = float(b - a + 1)
         epic = camp["kind"] not in ("camp", "buff")
         if dur < CAMP_MIN_STAY + (2 if epic else 0):
