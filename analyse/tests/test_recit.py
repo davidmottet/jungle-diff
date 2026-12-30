@@ -1,0 +1,116 @@
+"""La story : bon ordre, rien en double, jamais bavarde, et rien d'inventé quand il manque des données."""
+from __future__ import annotations
+
+import copy
+import re
+
+import pytest
+
+import partie
+from analyse import recit, style
+
+ORDER = ("ouverture", "tour", "avantage", "sommet", "bascule", "objectif", "moment", "equilibre", "garder")
+AXES = {"verdict": {"case": "avance_rendue", "title": "Tu étais devant jusqu'à 12:00.", "figures": []},
+        "main": {"id": "avance", "title": "Après un avantage, retourne à tes camps", "more": False,
+                 "do": {"text": "Être devant, c'est le moment de reprendre tous tes camps."}},
+        "good": [{"id": "clear", "text": "Premier tour fini à 3:11."}], "bad": [], "even": [{"id": "vie", "text": "Autant de morts."}]}
+FORBIDDEN = ("tu aurais", "raté", "clear", "matchup", "vis-à-vis", "faute", "erreur", "tempo", "—", "–")
+
+
+def _with_scenes(a: dict) -> dict:
+    """Une scène par élément, comme `scenes` les range."""
+    team, ids = a["me"]["team"], ["clear", "pic"]
+    ids += ["a%d" % g["id"] for g in a["advantage"]["teams"][team]["list"]]
+    ids += ["o%d" % i for i in range(len(a["measures"]["teams"][team]["objectives"]))] + ["m%d" % m["id"] for m in a["story"]["moments"]]
+    return dict(a, scenes={"v": 1, "team": team, "list": [{"id": i} for i in ids]})
+
+
+@pytest.fixture(scope="module")
+def games() -> list[tuple[dict, dict]]:
+    out = []
+    for seed in range(12):
+        doc = partie.full(partie.releve(partie.LongGame(seed=seed, minutes=(24, 31)[seed % 2])))
+        out.append((_with_scenes(doc["analysis"]), style.digest(doc["meta"], doc["analysis"])))
+    return out
+
+
+def _words(slide: dict) -> int:
+    return len(re.findall(r"[^ ]*\w[^ ]*", "%s %s" % (slide["title"], slide["text"] or "")))
+
+
+def test_the_slides_come_in_order_and_never_twice(games):
+    seen = set()
+    for a, d in games:
+        for win in (True, False, None):
+            out = recit.build(a, dict(d, win=win), AXES)
+            kinds = [re.sub(r"\d+$", "", s["id"]) for s in out["slides"]]
+            assert kinds == sorted(kinds, key=ORDER.index) and kinds[0] == "ouverture" and kinds[-1] == "garder"
+            assert recit.LEAST <= len(kinds) <= recit.MOST and out["why"] is None and kinds.count("avantage") <= recit.ADVANTAGES
+            shown = [s["scene"] for s in out["slides"] if s["scene"]]
+            assert len(shown) == len(set(shown)) and len({s["id"] for s in out["slides"]}) == len(kinds)
+            seen |= set(kinds)
+            for s in out["slides"]:
+                assert _words(s) <= 25, s
+                assert not [w for w in FORBIDDEN if w in ("%s %s" % (s["title"], s["text"])).lower()], s
+                assert (s["visual"] == "carte") <= bool(s["scene"]) and s["tone"] in ("good", "bad", "even")
+    assert seen >= set(ORDER) - {"equilibre"}
+
+
+def test_a_loss_shows_something_good_and_a_win_something_to_work_on(games):
+    for a, d in games:
+        last = recit.build(a, dict(d, win=False), AXES)["slides"][-1]["lines"]
+        assert [r["label"] for r in last] == ["À garder", "À travailler", "La prochaine fois"]
+        only_even = recit.build(a, d, dict(AXES, good=[]))["slides"][-1]["lines"]
+        assert only_even[0] == {"tone": "even", "label": "À égalité", "text": "Autant de morts."}
+        more = recit.build(a, dict(d, win=True), dict(AXES, main=dict(AXES["main"], more=True)))["slides"][-1]["lines"]
+        assert more[1]["label"] == "Pour aller plus haut"
+
+
+def test_merged_scenes_are_found_and_not_repeated(games):
+    a, d = next(g for g in games if len(g[0]["advantage"]["teams"][g[0]["me"]["team"]]["list"]) >= 2)
+    a = copy.deepcopy(a)
+    a["scenes"]["list"] = [{"id": "m0", "also": [s["id"] for s in a["scenes"]["list"] if s["id"] != "m0"]}]
+    slides = recit.build(a, d, AXES)["slides"]
+    assert [s["scene"] for s in slides if s["scene"]] == ["m0"]
+
+
+def test_the_first_clear_is_told_at_the_same_camp(games):
+    a, d = copy.deepcopy(games[0])
+    c = a["measures"]["teams"][a["me"]["team"]]["clear"]
+    c.update(gap=-26, at=5, why=None)
+    c["me"].update(t1=162.0, count=5)
+    c["rival"].update(t1=210.0, count=6)
+    s = recit.build(a, d, AXES)["slides"][1]
+    assert s["title"] == "Tu démarres plus vite." and s["text"].startswith("Cinquième camp fini à 2:42, environ 26 s avant ")
+    assert [r["t"] for r in s["race"]] == [162, 188]
+    c["gap"] = None
+    assert recit.build(a, d, AXES)["slides"][1]["id"] != "tour"
+
+
+def test_the_part_that_is_not_yours_names_nobody(games):
+    a, d = games[0]
+    axes = dict(AXES, verdict={"case": "ailleurs", "title": "Tu tiens tête à l'autre jungler. La partie se perd au bot.", "figures": []})
+    s = next(s for s in recit.build(a, dict(d, win=False), axes)["slides"] if s["id"] == "equilibre")
+    assert s["tone"] == "even" and not any(p["champion_name"] in s["title"] + s["text"] for p in a["players"])
+
+
+def test_missing_data_removes_slides_and_invents_nothing(games):
+    a, d = games[0]
+    team = a["me"]["team"]
+    no_gold = copy.deepcopy(a)
+    no_gold["advantage"]["teams"][team].update(series=None, peak=None, descent=None)
+    assert not {"sommet"} & {s["id"] for s in recit.build(no_gold, d, AXES)["slides"]}
+    for gone in ("measures", "advantage", "story", "scenes"):
+        slides = recit.build(dict(a, **{gone: None}), d, AXES)["slides"]
+        assert slides[0]["id"] == "ouverture" and slides[-1]["id"] == "garder"
+        assert gone != "scenes" or not [s for s in slides if s["visual"] == "carte"]
+    bare = {"me": a["me"], "length": a["length"]}
+    for args in ((bare, d, AXES), (bare, d, None), (None, d, AXES), (a, None, AXES), ({}, {}, {}), (dict(a, me=None), d, AXES)):
+        assert recit.build(*args) == {"v": 1, "slides": [], "why": recit.NONE}
+
+
+def test_another_role_gets_no_jungle_slide(games):
+    a, d = games[0]
+    other = next(p["champion"] for p in a["players"] if p["team"] == a["me"]["team"] and p["champion"] != a["me"]["champion"])
+    ids = [s["id"] for s in recit.build(dict(a, me=dict(a["me"], champion=other)), d, None)["slides"]]
+    assert not [i for i in ids if i.startswith(("tour", "avantage", "sommet", "objectif"))]
