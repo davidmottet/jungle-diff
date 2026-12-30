@@ -100,13 +100,14 @@ async function renderSiteHome() {
   function askWho(rows) {
     const g = rows.find(x => x.who && !notNow.has(x.id));
     if (asked === (g ? g.id : null)) return;        // la même question reste en place, sans perdre le clavier
-    const held = who.contains(document.activeElement);
+    // Le bouton qui vient de répondre est désactivé, et a donc déjà perdu le clavier.
+    const held = who.contains(document.activeElement) || !!(who.firstElementChild && who.firstElementChild.busy);
     asked = g ? g.id : null;
     who.hidden = !g;
     put(who, g ? whoAsk(g.id, g.who, "Partie du " + fmtDate(g.created) + ", durée " + fmt(g.length)
         + ". Choisis ton champion : le débrief se fait de ton point de vue.", () => load(),
       h("p", {}, h("button", {class: "quiet", text: "Plus tard", onclick: () => { notNow.add(g.id); askWho(rows); }}))) : null);
-    if (held) title.focus({preventScroll: true});
+    if (held) (g ? who.querySelector("h1") : title).focus({preventScroll: !g});
   }
 
   function row(g) {

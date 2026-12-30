@@ -140,21 +140,25 @@ function whoTeams(id, players, me, pick) {
     })));
   return h("div", {class: "cols"}, team("blue"), team("red"));
 }
-// La question seule, sur le site : l'analyse est refaite dès la réponse. `done` : quoi afficher ensuite.
+// La question seule, sur le site : l'analyse est refaite dès la réponse. `done` : quoi afficher ensuite. Tant que `busy` est vrai, une
+// réponse est en route : la page ne doit pas se refaire, elle reposerait la question.
 function whoAsk(id, players, words, done, later) {
   const say = h("p", {class: "small muted", role: "status"});
   const card = h("section", {class: "card who-card who-ask", "aria-label": "Qui étais-tu ?"},
-    h("h1", {text: "Qui étais-tu ?"}), h("p", {class: "muted", text: words}),
+    h("h1", {tabindex: "-1", text: "Qui étais-tu ?"}), h("p", {class: "muted", text: words}),
     whoTeams(id, players, null, async p => {
-      const buttons = card.querySelectorAll("button");
+      const buttons = card.querySelectorAll("button"), clicked = document.activeElement;
+      card.busy = true;
       buttons.forEach(b => { b.disabled = true; });
       say.textContent = "C'est noté : " + (p.champion_name || p.champion) + ".";
       let r;
       try { r = await api("/api/session/" + id + "/me", {champion: p.champion}); } catch (e) { r = {}; }
       if (!card.isConnected) return;
       if (r.ok) { done(); return; }
+      card.busy = false;
       say.textContent = r.error || "Ton choix n'a pas pu être gardé. " + NO_ANSWER;
       buttons.forEach(b => { b.disabled = false; });
+      if (card.contains(clicked)) clicked.focus({preventScroll: true});
     }), say, later);
   return card;
 }
@@ -341,6 +345,7 @@ async function renderRules(wanted) {
 
 // ================================================================= débrief
 // `keep` : la page est refaite sur place (nouvelle analyse), à cette hauteur (`y`) et avec le clavier au même endroit (`focus`).
+// `used` : où remettre le clavier quand ce qui l'avait n'existe plus ; il se garde pendant l'attente d'une analyse.
 const readAnyway = new Set();      // parties lues sans dire qui tu étais, jusqu'au prochain chargement du site
 async function renderDebrief(id, keep) {
   let alive = true;
@@ -386,20 +391,27 @@ async function renderDebrief(id, keep) {
   const coming = !!JOB && (JOB.state === "waiting" || JOB.state === "running");
   const canChoose = !READONLY || !!(JOB && JOB.state !== "alone");
   const TOO_OLD = "Cette partie vient d'une ancienne version de l'appli. Pour changer de joueur ou refaire l'analyse, renvoie-la depuis l'appli à jour.";
-  const again = () => {
+  const again = (y = window.scrollY) => {
     const el = document.activeElement, held = el && el !== document.body && $app.contains(el);
     // Un bouton qui vient de servir est désactivé, et a donc déjà perdu le clavier : on revient alors à ce qui l'a ouvert.
-    const focus = !held ? (used && (() => $app.querySelector(used))) : el.id ? () => document.getElementById(el.id)
+    const same = !held ? () => null : el.id ? () => document.getElementById(el.id)
       : () => [...$app.querySelectorAll(el.tagName)].find(x => x.textContent === el.textContent && x.className === el.className);
-    const y = window.scrollY;
+    const focus = () => same() || (used && $app.querySelector(used));
     stopView();
-    renderDebrief(id, {y, focus});
+    renderDebrief(id, {y, focus, used});
   };
-  let used = null;
+  let used = (keep && keep.used) || null, asking = null;
+  const TAB = "[role=tab][aria-selected=true], .job-card h1";
+  const settle = () => {
+    if (keep === undefined) return;
+    window.scrollTo(0, keep.y);
+    const el = keep.focus();
+    if (el) el.focus({preventScroll: true});
+  };
   const jobSay = h("p", {class: "small wrong", role: "alert", hidden: true});
   const askButton = (label, cls) => h("button", {text: label, class: cls || null, onclick: async e => {
     e.target.disabled = true;
-    used = "[role=tab][aria-selected=true]";
+    used = TAB;
     let r;
     try { r = await api("/api/session/" + id + "/analyse", {}); } catch (err) { r = {}; }
     if (!alive) return;
@@ -417,6 +429,7 @@ async function renderDebrief(id, keep) {
       let st = null;
       if (!document.hidden) { try { st = await api("/api/session/" + id + "/state"); } catch (e) { st = null; } }
       if (!alive) return;
+      if (asking && asking.busy) st = null;
       if (st && (st.state === "done" || st.state === "failed" || st.state === "alone" || st.ok === false)) { again(); return; }
       if (st) lateNote.hidden = !st.late;
       timer = setTimeout(look, LOOK_EVERY);
@@ -465,9 +478,11 @@ async function renderDebrief(id, keep) {
     const list = (A && A.players) || meta.players || [];
     if (list.length) {
       document.title = "Qui étais-tu ? · Jungle Diff";
-      put($app, h("div", {class: "stack"}, back, whoAsk(id, list,
-        "Partie du " + fmtDate(meta.created) + ". Choisis ton champion : le débrief se fait de ton point de vue.", again,
-        A && data.tracks ? h("p", {}, h("button", {class: "quiet", text: "Lire le débrief sans choisir", onclick: () => { readAnyway.add(id); again(); }})) : null)));
+      const next = () => { used = TAB; again(0); };      // une autre page : on la lit depuis le haut
+      asking = whoAsk(id, list, "Partie du " + fmtDate(meta.created) + ". Choisis ton champion : le débrief se fait de ton point de vue.", next,
+        A && data.tracks ? h("p", {}, h("button", {class: "quiet", text: "Lire le débrief sans choisir", onclick: () => { readAnyway.add(id); next(); }})) : null);
+      put($app, h("div", {class: "stack"}, back, asking));
+      settle();
       return;
     }
   }
@@ -479,11 +494,12 @@ async function renderDebrief(id, keep) {
     put($app, h("div", {class: "stack"}, back, h("section", {class: "card lead job-card", role: "status"},
       h("div", {class: "row"}, su.champion ? face(id, su.champion, name) : null,
         h("p", {class: "small muted", text: [name, res, fmtDate(meta.created), "durée " + fmt(meta.length)].filter(Boolean).join(" · ")})),
-      coming ? [h("h1", {}, h("span", {class: "br-live"}), "Analyse en cours"),
+      coming ? [h("h1", {tabindex: "-1"}, h("span", {class: "br-live"}), "Analyse en cours"),
           h("p", {}, "Ta partie est bien arrivée. Le débrief s'affiche ici tout seul dès qu'il est prêt.", lateNote)]
         : [h("h1", {text: "Pas encore de débrief"}), h("p", {text: JOB.text + " La partie, elle, est bien gardée. Le site réessaiera de lui-même après sa prochaine mise à jour."}),
           h("div", {class: "row"}, askButton("Réessayer", "primary")), jobSay],
       coming && (meta.players || []).some(p => known(p.gold) || known(p.win)) ? h("p", {}, h("a", {class: "button", href: "#/bref/" + id, text: "Lire le résumé court en attendant"})) : null)));
+    settle();
     return;
   }
   if (!A || !data.tracks) {
@@ -497,6 +513,7 @@ async function renderDebrief(id, keep) {
   }
 
   // ---- données de base
+  document.title = "Jungle Diff";
   const players = A.players || [];
   const byChamp = Object.fromEntries(players.map(p => [p.champion, p]));
   const cname = c => (byChamp[c] && byChamp[c].champion_name) || c || "?";
@@ -2088,11 +2105,7 @@ async function renderDebrief(id, keep) {
   setTime(fc0 ? Math.min(length, fc0.t_end) : Math.min(length, 200));
   // Lien direct vers un moment clé, depuis le résumé : #/d/<id>/moments/<numéro>
   const aimed = (wantedHash.match(/^#\/d\/[^/]+\/moments\/(\d+)$/) || [])[1];
-  if (keep !== undefined) {
-    window.scrollTo(0, keep.y);
-    const el = keep.focus && keep.focus();
-    if (el) el.focus({preventScroll: true});
-  }
+  if (keep !== undefined) settle();
   else if (aimed !== undefined) openMoment(moments.find(m => String(m.id) === aimed), "open");
 }
 

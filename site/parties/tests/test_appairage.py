@@ -120,6 +120,16 @@ class Linking(Steps, SiteTest):
             self.assertEqual(self.client.post(asked["page"], data).status_code, 400)
         self.assertEqual(self.state(asked), "attente")
 
+    def test_the_title_says_what_happened(self):
+        """La première chose que dit un lecteur d'écran quand la page se recharge."""
+        yes, no = self.ask(), self.ask()
+        title = lambda path: re.search("<title>(.*?) ·", self.client.get(path).content.decode()).group(1)      # noqa: E731
+        self.assertEqual(title(yes["page"]), "Relier un ordinateur ?")
+        self.answer(yes)
+        self.answer(no, yes=False)
+        self.assertEqual([title(p) for p in (yes["page"], no["page"], "/relier/?code=2222-22")],
+                         ["C'est autorisé", "C'est refusé", "L'ordinateur n'est pas relié"])
+
     # ------------------------------------------------------------ expiration, double usage, autre compte
     def test_expired(self):
         asked = self.ask()

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Relier un ordinateur · Jungle Diff{% endblock %}
+{% block title %}{% if case == "question" %}Relier un ordinateur ?{% elif case == "accorde" %}C'est autorisé{% elif case == "refuse" %}C'est refusé{% else %}L'ordinateur n'est pas relié{% endif %} · Jungle Diff{% endblock %}
 {% block page_class %} narrow{% endblock %}
 {% block content %}<section class="card one-thing">
 {% if case == "question" %}  <h1>Relier «&nbsp;{{ pairing.name }}&nbsp;» à ton compte ?</h1>
