@@ -93,12 +93,12 @@ def _row(i, t, verdict="rendu", dead=None, costly=False, cause="mort"):
             "left": [{"t": dead, "kind": "death", "text": "tu meurs"}] if dead else [], "camps": {"done": 0, "up": 0}}
 
 
-def _told(games, rows, descent=None):
+def _told(games, rows, descent=None, axes=None):
     a, d = copy.deepcopy(games[0])
     adv = a["advantage"]["teams"][a["me"]["team"]]
     adv.update(list=rows, descent=descent, peak={"t": 590, "gold": 900, "team_gold": 0, "team_state": "devant", "carry": False} if descent else None)
     a["scenes"]["list"] = []
-    return {s["id"]: s for s in recit.build(a, d, None)["slides"]}
+    return {s["id"]: s for s in recit.build(a, d, axes)["slides"]}
 
 
 def test_one_death_is_told_on_one_slide(games):
@@ -106,13 +106,33 @@ def test_one_death_is_told_on_one_slide(games):
     assert "avantage0" not in _told(games, [_row(0, 600, dead=700)], fall)              # la chute le dit déjà
     assert "avantage0" in _told(games, [_row(0, 600, dead=700)])
     assert "avantage0" in _told(games, [_row(0, 800, dead=900)], fall)                  # une autre mort
+    main = dict(AXES["main"], cause="mort_or", moments=[])
+    assert "avantage0" in _told(games, [_row(0, 600, dead=700, cause="mort_or")], dict(fall, cause="camps"), dict(AXES, main=main))
     both = _told(games, [_row(0, 600, dead=750), _row(1, 720, "creuse")])               # l'avantage suivant était déjà pris
     assert "avantage0" not in both and "avantage1" in both
+
+
+def test_a_loss_without_a_reason_only_shows_when_there_is_nothing_else(games):
+    vague = _row(0, 600, cause=None)
+    assert "avantage0" in _told(games, [vague])
+    both = _told(games, [vague, _row(1, 900, "creuse")])
+    assert "avantage0" not in both and "avantage1" in both
+
+
+def test_an_objective_your_team_takes_is_not_a_reproach(games):
+    a, d = copy.deepcopy(games[0])
+    row = {"t": 700, "type": "Dragon", "label": "Dragon des nuages", "ours": True, "me": {"state": "retard"}}
+    a["measures"]["teams"][a["me"]["team"]]["objectives"] = [row]
+    say = lambda: next(s for s in recit.build(a, d, None)["slides"] if s["id"] == "objectif")["text"]        # noqa: E731
+    assert say() == "Tu arrives pour la fin."
+    row["ours"] = False
+    assert say() == "Tu arrives, mais tard."
 
 
 def test_a_death_is_never_left_out(games):
     say = lambda *a, **k: _told(games, [_row(0, 600, *a, **k)])["avantage0"]["text"]                       # noqa: E731
     assert say("garde", dead=615) == "À 10:15, tu meurs. 3 camps : tu gardes cet avantage."
+    assert say("garde", dead=700) == "3 camps : tu gardes cet avantage."                 # bien plus tard : une autre histoire
     assert say("garde", costly=True) == "Tu tombes dans l'action. 3 camps : tu gardes cet avantage."
     assert say(dead=700, costly=True) == "Tu tombes dans l'action. À 11:40, tu meurs : cet avantage est rendu."
     assert say(dead=700) == "À 11:40, tu meurs : cet avantage est rendu." and say("creuse") == "3 camps : cet avantage est creusé."

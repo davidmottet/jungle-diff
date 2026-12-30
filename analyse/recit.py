@@ -24,6 +24,8 @@ _SIZE = {"double": 3, "objectif": 2, "kill": 1, "farm": 0, "clear": 0}
 _TONE = {"creuse": "good", "rendu": "bad"}
 _STATE = {"place": "Tu es en place une demi-minute avant.", "retard": "Tu arrives, mais tard.", "loin": "Tu es loin à ce moment-là.",
           "mort": "Tu attendais de réapparaître.", "inconnu": None}
+_TAKEN = {"place": "Tu es en place une demi-minute avant.", "retard": "Tu arrives pour la fin.", "loin": "Ton équipe le prend sans toi.",
+          "mort": "Ton équipe le prend pendant que tu attends de réapparaître.", "inconnu": None}
 _WEIGHT = {"Baron": 3, "Atakhan": 2, "Dragon": 2, "Herald": 1, "Horde": 1}
 
 
@@ -99,6 +101,8 @@ class _Story:
         fall = self.adv.get("descent") if self.adv["peak"] else None
         rows = [r for r in self.adv["list"] if r["verdict"] != "inconnu" and not (told and r["from"] == "clear")
                 and not self.later(r, fall)]
+        clear = [r for r in rows if r["verdict"] != "rendu" or r["cause"]]
+        rows = clear or rows                       # un avantage rendu sans raison connue n'apprend rien : seulement faute de mieux
         if not rows:
             return
         size = lambda r: (_SIZE.get(r["from"], 0), r["delta"] or 0)                                            # noqa: E731
@@ -116,6 +120,9 @@ class _Story:
         dead = _death(r)
         if r["verdict"] != "rendu" or r["cause"] not in ("mort", "mort_or") or not dead:
             return False
+        main = self.axes.get("main") or {}
+        if fall and main.get("id") == "avance" and main.get("cause") == r["cause"] != fall["cause"]:
+            return False                           # la chute dit autre chose : cet écran est celui qui montre le point à travailler
         return bool(fall and fall["t0"] <= dead["t"] <= fall["t1"]) or any(r["t1"] < x["t1"] <= dead["t"] for x in self.adv["list"])
 
     def after(self, r: dict) -> str:
@@ -124,7 +131,7 @@ class _Story:
         if r["verdict"] != "rendu":
             took = [x["text"] for x in r["took"] if x["kind"] != "kill"][:2] or [x["text"] for x in r["took"]][:1]
             end = "cet avantage est creusé." if r["verdict"] == "creuse" else "tu gardes cet avantage."
-            fell = "À %s, tu meurs. " % fmt_time(dead["t"]) if dead else fell    # une mort ne se tait pas, même quand l'avantage tient
+            fell = "À %s, tu meurs. " % fmt_time(dead["t"]) if dead and dead["t"] - r["t1"] <= SAME_TIME else fell     # juste après : on la dit
             return fell + ("%s : %s" % (_cap(_join([t.split(", environ")[0] for t in took])), end) if took else _cap(end))
         if cause in ("mort", "mort_or") and dead:
             return "%sÀ %s, %s : cet avantage est rendu." % (fell, fmt_time(dead["t"]), dead["text"])
@@ -187,7 +194,7 @@ class _Story:
         for i, o in sorted(rows, key=lambda r: (-_WEIGHT.get(r[1]["type"], 1) - missed(r[1]), r[1]["t"])):
             tone = "bad" if missed(o) else "good" if o["ours"] and o["me"]["state"] in ("place", "retard") else "even"
             if self.add("objectif", tone, fmt_time(o["t"]), "%s pour %s." % (o["label"], "ton équipe" if o["ours"] else "l'autre équipe"),
-                        _STATE.get(o["me"]["state"]), "carte", "o%d" % i, at=o["t"]):
+                        (_TAKEN if o["ours"] else _STATE).get(o["me"]["state"]), "carte", "o%d" % i, at=o["t"]):
                 return
 
     def best(self) -> None:
