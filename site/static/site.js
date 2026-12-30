@@ -78,7 +78,7 @@ async function renderSiteHome() {
     champion.value = view.champion;
     // Ce qui revient d'une partie à l'autre : la phrase vient du serveur.
     trend.hidden = !(data.trend && data.trend.text);
-    trend.textContent = trend.hidden ? "" : data.trend.text;
+    trend.textContent = trend.hidden ? "" : data.trend.short || data.trend.text;
     status.textContent = view.champion || view.win ? plural(data.total, "partie", "parties") + " sur " + data.all
         : plural(data.all, "partie", "parties");
     if (data.pending) status.append(" · " + plural(data.pending, "analyse en cours", "analyses en cours"));

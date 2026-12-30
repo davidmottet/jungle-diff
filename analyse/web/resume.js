@@ -109,7 +109,7 @@ JD.resume = (() => {
       return ctx.scenes.filter(q => Math.abs(q.t - m.t) <= NEAR).sort((a, b) => Math.abs(a.t - m.t) - Math.abs(b.t - m.t))[0] || null;
     };
     function advice(D) {
-      return D && D.text ? h("p", {class: "rs-do"}, h("strong", {text: "La prochaine fois\u00a0: "}), tidy(D.text.charAt(0).toLowerCase() + D.text.slice(1))) : null;
+      return D && D.text ? h("p", {class: "rs-do"}, h("strong", {text: (D.label || "La prochaine fois") + "\u00a0: "}), tidy(D.text.charAt(0).toLowerCase() + D.text.slice(1))) : null;
     }
     // Les chiffres, la limite et la règle : repliés, pour qui veut vérifier.
     function why(axis, M) {

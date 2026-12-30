@@ -617,12 +617,15 @@ def _sums(games: list[dict]) -> dict:
             "games": len(games)}
 
 
+def _became(s: dict) -> str:
+    return ", ".join("%d %s%s" % (s[key], word, "s" if s[key] > 1 else "")
+                     for key, word in (("creuse", "creusé"), ("garde", "gardé"), ("rendu", "rendu")))
+
+
 def _sum_text(s: dict) -> str:
-    many = lambda n, one, more: "%d %s" % (n, one if n < 2 else more)                                         # noqa: E731
     rest = s["taken"] - s["creuse"] - s["garde"] - s["rendu"]
-    return "%s, %s, %s, %s%s" % (
-        _pl(s["taken"], "avantage pris", "avantages pris"), many(s["creuse"], "creusé", "creusés"), many(s["garde"], "gardé", "gardés"),
-        many(s["rendu"], "rendu", "rendus"), " (et %d dont on ne voit pas la suite)" % rest if rest else "")
+    return "%s, %s%s" % (_pl(s["taken"], "avantage pris", "avantages pris"), _became(s),
+                         " (et %d dont on ne voit pas la suite)" % rest if rest else "")
 
 
 def trend(past: list[dict]) -> dict | None:
@@ -642,8 +645,11 @@ def trend(past: list[dict]) -> dict | None:
         a, b = part(new), part(old)
         if style._apart(a, b):
             way = "monte" if style._median(a) > style._median(b) else "baisse"
-    text += {"monte": " Ça monte.", "baisse": " Ça baisse."}.get(way or "", " Pas assez de parties pour dire si ça bouge.")
-    return dict(now, kind="avantages", text=text, before=before, way=way)
+    moves = {"monte": " Ça monte.", "baisse": " Ça baisse."}.get(way or "")
+    short = "%s sur %s : %s.%s" % (_pl(now["taken"], "avantage", "avantages"), _pl(len(new), "partie", "parties"), _became(now),
+                                   moves or "")
+    text += moves or " Pas assez de parties pour dire si ça bouge."
+    return dict(now, kind="avantages", text=text, short=short, before=before, way=way)
 
 
 def recurring(past: list[dict], last: int = 5) -> dict | None:
