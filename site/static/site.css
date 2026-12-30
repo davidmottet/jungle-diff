@@ -145,7 +145,7 @@ ol.big-steps { list-style: none; counter-reset: etape; margin: 0; padding: 0; di
   .site-trend { padding: 12px 16px; }
   .site-filters { flex-wrap: nowrap; }
   .site-filters select { flex: 1 1 0; min-width: 0; text-overflow: ellipsis; }
-  .site-home .site-trend { font-size: 18px; }
+  .site-home .site-trend { font-size: 16px; font-weight: 600; }
   .site-home .session { position: relative; }
   .game-link { font-size: 17px; }
   .game-link::after { content: ""; position: absolute; inset: 0; }

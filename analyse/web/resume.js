@@ -38,10 +38,10 @@ JD.resume = (() => {
     return {
       title: verdict && verdict.title || B.title || "Voici ce qu'on sait de cette partie.",
       sub: verdict ? verdict.sub : B.made && B.made.text, main, second: X && X.second,
-      why: !main && X && X.silent && X.silent.length ? X.silent[0].text : null,
+      why: !main && X ? X.reason || (X.silent && X.silent.length ? X.silent[0].text : null) : null,
       good: X ? X.good || [] : [point(B.good)].filter(Boolean),
       bad: X ? X.bad || [] : [main ? null : point(B.bad)].filter(Boolean),
-      even: X ? X.even || [] : [], silent: X ? X.silent || [] : [], ladder: X ? X.ladder || [] : [], level: X && X.level,
+      even: X ? X.even || [] : [], silent: X ? X.silent || [] : [], ladder: X && (X.ladder || []).some(q => q.state !== "non_mesure") ? X.ladder : [], level: X && X.level,
       jungle: ctx.jungle !== false || !!main && !!X,
       progress: X ? [X.streak, X.follow, X.trend].filter(Boolean).map(q => q.text).slice(0, 2)
         : [B.last && B.last.head + " : " + B.last.text, G && G.follow].filter(Boolean),
@@ -94,7 +94,7 @@ JD.resume = (() => {
         ctx.story ? h("a", {class: "button primary rs-story", href: "#/d/" + id + "/story", text: "Revivre la partie"}) : null,
         ctx.detail ? h("a", {class: "button" + (ctx.story ? "" : " primary"), href: "#/d/" + id + "/avance", text: "Voir tout le détail"}) : null]);
       fill("more", [M.even, M.silent, B.note, M.jungle], () => [fold("À égalité", M.even), fold("Ce qu'on n'a pas pu mesurer", M.silent),
-        M.jungle ? null : h("p", {class: "small muted", text: "Les axes de travail n'existent que pour la jungle, pour l'instant."}),
+        M.jungle || M.why ? null : h("p", {class: "small muted", text: "Les axes de travail n'existent que pour la jungle, pour l'instant."}),
         B.note ? h("p", {class: "small muted", text: B.note}) : null]);
       put(S.who, ctx.who);
       if (stage && stage !== told.stage) said.textContent = told.stage === "complet" ? "Le résumé complet est affiché." : "Le premier jet est affiché.";
