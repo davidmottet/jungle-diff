@@ -80,7 +80,7 @@ CONSEILS = {
         "or": ("Plus de 1\u202f000 po ? Rentre avant le prochain combat.",
                "Après chaque avantage, va dépenser ton or avant le prochain combat.",
                "Va acheter assez tôt pour être sur place une minute avant l'objectif."),
-        "premier": ("En combat, laisse un allié commencer, et arrive juste après.",
+        "premier": ("Attends que l'autre équipe vise un allié, puis arrive une seconde après.",
                     "Rejoins le combat quand l'adversaire a déjà utilisé ses sorts importants.",
                     "Laisse le combat commencer, puis arrive par le côté."),
     },
@@ -112,7 +112,7 @@ CONSEILS = {
         "inconnue": ("Ça repart ici sans cause nette. Revois ce passage.",) * 3,
     },
     "objectif": {
-        "mort": ("Une minute avant l'objectif, plus de combat. Sois en vie, c'est tout.",
+        "mort": ("À partir de là, plus de combat : attends que l'objectif apparaisse.",
                  "Va acheter plus tôt, pour être sur place une minute avant l'objectif.",
                  "Un allié meurt juste avant ? Laisse l'objectif et prends une tourelle ou des camps ailleurs."),
         "retard": ("Pars 60 secondes avant, même si un camp reste.",
@@ -353,8 +353,9 @@ def _say_camps(row: dict, f: dict, foe: str) -> str:
     if f["ratio"] < -SMALL:
         return "Un peu moins de monstres %s : %d contre %d. L'écart se fera sur le tour d'après." % (
             _que(foe), f["farm"][0], f["farm"][1])
-    return "Presque autant de monstres %s : %d contre %d. C'est propre. L'écart se fera sur le tour d'après." % (
-        _que(foe), f["farm"][0], f["farm"][1])
+    much = "Autant" if f["farm"][0] == f["farm"][1] else "Un peu plus" if f["ratio"] > SMALL else "À peu près autant"
+    return "%s de monstres %s : %d contre %d. C'est propre. L'écart se fera sur le tour d'après." % (
+        much, _que(foe), f["farm"][0], f["farm"][1])
 
 
 def _say_ganks(row: dict, f: dict, foe: str) -> str:
