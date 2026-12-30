@@ -5,7 +5,7 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 """
 from __future__ import annotations
 
-from . import avance, brief, duo, economy, jungle, lineup, mesures, run, scoreboard, story, style
+from . import avance, axes, brief, conseils, duo, economy, jungle, lineup, mesures, run, scoreboard, story, style
 from .geo import fmt_time, load_camps
 
 SP = "\u202f"
@@ -376,7 +376,7 @@ def _measures() -> dict:
 
 
 def _advantage() -> dict:
-    A = avance
+    A, X = avance, axes
     return {"id": "avance", "title": "Ton avance : la prendre, la garder, la creuser", "items": [
         {"q": "Qu'est-ce qu'un avantage ?", "a": [
             {"list": [
@@ -404,7 +404,137 @@ def _advantage() -> dict:
         {"q": "Et si l'avance fond sans que tu meures ?", "a": [
             "On part de ton plus haut (au moins %s po) et on va jusqu'au moment où la moitié est partie. On compare alors tes monstres "
             "et les siens : sous %s des siens, avec au moins %d de moins, ce sont les camps qui manquent." % (
-                _n(A.AHEAD), _pct(A.CAMPS_LESS), A.CAMPS_GAP)]}]}
+                _n(A.AHEAD), _pct(A.CAMPS_LESS), A.CAMPS_GAP)]},
+        {"q": "Quand « %s » est-elle l'étape à travailler ?" % conseils.NAME["avance"], "a": [
+            {"list": [
+                "Au moins %d avantages rendus avec un fait précis à côté, et au moins la moitié de tes avantages." % X.TIMES,
+                "Ou bien ton plus haut (au moins %s po) fond de moitié, avec un fait précis à côté." % _n(X.LEAD)]},
+            "Un avantage pris quand tu es derrière d'au moins %s po, à %s et encore à la fin, ne compte pas : l'écart grandit "
+            "tout seul, et ce n'est pas une avance à toi que tu rends. La page dit alors que le premier travail est de rester au "
+            "contact." % (_n(X.LEAD), fmt_time(jungle.EARLY_END)),
+            "Si l'autre jungler est passé derrière toi, c'est compté dans « %s », pas ici." % conseils.NAME["pister"]]},
+        {"q": "Et si tu es devant alors que ton équipe ne l'est pas ?", "a": [
+            "La page le dit, avec l'heure : c'est toi qui donnes le rythme. Ce n'est pas un reproche fait à ton équipe, c'est le "
+            "moment où ce que tu choisis pèse le plus."]}]}
+
+
+def _ladder() -> dict:
+    X, C = axes, conseils
+    until = fmt_time(jungle.EARLY_END)
+    rules = {
+        "clear": ("L'autre jungler finit au moins %d s avant toi, ou a fait six camps à %s et pas toi, sans que tu sois devant au "
+                  "même camp" % (X.CLEAR_BEHIND, fmt_time(mesures.CLEAR_LIMIT)),
+                  "Six camps, au moins %d s avant lui, ou %d s d'avance au cinquième camp" % (X.CLEAR_SAME, X.CLEAR_BEHIND)),
+        "camps": ("Au moins %s de monstres en moins, et tes camps attendent plus que les siens ou %d temps creux" % (
+            _pct(X.FARM_GAP), X.IDLE_TIMES),
+                  "%s de monstres en plus, ou des camps qui attendent nettement moins" % _pct(X.FARM_GAP)),
+        "ganks": ("Au moins %d passages sans élimination ou où tu meurs avant %s, et %s de tes passages" % (
+            X.GANKS_LEAST, until, _pct(X.GANKS_BAD)), "Au moins %d passages, la moitié paye" % X.GANKS_LEAST),
+        "vie": ("Au moins %d morts de plus que l'autre jungler, et plus de %d" % (X.DEATHS_GAP, X.DEATHS_FEW),
+                "%d de moins, et moins de %d" % (X.DEATHS_GAP, X.DEATHS_MANY)),
+        "avance": ("Au moins %d avantages rendus avec un fait précis à côté, ou ton plus haut fond de moitié" % X.TIMES,
+                   "La moitié creusés, un tiers rendus au plus"),
+        "objectif": ("%d objectifs perdus alors que tu étais loin, en retard, ou que tu attendais de réapparaître" %
+                     X.OBJECTIVES_LOST, "En place pour deux objectifs sur trois, et autant de pris que de perdus"),
+        "pister": ("%d fois, il arrive après ton départ et un allié tombe, avant %s" % (X.BACK_REPEAT, until),
+                   "Au moins %d passages, et il ne passe jamais derrière" % X.GANKS_LEAST)}
+    return {"id": "echelle", "title": "Quoi travailler : les sept étapes", "items": [
+        {"q": "Quelles sont ces sept étapes ?", "a": [
+            _table(["Étape", "À travailler", "Tenue"], [["%d. %s" % (C.NUMBER[s], C.NAME[s]), *rules[s]] for s in C.STEPS]),
+            "Entre les deux, l'étape est à égalité. Si la mesure manque, la page dit pourquoi au lieu de deviner."]},
+        {"q": "Pourquoi cet ordre ?", "a": [
+            "C'est notre choix, pas une vérité mesurée. Une avance vient d'un tour propre et de ganks choisis : sans eux, il "
+            "n'y a rien à transformer. Tes morts passent avant l'avance, parce qu'elles sont la première façon de tout rendre. "
+            "L'objectif vient après : la première façon d'encaisser, ce sont tes camps et une tourelle.",
+            "Les conseils de plusieurs coachs vont dans ce sens (voir « D'où viennent les conseils ? »). Aucun ne prouve où "
+            "chacun bloque."]},
+        {"q": "Pourquoi un seul axe ?", "a": [
+            "Parce qu'on ne travaille bien qu'une chose à la fois. L'étape la plus basse à travailler passe devant ; la "
+            "suivante est seulement citée.",
+            "Une étape plus haute prend la place si l'écart y est flagrant : au moins %s fois son seuil, %s fois plus que "
+            "l'autre, et au moins %d moments datés. Le premier tour, lui, garde toujours sa place." % (
+                _n(X.FLAGRANT), _n(X.FLAGRANT_RATIO), X.FLAGRANT_TIMES),
+            "Gagner ou perdre ne change rien à ce choix. Et une mort ne compte que dans une étape."]},
+        {"q": "Pourquoi « à égalité » n'est pas un compliment ?", "a": [
+            "Faire jeu égal avec l'autre jungler, ça tient ton rang, ça ne le fait pas monter. Pour monter, il faut prendre une "
+            "avance, l'encaisser, puis recommencer. À égalité partout, la page donne donc quand même un axe, avec le conseil du "
+            "niveau au-dessus."]},
+        {"q": "Un même problème donne-t-il toujours le même conseil ?", "a": [
+            "Non. Pour un dragon perdu, le conseil change selon que tu attendais de réapparaître, que tu étais loin, en "
+            "retard, en moins grand nombre, ou en place.",
+            "Une raison n'est donnée que si un fait daté la montre. Sinon la page garde le constat, et le conseil est écrit « À "
+            "essayer »."]},
+        {"q": "Comment l'axe change-t-il d'une partie à l'autre ?", "a": [
+            {"list": [
+                "Une étape devient ton travail en cours si elle est à travailler au moins %d fois et dans %s des parties où "
+                "elle se mesure, sur les %d dernières." % (X.JOB_HITS, _pct(X.JOB_SHARE), X.WINDOW),
+                "La première étape dans ce cas passe d'abord. Une étape suivante ne la remplace que si tu la rates bien plus "
+                "souvent : au moins %d points de plus." % round(100 * X.JOB_MORE),
+                "Tenue %d fois de suite : acquise, on passe à la suivante." % X.GOAL_STREAK,
+                "%d parties sans y arriver : on garde l'étape, on change de conseil." % X.GOAL_TRIES,
+                "Pas mesurable %d fois de suite : on change d'étape." % X.GOAL_BLIND]},
+            "Tout est recalculé à partir de tes parties, dans l'ordre. En supprimer une peut donc changer la suite."]},
+        {"q": "La partie est perdue, est-ce ma faute ?", "a": [
+            "La page ne répond pas à cette question, et elle ne désigne personne. Elle dit où la partie se perd, si toi tu es "
+            "devant, à égalité ou derrière l'autre jungler (%s po à %s, %s de l'or à la fin), puis ce qui dépend de toi." % (
+                _n(X.GOLD_GAP), until, _pct(X.END_GAP)),
+            "« Tu étais devant jusqu'à… » demande d'avoir mené au moins %s minutes de suite. L'heure est la fin de ton plus long "
+            "passage devant." % _n(X.LED_LEAST / 60),
+            "Après %d défaites de suite, elle regarde aussi si tu tiens tête à l'autre jungler, pour ne pas confondre une "
+            "série et ton niveau." % X.STREAK_LOSSES]},
+        {"q": "Pourquoi rien sur la vision ?", "a": [
+            "Le replay ne montre pas où sont posées les balises. On montre seulement combien de balises de contrôle tu as "
+            "achetées, quand un objectif part alors que tu étais en place."]},
+        {"q": "Pourquoi l'autre jungler est-il parfois absent ?", "a": [
+            "Son icône doit être vue au moins %s du temps avant %s. En dessous, on ne dit rien de son trajet, et rien de son "
+            "premier tour." % (_pct(X.RIVAL_SEEN), until)]},
+        {"q": "Que veut dire « environ » ?", "a": [
+            "Le chiffre vient des positions filmées sur la minimap. Il est juste à quelques secondes près, pas à la seconde. "
+            "C'est pour ça que moins de %d s d'écart au premier tour compte comme la même vitesse." % X.CLEAR_SAME]},
+        {"q": "Pourquoi jamais pendant une partie ?", "a": [
+            "Parce que ce serait jouer à ta place. L'appli se tait pendant que tu joues : tout se lit après."]}]}
+
+
+def _level() -> dict:
+    X = axes
+    return {"id": "niveau", "title": "D'où vient mon niveau ?", "items": [
+        {"q": "Comment le niveau d'un conseil est-il choisi ?", "a": [
+            "D'abord d'après tes parties, étape par étape, s'il y en a au moins %d où elle se mesure sur les %d dernières :" % (
+                X.LEVEL_GAMES, X.WINDOW),
+            {"list": [
+                "à travailler dans plus de %s d'entre elles : le conseil le plus simple ;" % _pct(X.LEVEL_LOW),
+                "dans un tiers au moins : le conseil du milieu ;",
+                "moins souvent : le conseil le plus poussé."]},
+            "Sinon, d'après le rang que tu as choisi sur le site, si tu en as choisi un. Sinon, le plus simple."]},
+        {"q": "Mon rang change-t-il ce qu'on me reproche ?", "a": [
+            "Non. Il ne change que la façon de dire le conseil, jamais les seuils ni l'axe. Il n'est pas deviné non plus : le "
+            "replay ne le donne pas."]},
+        {"q": "Pourquoi il n'y a pas de moyenne de mon rang ?", "a": [
+            "Parce que nous n'en avons aucune de sûre. Les chiffres trouvés changent selon la source, le champion et la façon de "
+            "compter. Tu es donc comparé à l'autre jungler de ta partie, et à toi-même."]},
+        {"q": "Pourquoi le site ne connaît pas mon pseudo ?", "a": [
+            "Il n'en a pas besoin : l'appli lui envoie les champions et les mesures, jamais les pseudos. C'est aussi pour ça "
+            "que ton rang se choisit à la main."]}]}
+
+
+def _origins() -> dict:
+    return {"id": "conseils", "title": "D'où viennent les conseils ?", "items": [
+        {"q": "Sur quoi s'appuient-ils ?", "a": [
+            "Sur ce que disent des coachs et des guides connus. Ce sont leurs avis : rien ici n'est mesuré sur toi, et les "
+            "seuils de cette page sont les nôtres.",
+            _table(["Source", "Ce qu'elle dit", "Ce que nous en faisons"], [
+                ["Wiki officiel de League of Legends", "Les heures d'apparition et de retour des camps et des objectifs",
+                 "Savoir quand un camp t'attend, et l'heure du prochain dragon"],
+                ["Fogbreak", "Un ordre d'étapes selon le rang : le tour de jungle, puis les objectifs, puis l'autre jungler",
+                 "L'ordre de nos sept étapes"],
+                ["PerryJG et Fogbreak", "Un objectif se prépare environ une minute avant", "Regarder où tu es avant la prise"],
+                ["Rift Kingdom", "Suivre l'autre jungler, savoir où il va", "L'étape « %s »" % conseils.NAME["pister"]],
+                ["eXyu", "Régler d'abord son tour, puis arrêter de trop ganker", "Le premier tour et les camps avant les ganks"],
+                ["MrBridge", "Le farm et la vision d'abord, puis moins mourir et jouer les dragons",
+                 "Les camps et les morts avant les objectifs"]])]},
+        {"q": "Pourquoi aucun chiffre de ces sources ?", "a": [
+            "Parce que nous ne pouvons pas vérifier comment ils ont été comptés. Leurs idées servent à écrire les conseils, "
+            "pas à te noter."]}]}
 
 
 def _gold() -> dict:
@@ -451,18 +581,10 @@ def _style() -> dict:
                     _pct(S.RARE), S.RARE_EVENTS),
                 "Un côté de la carte avant %s : s'il prend plus de %s de ton temps." % (until, _pct(0.5 + S.SIDE_MARGIN))]},
             "Ce qui n'atteint pas ces seuils est rangé dans « Ce qui change d'une partie à l'autre »."]},
-        {"q": "Comment la priorité est-elle choisie ?", "a": [
-            {"list": [
-                "L'appli suit neuf points au plus : morts sans allié, morts sous tourelle, morts qui coûtent un objectif, "
-                "moments perdus où tu es trop loin, nombre de morts, participation, farm, dégâts aux objectifs, vision.",
-                "Elle compte les parties où chaque point est à ton désavantage. Pour les morts sans allié, sous tourelle ou qui "
-                "coûtent un objectif, il en faut au moins %d dans la partie, et plus que la personne d'en face." % S.REPEAT,
-                "Pour « trop loin », il faut au moins %d moments perdus de chaque côté, que tu sois trop loin dans au moins %s "
-                "des tiens, et plus souvent que la personne d'en face dans les siens." % (S.LEAST_LOST, _pct(S.HALF)),
-                "Un point doit revenir %s." % often,
-                "Celui qui revient dans la plus grande part des parties est choisi. À égalité, le premier de la liste."]},
-            "Si aucun ne passe ces seuils, l'appli le dit et ne désigne rien. L'or n'est pas dans la liste : c'est le résultat de "
-            "tout le reste, pas une chose à travailler."]},
+        {"q": "D'où vient « À travailler en premier » ?", "a": [
+            "C'est l'étape que tu travailles, la même que sur le résumé de tes parties. Elle est choisie à un seul endroit, avec "
+            "les sept étapes expliquées plus haut.",
+            "Elle tient compte de toutes tes parties en jungle, même quand la page n'en montre qu'un champion."]},
         {"q": "Et la comparaison entre victoires et défaites ?", "a": [
             "Il faut au moins %d victoires et %d défaites. Chaque défaite est comparée à chaque victoire : une différence n'est "
             "écrite que si le chiffre penche du même côté dans au moins %s de ces comparaisons, et plus que ce que le hasard "
@@ -476,7 +598,7 @@ def _style() -> dict:
 
 
 def _brief() -> dict:
-    B, S = brief, style
+    B, S, X = brief, style, axes
     until = fmt_time(jungle.EARLY_END)
     order = ", ".join(B.LABEL[k].lower() for k in B.DOMAINS)
     share = lambda v: {2 / 3.0: "deux moments sur trois", 0.5: "un moment sur deux"}.get(v, _pct(v) + " des moments")  # noqa: E731
@@ -541,18 +663,14 @@ def _brief() -> dict:
                 "victoire : elle vient surtout de ton équipe." % B.CLEARLY]},
             "Ce sont des constats. Le résumé ne dit pas qu'une chose a causé l'autre, et il ne désigne jamais un coéquipier dans une "
             "défaite."]},
-        {"q": "Pourquoi l'objectif ne change-t-il pas à chaque partie ?", "a": [
-            "Parce qu'on ne travaille bien qu'une chose à la fois. Il change seulement dans trois cas :",
-            {"list": [
-                "tu l'as tenu %d fois de suite : c'est acquis ;" % B.GOAL_STREAK,
-                "tu l'as essayé dans %d parties sans y arriver : on change d'angle ;" % B.GOAL_TRIES,
-                "il ne se mesure pas dans %d parties de suite." % B.GOAL_BLIND]},
-            "Le suivant est le point que tu rates le plus souvent dans tes %d dernières parties, en tenant compte des fois où tu le "
-            "réussis : un point fort passe en dernier. À égalité, le plus marqué dans la dernière. Sa cible part de tes propres "
-            "chiffres." % B.WINDOW,
-            "« Tenu » et « réussi » sont deux choses. Pour le farm, les objectifs et la vision, l'objectif demande de faire jeu égal, "
-            "à %s près. Un point réussi demande un net écart." % _pct(scoreboard.SAME),
-            "Il est recalculé à partir de tes parties, dans l'ordre. Si tu en supprimes ou en ajoutes une ancienne, il peut donc "
+        {"q": "Pourquoi ce que je travaille ne change-t-il pas à chaque partie ?", "a": [
+            "Parce qu'on ne travaille bien qu'une chose à la fois. En jungle, c'est une des sept étapes : elle reste jusqu'à ce que "
+            "tu l'aies tenue %d fois de suite. Au bout de %d parties sans y arriver, l'étape reste et le conseil change. Si elle ne "
+            "se mesure plus dans %d parties de suite, on passe à une autre." % (X.GOAL_STREAK, X.GOAL_TRIES, X.GOAL_BLIND),
+            "Dans un autre rôle, c'est un objectif plus simple : le point que tu rates le plus souvent dans tes %d dernières "
+            "parties. Il change quand tu l'as tenu %d fois de suite, ou après %d parties sans y arriver." % (
+                B.WINDOW, B.GOAL_STREAK, B.GOAL_TRIES),
+            "Tout est recalculé à partir de tes parties, dans l'ordre. Si tu en supprimes ou en ajoutes une ancienne, ça peut donc "
             "changer."]},
         {"q": "Et une partie très courte ?", "a": [
             "Sous %d minutes, elle ne donne ni point réussi, ni point raté, et l'objectif ne bouge pas. Sous %d minutes, elle est "
@@ -623,5 +741,5 @@ def _limits() -> dict:
 
 def build() -> dict:
     return {"sections": [_identity(), _sources(), _conclusion(), _duels(), _duo(), _deaths(), _board(), _moments(), _jungle(),
-                         _measures(), _advantage(),
+                         _measures(), _ladder(), _advantage(), _level(), _origins(),
                          _gold(), _brief(), _chain(), _style(), _data(), _limits()]}

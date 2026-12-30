@@ -7,7 +7,8 @@ import re
 
 import pytest
 
-from analyse import brief, rules, style
+from analyse import axes, brief, rules, style
+import resumes
 from test_longgame import BAD_TEXT, strings
 from test_style import game
 
@@ -61,6 +62,11 @@ def played(n: int = 100, win: bool | None = True, length: float = 1800.0, axes: 
         "story": {"moments": told, "summary": {OUR: summary, THEIR: {"hero": rival, "chains": []}}},
         "economy": {OUR: {"hero": me, "notes": [], "lead": lead}}, "teams": {}}
     return dict({"id": "partie-%d" % n, "order": 7000000000 + n, "created": 1.8e9 + n}, **meta_more), analysis
+
+
+#: six parties où tes camps attendent bien plus que les siens
+WAITING = [resumes.digest(resumes.mes(camps=[0.8, 0.3, 40, 70, 12, 21, None], idle=[[400, 460, 3], [700, 790, 4]]), i,
+                          axes={"farm": [100, 160]}) for i in range(6)]
 
 
 def past(count: int, **more) -> list[dict]:
@@ -120,7 +126,7 @@ def test_a_loss_where_you_did_your_part():
                             moments=[(1500, "bad", "present", 0, 3, ["Baron"])]), past(6))
     text = check(b)
     assert b["case"] == "bien_joue" and b["title"] == "Défaite, mais tu as fait ta part."
-    assert b["good"]["domain"] and b["bad"]["domain"] is None and "À revoir" in text and b["goal"]
+    assert b["good"]["domain"] and b["bad"]["domain"] is None and "À revoir" in text
 
 
 def test_a_win_with_a_lead_taken_and_kept():
@@ -129,7 +135,7 @@ def test_a_win_with_a_lead_taken_and_kept():
     assert b["case"] == "gardee" and b["good"]["domain"] == "macro"
     assert "Ton équipe a 1\u202f500 po d'avance dès 10:00 et reste devant jusqu'au bout." in text
     assert "23:20, 4 éliminations, puis le baron pour ton équipe" in text
-    assert b["goal"] and b["bad"] and b["bad"]["domain"] is None          # une victoire laisse un moment à revoir
+    assert b["bad"] and b["bad"]["domain"] is None          # une victoire laisse un moment à revoir
 
 
 def test_a_win_in_spite_of_a_weak_point():
@@ -168,11 +174,11 @@ def test_the_course_without_gold_counts_the_key_moments():
 
 @pytest.mark.parametrize("length", [240.0, 599.0])
 def test_a_remake_teaches_nothing_and_changes_nothing(length):
-    history = past(6, axes={"farm": [100, 160]})
+    history = [dict(d, id="avant-%d" % i) for i, d in enumerate(WAITING)]
     b = brief.build(*played(win=False, length=length), history)
     check(b)
     assert b["case"] == "courte" and b["good"] is b["bad"] is b["last"] is None and "ne compte pas" in b["made"]["text"]
-    assert b["goal"]["key"] == brief._follow(brief._past(history, None), None)[0]["key"]
+    assert b["goal"]["step"] == axes.follow(WAITING)["id"] == "camps" and b["goal"]["head"] == "Travail en cours"
     quick = brief.build(*played(win=False, length=960.0, axes={"farm": [40, 80]}), [])
     assert quick["case"] == "rapide" and quick["title"] == "Défaite rapide, en 16 minutes."
 
@@ -207,7 +213,7 @@ def test_incomplete_data_is_said_and_never_guessed():
     assert b["missing"] == "Les chiffres de fin manquent : seule la minimap a parlé." and b["bad"]["domain"] == "macro"
     b = brief.build(*played(win=None, axes=none, exact=False), [])
     check(b)
-    assert b["good"] is b["bad"] is None and b["goal"]
+    assert b["good"] is b["bad"] is b["goal"] is None
     for broken in ({}, {"length": 1800.0}, {"lineup": None, "story": None, "scoreboard": None, "me": {}, "length": 1800.0}):
         b = brief.build({"id": "x"}, broken, past(6))
         check(b)
@@ -238,6 +244,26 @@ def goals(rows: list[dict]) -> list[dict]:
     return [brief._follow(clean[:i + 1], None)[0] for i in range(len(clean))]
 
 
+def test_in_the_jungle_the_work_comes_from_axes_alone(monkeypatch):
+    meta, a = played(win=False, status="done", axes={"farm": [100, 160]})
+    history = [dict(d, id="avant-%d" % i) for i, d in enumerate(WAITING)]
+    full, plain = style.digest, payload(meta, a, history)["brief"]
+    assert plain["goal"]["step"] == "camps" and plain["goal"]["head"] == "Travail en cours"       # rien de mesuré ici
+    monkeypatch.setattr(style, "digest", lambda *args: dict(full(*args), mes=WAITING[0]["mes"]))
+    said = [brief.payload(meta["id"], meta, a, history, rank)["brief"] for rank in ("", "silver", "diamond")]
+    b, main = said[0], said[0]["axes"]["main"]
+    assert b["axes"]["follow"]["id"] == main["id"] == "camps" and b["last"] is None
+    assert b["goal"]["step"] == main["id"] and b["goal"]["text"] == main["do"]["text"] and b["goal"]["domain"] in brief.DOMAINS
+    assert all(x["axes"]["main"] == main for x in said)                    # tes parties disent déjà ton niveau
+    alone = [brief.payload(meta["id"], meta, a, [], rank)["brief"]["axes"]["main"] for rank in ("", "silver", "diamond")]
+    assert [x["do"]["level"] for x in alone] == ["debuter", "debuter", "pro"] and len({x["id"] for x in alone}) == 1
+    report = style.report([{"id": d["id"], "digest": d} for d in history])["axes"]
+    assert report["follow"]["id"] == axes.follow(WAITING)["id"] == "camps"
+    assert axes.mains(WAITING)[-1]["id"] == "camps" and report["again"] == ["avant-5", "avant-4", "avant-3"]
+    top = payload(*played(role="TOP", status="done"), past(3, jungle=False, role="TOP"))["brief"]
+    assert top["goal"] and "step" not in top["goal"]
+
+
 def test_the_goal_stays_until_there_is_a_reason():
     farm, deaths = {"axes": {"farm": [100, 160]}}, {"axes": {"survival": [9, 2]}, "kda": [1, 9, 1]}
     rows = [dict(game(i, **json.loads(json.dumps(farm if i == 0 else deaths))), id=str(i)) for i in range(3)]
@@ -253,15 +279,16 @@ def test_the_goal_stays_until_there_is_a_reason():
 
 
 def test_the_previous_goal_is_followed():
-    history = past(1, axes={"farm": [100, 160]})
-    for farm, status, shown in (([170, 160], "tenu", "Tenu : 170 monstres contre 160 en face."),
-                                ([90, 160], "rate", "Pas tenu."),       # le chiffre est déjà dans « Raté »
+    top = {"jungle": False, "role": "TOP"}
+    history = past(1, axes={"farm_all": [5.0, 8.0]}, **top)
+    for farm, status, shown in (([8.5, 8.0], "tenu", "Tenu : 8,5 sbires par minute contre 8 en face."),
+                                ([4.5, 8.0], "rate", "Pas tenu."),      # le chiffre est déjà dans « Raté »
                                 (None, "inconnu", "Pas mesurable cette fois.")):
-        b = brief.build(*played(axes={"farm": farm}), history)
+        b = brief.build(*played(role="TOP", axes={"farm_all": farm}), history)
         check(b)
         assert (b["last"]["status"], b["last"]["text"]) == (status, shown) and b["goal"]["domain"] == "farm"
-    held = past(1, axes={"farm": [100, 160]}) + [dict(game(i), id=str(i)) for i in (1, 2)]
-    b = brief.build(*played(axes={"kp": [0.2, 0.6]}), held)
+    held = past(1, axes={"farm_all": [5.0, 8.0]}, **top) + [dict(game(i, **top), id=str(i)) for i in (1, 2)]
+    b = brief.build(*played(role="TOP", axes={"kp": [0.2, 0.6]}), held)
     assert b["last"]["text"] == "Acquis : tenu 3 fois de suite."
     assert b["goal"]["domain"] == "presence" and b["goal"]["follow"] == "Nouvel objectif."
 
@@ -382,7 +409,8 @@ def test_the_only_measured_point_stays_the_goal_and_it_is_said():
 
 
 def test_a_goal_held_by_the_margin_is_said_so():
-    b = brief.build(*played(axes={"farm": [157, 160]}), past(1, axes={"farm": [100, 160]}))
+    b = brief.build(*played(role="TOP", axes={"farm_all": [7.8, 8.0]}),
+                    past(1, axes={"farm_all": [5.0, 8.0]}, jungle=False, role="TOP"))
     check(b)
     assert b["last"]["status"] == "tenu" and b["last"]["text"].startswith("Tenu, à peu de chose près")
 
@@ -424,12 +452,10 @@ def test_the_first_draft_comes_from_the_replay_file_alone():
 
 
 def test_the_first_draft_shows_the_running_goal_without_changing_it():
-    history = past(6, axes={"farm": [100, 160]})
+    history = [dict(d, id="avant-%d" % i) for i, d in enumerate(WAITING)]
     b = brief.first(_file(jungle_cs=[90, 150]), history)
     check(b)
-    running = brief._follow(brief._past(history, None), None)[0]
-    assert b["goal"]["key"] == running["key"] and b["goal"]["head"] == "Objectif en cours"
-    assert b["last"] is None or b["last"]["status"] in ("tenu", "rate")
+    assert b["goal"]["step"] == "camps" and b["goal"]["head"] == "Travail en cours" and b["last"] is None
     assert b["bad"]["habit"]["kind"] == "faible"
 
 

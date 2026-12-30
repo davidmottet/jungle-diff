@@ -13,7 +13,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
 
-from analyse import __version__ as ANALYSIS, brief, geo, rules
+from analyse import __version__ as ANALYSIS, axes, brief, geo, rules, style as digests
 from config import __version__ as SITE
 
 from . import analyses, journal, limits, style
@@ -77,6 +77,12 @@ def _filtered(request, games):
     return games.filter(pk__in=PlayerStat.objects.filter(is_me=True, champion=champion).values("game"))
 
 
+def _past(user) -> list[dict]:
+    """Les résumés de tes parties, dans l'ordre où elles ont été jouées."""
+    return digests.played([{"id": str(pk), "digest": d}
+                           for pk, d in user.games.exclude(digest=None).values_list("pk", "digest")])
+
+
 @require_GET
 def games(request):
     """Une page de la liste. Filtres : `?champion=X&win=1|0&page=N`."""
@@ -94,8 +100,11 @@ def games(request):
     moments = {m.pop("game"): m for m in Moment.objects.filter(game__in=[g.pk for g in rows]).values("game").annotate(
         won=Count("pk", Q(verdict="good")), lost=Count("pk", Q(verdict="bad")))}
     who = _candidates(rows)
+    past = _past(request.user)
+    mains = dict(zip((d["id"] for d in past), axes.mains(past)))
     return JsonResponse({
-        "games": [row(g, moments.get(g.pk), who.get(g.pk)) for g in rows], "total": total, "page": page, "pages": pages,
+        "games": [dict(row(g, moments.get(g.pk), who.get(g.pk)), axis=mains.get(str(g.pk))) for g in rows],
+        "trend": axes.trend(past), "total": total, "page": page, "pages": pages,
         "all": mine.count(), "pending": analyses.pending(request.user), "champions": list(champions),
         "devices": request.user.devices.filter(revoked=None).exclude(last_used=None).count()})     # vraiment reliés
 
@@ -200,7 +209,7 @@ def brief_page(request, pk):
     coming = bool(job) and job.state in (State.WAITING, State.RUNNING)
     meta = {**docs["meta"], "order": game.order, "created": game.created.timestamp(),
             "status": "done" if docs["analysis"] else "captured"}
-    out = brief.payload(str(game.pk), meta, docs["analysis"], history)
+    out = brief.payload(str(game.pk), meta, docs["analysis"], history, request.user.rank)
     told = out["brief"]
     told["pending"] = coming
     if not docs["analysis"]:                                # les phrases de l'appli parlent du replay : ici, il est déjà lu

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+from types import SimpleNamespace
 
 import pytest
 
@@ -36,6 +37,16 @@ def test_camps_taken_on_the_other_side_count():
     assert m["me"]["count"] == 6 and m["me"]["done4"] and "red_krugs" in m["me"]["camps"]
     assert m["rival"]["count"] == 4 and m["rival"]["camps"][0] == "blue_krugs"
     assert m["gap"] is None and m["why"] == "camps_differents"
+
+
+def test_a_camp_visited_twice_counts_once_in_the_first_clear():
+    """On compare le même nombre de camps différents : repasser sur un camp ne décale ni l'écart, ni les heures."""
+    def tour(names):
+        visits = [{"camp": n, "clear": True, "kind": "camp", "t_in": 90 + 22 * i, "t_out": 104 + 22 * i} for i, n in enumerate(names)]
+        return mesures.clear_run(SimpleNamespace(deaths={}, facts={}, length=960), {"champion": ME, "visits": visits})
+    straight, twice = tour("abcdef"), tour("abacdef")
+    assert straight["ends"][-1] == straight["t1"] == 214 and straight["count"] == twice["count"] == 6
+    assert twice["ends"] == [104, 126, 170, 192, 214, 236] and twice["t1"] == 236
 
 
 def test_a_clear_cut_by_a_gank_says_so():

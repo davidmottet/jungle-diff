@@ -80,7 +80,10 @@ def clear_run(ctx: Ctx, j: dict) -> dict | None:
         run.append(v)
     if not run:
         return None
-    ids = list(dict.fromkeys(v["camp"] for v in run))
+    ends: dict[str, float] = {}                    # chaque camp compte une fois, même si on y repasse
+    for v in run:
+        ends.setdefault(v["camp"], v["t_out"])
+    ids = list(ends)
     end, champ = run[-1]["t_out"], j["champion"]
     stopped = None
     if len(ids) < FULL:
@@ -96,10 +99,10 @@ def clear_run(ctx: Ctx, j: dict) -> dict | None:
         elif (_seen(ctx, champ, end, min(ctx.length, end + 30)) or 0) < ME_SEEN:
             stopped = "capture"
     done = {v["camp"] for v in _done(j) if v["t_out"] <= CLEAR_LIMIT}
-    return {"t0": run[0]["t_in"], "t1": end, "camps": ids, "count": len(ids), "done4": len(done) == FULL,
+    return {"t0": run[0]["t_in"], "t1": list(ends.values())[-1], "camps": ids, "count": len(ids), "done4": len(done) == FULL,
             "gap_max": round(max([b["t_in"] - a["t_out"] for a, b in zip(run, run[1:])] or [0.0])),
             "camp_time": round(sum(v["t_out"] - v["t_in"] for v in run) / len(run), 1),
-            "ends": [v["t_out"] for v in run], "stopped_by": stopped}
+            "ends": list(ends.values()), "stopped_by": stopped}
 
 
 def _clear(ctx: Ctx, j: dict, e: dict | None) -> dict:

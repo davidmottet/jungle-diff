@@ -12,14 +12,14 @@ from __future__ import annotations
 
 import traceback
 
-from . import (__version__, avance, buildings, economy, gamedata, geo, jungle, lineup, mesures, releve as reader, scoreboard,
-               story, style, track)
+from . import (__version__, avance, buildings, economy, gamedata, geo, jungle, lineup, mesures, releve as reader, scenes,
+               scoreboard, story, style, track)
 
 LOW_QUALITY = 0.6          # en dessous, les icônes ont été mal reconnues
 LOW_SEEN = 0.35            # un champion vu moins longtemps que ça a un trajet peu sûr
 PARTIAL_S = 20.0           # une lecture arrêtée plus tôt que ça avant la fin est signalée
 STILL_SHARE = 0.8          # image figée pendant presque toute la capture : le débrief n'est pas fiable
-SECTIONS = ("story", "economy", "lineup", "scoreboard", "measures", "advantage")
+SECTIONS = ("story", "economy", "lineup", "scoreboard", "measures", "advantage", "scenes")
 #: ce que le site range de l'analyse
 META_KEYS = ("length", "captured_until", "game_version", "sample_dt", "speed", "mode", "still_spans", "minimap")
 
@@ -118,6 +118,7 @@ def analyse(releve: dict, log=None) -> dict:
     if counted is not None:
         _section(out, "advantage", log, "Avantages", "Le suivi de ton avance n'a pas pu être calculé",
                  lambda: avance.build(ctx, counted, out["teams"], told))
+    _section(out, "scenes", log, "Scènes", "Les scènes n'ont pas pu être choisies", lambda: scenes.build(out, tracks))
     out["app_version"] = __version__
     out["final_stats"] = {champ: {k: st.get(k) for k in ("kills", "deaths", "assists", "win")}
                           for champ, st in (facts["final"] or {}).items()}
