@@ -1,0 +1,113 @@
+/* Le Résumé d'une partie : verdict, un axe, un conseil et la carte sur le premier écran, le reste en dessous.
+   Reprend les couleurs de style.css. Un seul surligneur sur la page : l'axe à travailler. */
+.rs-page { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); font-size: 16px; }
+.rs-slot { transition: opacity 0.22s ease; min-width: 0; }
+.rs-slot:empty { display: none; }
+.rs-slot.rs-out { opacity: 0; }
+.rs-page p { margin: 0; text-wrap: pretty; overflow-wrap: anywhere; }
+.rs-page h2 { font-size: 18px; margin: 0 0 6px; }
+.rs-page summary { font-size: 14px; min-height: 28px; align-content: center; }
+.rs-page .rs-title { font-size: clamp(23px, 2.4vw, 31px); line-height: 1.18; letter-spacing: -0.012em; margin: 0; }
+.rs-title:focus { outline: none; }
+.rs-page .rs-stage { margin-bottom: 6px; }
+.rs-page .rs-sub { color: var(--text-2); margin-top: 4px; }
+.rs-page .rs-missing { margin-top: 8px; font-size: 15px; color: var(--text-2); }
+.rs-page .rs-missing.warn { border-left: 3px solid var(--warning); padding: 6px 12px; background: var(--wash); color: var(--text); }
+
+/* L'axe, le conseil, et la scène à côté */
+.rs-hero { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 18px; overflow: hidden; }
+.rs-axis { padding: 20px 24px; min-width: 0; }
+.rs-axis:only-child { grid-column: 1 / -1; }
+.rs-page .rs-kicker { font-weight: 600; font-size: 15px; color: var(--text-2); margin-bottom: 6px; }
+.rs-axis h2 { font-size: clamp(23px, 2.4vw, 31px); line-height: 1.24; letter-spacing: -0.012em; margin: 0; }
+.rs-axis mark { background: linear-gradient(transparent 12%, var(--marker) 12%, var(--marker) 92%, transparent 92%); color: inherit; padding: 0 0.12em;
+  margin-left: -0.12em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.rs-page .rs-reason { margin-top: 10px; font-size: 17px; }
+.rs-page .rs-do { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--grid); font-size: 17px; }
+.rs-do strong { display: block; }
+.rs-times { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.rs-time { min-height: 44px; min-width: 64px; padding: 6px 14px; border-radius: 10px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.rs-time[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.rs-why { margin-top: 12px; }
+.rs-why > :not(summary) { margin-top: 8px; }
+.rs-page .rs-why p { margin-top: 8px; }
+.rs-why .num { text-align: right; }
+.rs-why tbody th { font-weight: 400; color: var(--text); white-space: normal; }
+.rs-why .rule-link { display: inline-block; margin-right: 18px; }
+.rs-scene { display: grid; grid-template-rows: 1fr auto; min-width: 0; border-left: 1px solid var(--border); }
+.rs-map { padding: 14px 14px 0; align-self: center; }
+.rs-map.bare { padding: 0; }
+.rs-map .map-wrap { max-width: min(100%, max(260px, calc(100vh - 400px))); }
+.rs-under { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; padding: 10px 16px 12px; }
+.rs-under .rs-caption { flex: 1 1 200px; font-size: 15px; font-weight: 600; }
+.rs-under button { min-height: 40px; }
+.rs-second { padding: 0 4px; }
+.rs-second > summary { font-size: 16px; color: var(--text); }
+.rs-second > summary span { color: var(--text-2); }
+.rs-second > :not(summary) { margin: 8px 0 0 18px; max-width: 70ch; }
+.rs-page .rs-second .rs-do { border: 0; padding: 0; font-size: 16px; }
+.rs-links { padding-left: 18px; }
+.rs-links li { padding: 5px 0; }
+
+/* Ce qui va, ce qui coince, et l'échelle */
+.rs-two { display: grid; gap: 14px 40px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.rs-two ul { list-style: none; margin: 0; padding: 0; }
+.rs-two li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: start; }
+.rs-two li .mark { margin-top: 9px; }
+.rs-two li > :last-child { padding: 7px 0; min-height: 40px; text-decoration-color: var(--axis); text-underline-offset: 3px; }
+.rs-two li > a:hover { text-decoration-color: currentColor; }
+.rs-steps > p { color: var(--text-2); }
+.rs-ladder { list-style: none; margin: 4px 0 10px; padding: 0; display: flex; gap: 6px; }
+.rs-ladder li { flex: 0 0 52px; display: flex; gap: 10px; align-items: center; justify-content: center; min-height: 48px; padding: 6px 10px; border-radius: 10px;
+  background: var(--wash); border-top: 5px solid var(--axis); line-height: 1.25; }
+.rs-ladder b { font-variant-numeric: tabular-nums; }
+.rs-ladder small { display: block; font-size: 13px; }
+.rs-ladder .st-acquis { border-color: var(--good); }
+.rs-ladder .st-acquis b { color: var(--good); }
+.rs-ladder .st-presque { border-color: var(--marker); }
+.rs-ladder .st-non_mesure { border-top-style: dashed; color: var(--text-2); }
+.rs-ladder .st-en_cours { flex: 0 1 auto; justify-content: flex-start; padding-inline: 14px; font-weight: 650; background: var(--accent); color: var(--on-accent); border-color: var(--marker); }
+.rs-ladder .st-en_cours small { font-weight: 400; }
+.rs-all { margin-top: 6px; }
+.rs-all ol { margin: 6px 0; padding-left: 22px; }
+.rs-all li { padding: 3px 0; }
+.rs-go { display: flex; flex-wrap: wrap; gap: 10px; }
+.rs-go .button { padding: 11px 20px; font-weight: 600; }
+.rs-more { display: grid; gap: 6px; }
+.rs-more ul { margin: 6px 0; padding-left: 22px; font-size: 15px; }
+.rs-ghost { display: grid; gap: 12px; padding: 6px 0; }
+.rs-ghost i { height: 18px; border-radius: 5px; background: var(--wash); }
+.rs-ghost i:nth-child(1) { width: 45%; height: 24px; }
+.rs-ghost i:nth-child(3) { width: 70%; }
+
+/* Avancé, Bilan : domaine par domaine, partie après partie */
+.rs-points { list-style: none; margin: 0 0 12px; padding: 0; }
+.rs-points > li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 10px 0; border-top: 1px solid var(--grid); }
+.rs-points > li:first-child { border-top: 0; }
+.rs-points p { margin: 0; }
+.rs-points .tag { margin-left: 8px; }
+.rs-dots { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.rs-dots a, .rs-dots li > span { display: block; padding: 3px; border-radius: 50%; text-decoration: none; }
+.rs-dots a:hover { background: var(--wash); }
+.rs-dots .now > span { box-shadow: 0 0 0 2px var(--accent); }
+.rs-dots .mark { width: 18px; height: 18px; font-size: 11px; margin: 0; }
+.mark.none { background: none; border: 1px dashed var(--axis); color: var(--text-2); }
+
+@media (max-width: 820px) {
+  .rs-page { gap: 16px; }
+  .rs-hero { grid-template-columns: minmax(0, 1fr); }
+  .rs-axis { padding: 16px; }
+  .rs-page .rs-reason, .rs-page .rs-do { font-size: 16px; }
+  .rs-scene { border-left: 0; border-top: 1px solid var(--border); }
+  .rs-map .map-wrap { max-width: min(100%, 560px); }
+  .rs-points > li { grid-template-columns: 24px minmax(0, 1fr); }
+  .rs-dots { grid-column: 2; }
+}
+@media (max-width: 520px) {
+  .rs-map { padding: 10px 10px 0; }
+  .rs-ladder { gap: 4px; }
+  .rs-ladder li { flex: 1 1 0; min-width: 0; padding-inline: 2px; }
+  .rs-ladder .st-en_cours { flex: 4 1 0; padding-inline: 8px; font-size: 14px; }
+  .rs-go .button { flex: 1 1 100%; text-align: center; }
+}

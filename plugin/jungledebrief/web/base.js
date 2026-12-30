@@ -62,7 +62,7 @@ function face(sid, champion, name, cls) {
 }
 
 let stopView = () => {};
-let briefSwitch = null;
+let gameSwitch = null;
 api("/api/version").then(v => {
   document.getElementById("version").textContent = "version " + v.version;
   document.getElementById("demo-flag").hidden = !v.demo;

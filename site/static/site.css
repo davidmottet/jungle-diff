@@ -98,8 +98,9 @@ ol.big-steps { list-style: none; counter-reset: etape; margin: 0; padding: 0; di
 .site-list-head { margin-bottom: 4px; }
 .site-list-head h1 { margin: 0; outline: none; }
 .game-link { font-weight: 700; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-.site-home .session a.quiet { background: none; border-color: transparent; color: var(--text-2); padding: 4px 8px;
-  text-decoration: underline; text-underline-offset: 3px; }
+.site-trend { margin: 0; padding: 16px 22px; border-radius: 14px; background: var(--accent); color: var(--on-accent); font: 650 20px/1.35 var(--display); text-wrap: balance; }
+.session-axis { margin: 3px 0 0; color: var(--text-2); }
+.session-axis strong { color: var(--text); }
 .site-home .session { padding: 12px 0 12px 14px; border-left: 4px solid transparent; }
 .site-home .session.won { border-left-color: var(--good); }
 .site-home .session.lost { border-left-color: var(--critical); }

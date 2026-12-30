@@ -57,11 +57,11 @@ const Chain = (() => {
     if (seen === null) { seen = o ? o.seq : 0; return; }
     if (!o || o.seq <= seen || typing()) return;
     seen = o.seq;
-    const to = "#/bref/" + o.id;
-    if (location.hash === to) return;
+    const to = "#/d/" + o.id, here = location.hash;
+    if (here === to || here.startsWith(to + "/")) return;
     // Le premier jet de cette partie est sous les yeux : la page se complète sur place, sans remonter en haut.
-    if (o.draft && location.hash === "#/bref/" + o.draft && briefSwitch) { briefSwitch(o.id); return; }
-    if (/^#\/bref\/r-/.test(location.hash)) location.replace(to); else location.hash = to;
+    if (o.draft && here === "#/d/" + o.draft && gameSwitch) { gameSwitch(o.id); return; }
+    if (/^#\/d\/r-/.test(here)) location.replace(to); else location.hash = to;
   }
   function take(c) { last = c; if (c.on) follow(c); else seen = seen || 0; draw(); }
   async function poll() {
@@ -194,7 +194,7 @@ function renderHome() {
     chainCard.classList.toggle("on", c.on);
     put(chainNow, state.demo && c.on ? h("p", {text: "Mode test : clique sur « Démarrer la capture »" + (COMPLET ? ", le résumé s'ouvrira à la fin." : ", la partie arrivera dans « Mes parties ».")})
       : line ? h("p", {}, h("span", {class: "chain-dot" + (line.live ? " live" : line.warn ? " warn" : ""), "aria-hidden": "true"}), h("span", {}, line.text,
-          line.draft ? [" ", h("a", {href: "#/bref/" + line.draft, text: "Lire le premier jet"})] : null)) : null,
+          line.draft ? [" ", h("a", {href: "#/d/" + line.draft, text: "Lire le premier jet"})] : null)) : null,
       c.offer ? h("div", {class: "row small"}, h("span", {text: "Un replay est déjà là, téléchargé " + ago(c.offer.mtime) + "."}),
         h("button", {text: "Prendre aussi celui-là", onclick: async e => {
           e.target.disabled = true;
@@ -228,8 +228,8 @@ function renderHome() {
           result ? h("span", {class: "verdict"}, h("span", {class: "mark " + result[0], "aria-hidden": "true", text: result[1]}), result[2]) : null,
           known(su.kills) ? h("span", {class: "kda", title: "éliminations / morts / assistances", text: su.kills + " / " + su.deaths + " / " + su.assists}) : null,
           h("span", {class: "small muted", text: fmtDate(se.created)}))),
-      h("div", {class: "row"}, h("a", {class: "button primary", href: "#/bref/" + se.id, text: "Lire le résumé"}),
-        h("a", {class: "button", href: "#/d/" + se.id, text: "Débrief complet"})));
+      h("div", {class: "row"}, h("a", {class: "button primary", href: "#/d/" + se.id, text: "Lire le résumé"}),
+        h("a", {class: "button", href: "#/d/" + se.id + "/avance", text: "Voir tout le détail"})));
   }
 
   function parseClock(v) {

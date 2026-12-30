@@ -15,6 +15,7 @@ async function renderSiteHome() {
   document.title = "Jungle Diff";
   const preview = h("section", {class: "card lead style-preview", hidden: true, "aria-label": "Ton style de jeu"});
   const who = h("div", {hidden: true});
+  const trend = h("p", {class: "site-trend", hidden: true});
   const list = h("div", {class: "sessions"});
   const status = h("p", {class: "small muted", role: "status"});
   const champion = h("select", {"aria-label": "Champion",
@@ -60,7 +61,7 @@ async function renderSiteHome() {
     if (!data.all) { put($app, welcome(data.devices)); return; }
     if (waiting > data.pending) loadStyle();       // une analyse vient de finir : ton style de jeu a pu changer
     waiting = data.pending;
-    if (!shown) { put($app, h("div", {class: "stack site-home"}, who, preview, games)); shown = true; }
+    if (!shown) { put($app, h("div", {class: "stack site-home"}, who, trend, preview, games)); shown = true; }
     if (view.champion && !data.champions.some(c => c.champion === view.champion)) {
       view.champion = "";
       load();
@@ -75,6 +76,9 @@ async function renderSiteHome() {
       listed = names;
     }
     champion.value = view.champion;
+    // Ce qui revient d'une partie à l'autre : la phrase vient du serveur.
+    trend.hidden = !(data.trend && data.trend.text);
+    trend.textContent = trend.hidden ? "" : data.trend.text;
     status.textContent = view.champion || view.win ? plural(data.total, "partie", "parties") + " sur " + data.all
         : plural(data.all, "partie", "parties");
     if (data.pending) status.append(" · " + plural(data.pending, "analyse en cours", "analyses en cours"));
@@ -133,10 +137,9 @@ async function renderSiteHome() {
           TAGS[g.analysis] ? h("span", {class: "tag" + (g.analysis === "failed" ? "" : " br-live"),
               text: TAGS[g.analysis]}) : null,
           g.simulated ? h("span", {class: "tag", text: "partie simulée"}) : null),
-        h("div", {class: "small muted", text: bits.join(" · ")})),
+        h("div", {class: "small muted", text: bits.join(" · ")}),
+        g.axis && g.axis.name ? h("p", {class: "session-axis small"}, "À travailler : ", h("strong", {text: g.axis.name})) : null),
       h("div", {class: "row"},
-        h("a", {class: "button quiet", href: "#/bref/" + g.id, text: "Résumé court",
-            "aria-label": "Résumé court : " + name + ", " + fmtDate(g.created)}),
         h("button", {class: "quiet", text: "Supprimer",
             "aria-label": "Supprimer la partie : " + name + ", " + fmtDate(g.created), onclick: async e => {
           if (!confirm("Supprimer cette partie du site ?\n\n"
