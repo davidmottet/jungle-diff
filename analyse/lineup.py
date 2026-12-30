@@ -18,7 +18,7 @@ import bisect
 
 from . import buildings as bld
 from . import duo as bot_lane
-from . import geo
+from . import geo, mesures
 from .geo import fmt_time
 from .structures import STRUCTURES
 from .story import Ctx, _death_rows, _eta, _join, _secs, other, place_text
@@ -35,7 +35,6 @@ ALONE = 2500.0             # pas d'allié vivant repéré à moins de cette dist
 DUO_NEAR = 1800.0          # support et ADC jouent ensemble
 AWAY = 3000.0              # support vivant, mais trop loin pour intervenir
 LANE_PHASE = (90.0, 840.0)
-VISIT_GAP = 30.0           # deux actions du jungler à moins de ce délai : une seule venue
 REACH = 18.0               # secondes de trajet : « à portée »
 CLEAR = 1.5                # points à partir desquels un rôle ressort
 THROW = 2500.0             # avance (po) à partir de laquelle on parle d'une partie qui était en main
@@ -587,27 +586,12 @@ def _reach(ctx: Ctx, hero: str, deaths: list[dict]) -> dict:
     return out
 
 
-def lane_visits(ctx: Ctx, sec: dict, jungle: dict, team: str) -> list[float]:
-    """Heures où le jungler de cette équipe vient sur cette lane avant 14:00 : au contact d'un adversaire sur la lane, ou dans une
-    élimination avec un joueur de cette lane, rivière et jungle proches comprises."""
+def lane_visits(ctx: Ctx, sec: dict, jungle: dict, team: str, roles: dict) -> list[float]:
+    """Heures où le jungler de cette équipe vient sur cette lane avant 14:00 (la même liste que les mesures)."""
     champ = ctx.junglers.get(team)
-    seen = [(v["t_in"], v["t_out"]) for v in ((jungle.get(team) or {}).get("lanes") or [])
-            if v["lane"] == sec["key"] and v["gank"] and v["t_in"] < LANE_PHASE[1]]
-    out, laners = [a for a, _b in seen], set(sec["us"]) | set(sec["them"])
-    for d in _death_rows(ctx):
-        there = {d["champion"], d["killer"]} | set(d["assisters"])
-        if d["t"] >= LANE_PHASE[1] or d["x"] is None or champ not in there or not there & laners:
-            continue
-        p = (d["x"], d["y"])
-        near = min(geo.LANES, key=lambda k: geo.dist_to_lane(p, k))
-        if near != sec["key"] or geo.dist_to_lane(p, near) > bot_lane.RIVER_AREA or geo.in_base(p):
-            continue
-        if not any(a - VISIT_GAP <= d["t"] <= b + VISIT_GAP for a, b in seen):
-            out.append(d["t"])
-            seen.append((d["t"], d["t"]))
-        elif seen[-1][0] <= d["t"] <= seen[-1][1] + VISIT_GAP:
-            seen[-1] = (seen[-1][0], d["t"])
-    return sorted(out)
+    lanes = (jungle.get(team) or {}).get("lanes") or []
+    return [v["t0"] for v in mesures.passages(ctx, lanes, champ, roles)
+            if v["lane"] == sec["key"] and v["t0"] < LANE_PHASE[1]] if champ in ctx.team_of else []
 
 
 def _your_part(ctx: Ctx, rows: dict, duels: dict, sec: dict, secs: list[dict], jungle: dict, team: str,
@@ -621,7 +605,8 @@ def _your_part(ctx: Ctx, rows: dict, duels: dict, sec: dict, secs: list[dict], j
     is_jungler = ctx.junglers.get(team) == hero
     if hero not in sec["us"]:
         if is_jungler and sec["key"] in ("top", "mid", "bot"):
-            a, b = lane_visits(ctx, sec, jungle, team), lane_visits(ctx, sec, jungle, other(team))
+            roles = {c: r["role"] for c, r in rows.items()}
+            a, b = (lane_visits(ctx, sec, jungle, tm, roles) for tm in (team, other(team)))
             where = SECTOR_WHERE[sec["key"]]
             text = "Avant 14:00, tu viens %s %s ou juste à côté, face à un adversaire" % (_times(len(a)), where) if a else \
                 "Avant 14:00, tu ne viens jamais %s ni juste à côté, face à un adversaire" % where

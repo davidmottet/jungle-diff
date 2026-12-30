@@ -235,6 +235,11 @@ l'ancienne version ne démarre pas, remets la copie faite juste avant avec `scri
 Sur ta machine, sans `.env`, c'est `git pull` puis `docker compose up -d --build --remove-orphans`.
 Chaque mise à jour laisse d'anciennes images : `docker image prune -f` les efface.
 
+### Passer à la version 0.9
+
+`scripts/update.sh` suffit : il n'y a rien à ajouter dans `.env`. Les règles ont changé : toutes les parties sont réanalysées pendant que
+le site tourne, une par une. L'appli du Mac n'a pas besoin d'être mise à jour.
+
 ### Passer à la version 0.8
 
 `scripts/update.sh` suffit : il n'y a rien à ajouter dans `.env`. Cette version relie la petite appli en un clic.

@@ -649,6 +649,8 @@ def view(ctx: Ctx, m: dict, team: str, hero: str | None, rival: str | None, wher
     if not mine:
         earlier = ctx.death_covering(hero, m["t0"] - 0.5)
     doing = ctx.doing(hero, m["t0"] - 1)
+    if doing["kind"] == "dead" and earlier is None:       # il réapparaît dans la seconde qui précède : il est à la fontaine
+        doing = {"kind": "base", "p": geo.FOUNTAIN[team]}
     gains_against = [i["label"] for i in m["objectives"] + m["buildings"] if i["team"] == foe]
     gains_for = [i["label"] for i in m["objectives"] + m["buildings"] if i["team"] == team]
 
