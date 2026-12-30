@@ -114,7 +114,7 @@ CONSEILS = {
     "objectif": {
         "mort": ("Une minute avant l'objectif, plus de combat. Sois en vie, c'est tout.",
                  "Va acheter plus tôt, pour être sur place une minute avant l'objectif.",
-                 "Un allié meurt juste avant l'objectif ? N'y va pas à moins nombreux : prends une tourelle ou des camps ailleurs."),
+                 "Un allié meurt juste avant ? Laisse l'objectif et prends une tourelle ou des camps ailleurs."),
         "retard": ("Pars 60 secondes avant, même si un camp reste.",
                    "Fais tes derniers camps du côté où l'objectif va apparaître.",
                    "Sois à la rivière avant eux, et attends-les."),

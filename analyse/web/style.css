@@ -380,7 +380,13 @@ ol.ranked li { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-i
   .views { padding: 3px; }
   .views a { display: grid; place-items: center; min-height: 44px; padding: 4px 8px; }
 }
-@media (max-width: 380px) { .fig { padding-inline: 8px; } .fig dd { font-size: 14.5px; } }
+@media (max-width: 380px) {
+  .masthead { column-gap: 11px; }
+  .masthead > :first-child { margin-left: 34px; }
+  .masthead .face.big { width: 52px; height: 52px; }
+  .masthead h1 { font-size: 20px; column-gap: 6px; }
+  .fig { padding-inline: 8px; } .fig dd { font-size: 14.5px; }
+}
 /* Couché : la hauteur manque, tout l'en-tête sur une ligne */
 @media (min-width: 621px) and (max-height: 500px) {
   .debrief { gap: 8px; }
