@@ -155,7 +155,8 @@ def _facts(ctx: Ctx, m: dict, j: dict, up: dict, t0: float, t1: float) -> dict:
     deaths = [d for d in m["deaths"] if t0 + COSTLY[1] < d["t"] <= t1]
     for d in deaths:
         left.append({"t": round(d["t"]), "kind": "death", "text": "tu meurs" + (
-            " avec environ %s po en poche" % "{:,}".format(d["gold"]).replace(",", "\u202f") if d["gold"] else "")})
+            " avec environ %s po en poche" % "{:,}".format(d["gold"]).replace(",", "\u202f")
+            if (d["gold"] or 0) >= DEAD_GOLD else "")})           # moins que ça : l'or était dépensé, on n'en parle pas
     dry = [g for g in m["ganks"] if inside(g["t0"]) and g["result"] == "sans"]
     for g in dry:
         left.append({"t": round(g["t0"]), "kind": "gank", "text": "passage %s sans élimination" % _LANE_AT[g["lane"]]})

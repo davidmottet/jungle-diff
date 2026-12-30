@@ -333,6 +333,7 @@ def _tale() -> dict:
                 "Ton premier tour de jungle contre celui de l'autre jungler, au même camp.",
                 "Jusqu'à %d avantages : le premier, le plus gros, le mieux creusé et celui qui a coûté le plus." % R.ADVANTAGES,
                 "Ton plus haut, puis ce qui l'a fait fondre, ou le moment qui coûte le plus si tu n'as jamais été devant.",
+                "Le point à travailler, montré sur la carte si aucun autre écran ne le montre déjà.",
                 "L'objectif le plus lourd et ton meilleur moment.",
                 "Ce que tu gardes, ce que tu travailles, et quoi faire la prochaine fois."]},
             "Deux écrans ne montrent jamais la même action : à moins de %s s d'un avantage déjà raconté, on passe." % _n(R.SAME_TIME)]},

@@ -9,7 +9,7 @@ import pytest
 import partie
 from analyse import brief, recit, style
 
-KINDS = ("ouverture", "tour", "avantage", "sommet", "bascule", "objectif", "moment", "equilibre", "garder")
+KINDS = ("ouverture", "tour", "avantage", "sommet", "bascule", "travail", "objectif", "moment", "equilibre", "garder")
 AXES = {"verdict": {"case": "avance_rendue", "title": "Tu étais devant jusqu'à 12:00.", "figures": []},
         "main": {"id": "avance", "title": "Après un avantage, retourne à tes camps", "more": False,
                  "do": {"text": "Être devant, c'est le moment de reprendre tous tes camps."}},
@@ -58,7 +58,7 @@ def test_the_slides_come_in_order_and_never_twice(games):
                 assert _words(s) <= 25, s
                 assert not [w for w in FORBIDDEN if w in ("%s %s" % (s["title"], s["text"])).lower()], s
                 assert (s["visual"] == "carte") <= bool(s["scene"]) and s["tone"] in ("good", "bad", "even")
-    assert seen >= set(KINDS) - {"equilibre"}
+    assert seen >= set(KINDS) - {"equilibre", "travail"}
 
 
 def test_a_loss_shows_something_good_and_a_win_something_to_work_on(games):
@@ -69,6 +69,30 @@ def test_a_loss_shows_something_good_and_a_win_something_to_work_on(games):
         assert only_even[0] == {"tone": "even", "label": "À égalité", "text": "Autant de morts."}
         more = recit.build(a, dict(d, win=True), dict(AXES, main=dict(AXES["main"], more=True)))["slides"][-1]["lines"]
         assert more[1]["label"] == "Pour aller plus haut"
+
+
+def test_the_point_to_work_on_is_shown_on_the_map(games):
+    """Ce que la fin demande de travailler, un écran l'a montré : le sien si aucun autre ne le fait."""
+    a, d = next(g for g in games if len(g[0]["measures"]["teams"][g[0]["me"]["team"]]["objectives"]) >= 2)
+    a = dict(a, scenes=dict(a["scenes"], list=a["scenes"]["list"] + [{"id": "d0"}]))
+    main = dict(AXES["main"], id="vie", moments=[{"t": 95, "text": "1:35, tu meurs : sans allié à côté.", "scene": "d0", "tone": "bad"}])
+    slides = recit.build(a, d, dict(AXES, main=main))["slides"]
+    s = next(s for s in slides if s["id"] == "travail")
+    assert (s["kicker"], s["title"], s["scene"], s["visual"]) == ("1:35", "Tu meurs.", "d0", "carte")
+    assert s["text"] == "Sans allié à côté. C'est le point à travailler."
+    already = next(x["scene"] for x in slides if x["scene"] and x["id"] != "travail")
+    told = dict(main, moments=main["moments"] + [dict(main["moments"][0], scene=already)])
+    ids = [[x["id"] for x in recit.build(a, d, dict(AXES, main=m))["slides"]] for m in (told, dict(main, more=True), dict(main, moments=[]))]
+    assert not [i for row in ids for i in row if i == "travail"]
+
+
+@pytest.mark.parametrize("left, said", ((400, "l'avance fond de moitié"), (300, "presque toute l'avance s'en va"), (14, "l'avance disparaît"),
+                                        (-200, "l'avance disparaît")))
+def test_the_lost_lead_is_told_at_its_real_size(games, left, said):
+    a, d = copy.deepcopy(games[0])
+    a["advantage"]["teams"][a["me"]["team"]]["descent"] = {"t0": 600, "t1": 780, "gold0": 900, "gold1": left, "cause": "mort", "cs": None, "deaths": 1}
+    s = next(s for s in recit.build(a, d, AXES)["slides"] if s["id"] == "bascule")
+    assert s["text"] == "1 mort, et %s." % said
 
 
 def test_merged_scenes_are_found_and_not_repeated(games):

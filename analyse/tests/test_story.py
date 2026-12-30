@@ -237,3 +237,9 @@ def test_deaths_without_a_position_still_make_a_moment():
     m = out["moments"][0]
     assert m["x"] is None and m["views"]["blue"]["verdict"] == "bad"
     assert m["views"]["blue"]["case"] == "unknown" and m["views"]["blue"]["agency"] == "inconnu"
+
+
+def test_the_same_objective_taken_three_times_is_counted_not_repeated():
+    grubs = ["Larves du Néant"] * 3
+    assert story._once(grubs) == ["3 larves du Néant"] and story._once(grubs[:1] + ["Héraut"]) == ["Larves du Néant", "Héraut"]
+    assert story._once(["tourelle du Nexus"] * 2) == ["2 tourelles du Nexus"]

@@ -14,6 +14,7 @@ MOST = 10                    # écrans au plus : la story se lit entre deux part
 LEAST = 3
 ADVANTAGES = 4
 SAME_TIME = 45.0             # secondes : deux écrans si proches racontent la même action
+GONE, NEARLY = 0.1, 0.35    # part de ton plus haut qui reste : disparue, presque toute partie, ou fondue de moitié
 SAME_CLEAR = 10              # secondes : en dessous, même vitesse au premier tour
 NONE = "Pas assez d'éléments pour raconter cette partie."
 BROKEN = (KeyError, TypeError, ValueError, IndexError, AttributeError)
@@ -139,9 +140,9 @@ class _Story:
             title = {"camps": "Puis tes camps attendent.", "mort": "Puis tu tombes.", "mort_or": "Puis tu tombes, l'or en poche.",
                      "ganks_sans": "Puis des ganks sans élimination."}.get(f["cause"] or "", "Puis l'avance s'en va.")
             text = "%s monstres contre %s. " % (cs["me"], cs["rival"]) if cs and cs["me"] < cs["rival"] else ""
-            text += "L'avance fond, sans une seule mort." if not dead else "%s, et l'avance fond de moitié." % _cap(_pl(dead, "mort", "morts"))
-            if f["gold1"] <= 0:
-                text = text.replace("fond de moitié", "disparaît")
+            kept = f["gold1"] / f["gold0"]
+            gone = "l'avance disparaît" if kept < GONE else "presque toute l'avance s'en va" if kept <= NEARLY else "l'avance fond de moitié"
+            text += "%s, et %s." % (_cap(_pl(dead, "mort", "morts")), gone) if dead else "%s, sans une seule mort." % _cap(gone)
             self.add("bascule", "bad", "%s à %s" % (fmt_time(f["t0"]), fmt_time(f["t1"])), title, text, "courbe",
                      at=f["t0"], twin=True, span=[f["t0"], f["t1"]])
         elif self.d.get("win") is False:
@@ -151,9 +152,23 @@ class _Story:
                 self.add("bascule", "bad", fmt_time(m["t0"]), "Le moment qui coûte le plus.", m["views"][self.team]["title"] + ".",
                          "carte", "m%d" % m["id"], at=m["t0"])
 
+    def work(self) -> None:
+        """Le point à travailler se montre : si aucun écran ne montre un de ses moments, le premier qui le peut."""
+        main = self.axes.get("main")
+        if not main or main.get("more"):
+            return
+        rows = [e for e in main.get("moments") or [] if self.scenes.get(e.get("scene"))]
+        if any(self.scenes[e["scene"]] in self.shown for e in rows):
+            return
+        for e in sorted(rows, key=lambda e: e.get("tone") != "bad"):
+            title, _, rest = e["text"].split(", ", 1)[1].partition(" : ")
+            text = (_cap(rest) + " " if rest else "") + "C'est le point à travailler."
+            if self.add("travail", "bad", fmt_time(e["t"]), _cap(title).rstrip(".") + ".", text, "carte", e["scene"], at=e["t"]):
+                return
+
     def objective(self) -> None:
         rows = list(enumerate(self.m["objectives"]))
-        if not rows:
+        if not rows or ((self.axes.get("main") or {}).get("id") == "objectif" and any(s["id"] == "travail" for s in self.slides)):
             return
         missed = lambda o: not o["ours"] and o["me"]["state"] in ("mort", "loin", "retard")                    # noqa: E731
         for i, o in sorted(rows, key=lambda r: (-_WEIGHT.get(r[1]["type"], 1) - missed(r[1]), r[1]["t"])):
@@ -216,7 +231,7 @@ def build(analysis: dict | None, digest: dict | None, axes: dict | None) -> dict
         s.opening()
     except BROKEN:
         return {"v": VERSION, "slides": [], "why": NONE}
-    for part in (s.first_clear, s.advantages, s.peak, s.turn, s.objective, s.best, s.balance, s.last):
+    for part in (s.first_clear, s.advantages, s.peak, s.turn, s.work, s.objective, s.best, s.balance, s.last):
         try:
             part()
         except BROKEN:                             # bloc absent : ses écrans manquent, pas les autres
