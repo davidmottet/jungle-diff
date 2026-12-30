@@ -17,12 +17,18 @@ ZONE_IDS = ["base_blue", "base_red", "top", "mid", "bot", "river_top", "river_bo
             "jungle_blue_top", "jungle_blue_bot", "jungle_red_top", "jungle_red_bot"]
 CAMP_MIN_STAY = 4.0          # durée minimale pour compter un passage sur un camp
 CAMP_CLEAR_STAY = 5.0        # durée à partir de laquelle on considère le camp fait
+CAMP_REACH = 1150.0          # un camp se fait en reculant : jusqu'à cette distance de son centre, hors des lanes
+CAMP_KEEP = 150.0            # entre deux camps, celui déjà commencé garde cette avance
+CAMP_GAP = 4                 # secondes sans image ou en mouvement qui ne coupent pas un passage
+CAMP_MARGIN = 15.0           # un camp est considéré revenu un peu avant l'heure : l'heure de sa prise est estimée
+SLOW_HALF, SLOW_SPEED = 3, 170.0     # sur place : moins de 170 unités par seconde, mesurées sur 6 s
 LANE_MIN_STAY = 4.0
 NEAR = 1800.0                # « proche » d'un autre champion
 GANK_MIN_STAY = 10.0         # au contact d'un adversaire pendant au moins 10 s sur la lane…
 GANK_CLOSE = 1100.0          # …ou à portée de sort pendant au moins GANK_CLOSE_STAY secondes
 GANK_CLOSE_STAY = 7.0
 DEATH_MIN_HIDDEN = 6.0
+RECALL_DEATH = 10.0          # une mort annoncée jusqu'à 10 s avant la disparition l'explique
 
 
 def _pos(track: dict, i: int) -> tuple[float, float] | None:
@@ -63,28 +69,73 @@ def _nearby(tracks: dict, players: list[dict], i: int, p: tuple[float, float], r
 
 # ---------------------------------------------------------------------------
 
-def camp_visits(track: dict, team: str) -> list[dict]:
-    labels = []
-    for i in range(_n(track)):
-        p = _pos(track, i)
-        camp = geo.nearest_camp(p)[0] if p else None
-        labels.append(camp["id"] if camp else None)
-    visits = []
-    for camp_id, a, b in _runs(labels):
-        camp = geo.camp_by_id(camp_id)
-        dur = float(b - a + 1)
-        minimum = CAMP_MIN_STAY if camp["kind"] in ("camp", "buff") else CAMP_MIN_STAY + 2
-        if dur < minimum:
+def _slow(track: dict) -> list[bool]:
+    """Pour chaque seconde : le champion reste-t-il sur place ? Il peut tourner autour d'un camp, pas traverser la jungle."""
+    n, out = _n(track), []
+    for i in range(n):
+        if _pos(track, i) is None:
+            out.append(False)
             continue
+        around = [q for q in (_pos(track, k) for k in range(max(0, i - SLOW_HALF), min(n, i + SLOW_HALF + 1))) if q]
+        out.append(geo.dist(around[0], around[-1]) <= SLOW_SPEED * 2 * SLOW_HALF)
+    return out
+
+
+def _camp_at(p: tuple[float, float], i: int, down: dict[str, float], current: dict | None) -> dict | None:
+    """Le camp que ce champion est en train de faire : le plus proche de ceux qui sont là.
+
+    Un camp se fait souvent en reculant, à plus de 800 unités de son centre : on cherche donc plus large que son rayon,
+    mais jamais depuis une lane. `down` : quand chaque camp déjà fait revient. Sans camp vivant, celui où l'on se tient.
+    """
+    best, best_d = None, float("inf")
+    far = geo.lane_of(p) is None
+    for c in geo.load_camps():
+        d = geo.dist(p, (c["x"], c["y"]))
+        if d > (CAMP_REACH if far and c["kind"] in ("camp", "buff") else c["r"]):
+            continue
+        if i < (c["spawn"] or 0) or i < down.get(c["id"], 0.0):
+            continue
+        d -= CAMP_KEEP if c is current else 0.0           # entre deux camps, celui déjà commencé
+        if d < best_d:
+            best, best_d = c, d
+    return best or geo.nearest_camp(p)[0]
+
+
+def camp_visits(track: dict, team: str) -> list[dict]:
+    """Les arrêts d'un champion sur les camps, dans l'ordre."""
+    slow, down, visits = _slow(track), {}, []
+    run: list | None = None                               # [camp, première seconde, dernière]
+
+    def close() -> None:
+        camp, a, b = run
+        dur = float(b - a + 1)
+        epic = camp["kind"] not in ("camp", "buff")
+        if dur < CAMP_MIN_STAY + (2 if epic else 0):
+            return
+        clear = (not epic and dur >= CAMP_CLEAR_STAY) or (camp["kind"] == "scuttle" and dur >= CAMP_CLEAR_STAY + 1)
+        if clear and camp.get("respawn") and b >= down.get(camp["id"], 0.0):
+            down[camp["id"]] = b + 1 + camp["respawn"] - CAMP_MARGIN
         owner = camp["team"]
         visits.append({
-            "camp": camp_id, "nom": camp["nom"], "kind": camp["kind"], "side": camp["side"],
+            "camp": camp["id"], "nom": camp["nom"], "kind": camp["kind"], "side": camp["side"],
             "camp_team": owner, "t_in": float(a), "t_out": float(b + 1), "dur": dur,
-            "own": owner == team, "enemy": owner is not None and owner != team,
-            "clear": (camp["kind"] in ("camp", "buff") and dur >= CAMP_CLEAR_STAY)
-            or (camp["kind"] == "scuttle" and dur >= CAMP_CLEAR_STAY + 1),
-            "empty": False,
+            "own": owner == team, "enemy": owner is not None and owner != team, "clear": clear, "empty": False,
         })
+
+    for i in range(_n(track)):
+        p = _pos(track, i)
+        camp = _camp_at(p, i, down, run and run[0]) if p and slow[i] and not geo.in_base(p) else None
+        if run and (i - run[2] > CAMP_GAP or (camp and camp is not run[0])):
+            close()
+            run = None
+            camp = _camp_at(p, i, down, None) if camp else None       # le camp quitté vient peut-être de tomber
+        if camp:
+            if run:
+                run[2] = i
+            else:
+                run = [camp, i, i]
+    if run:
+        close()
     return visits
 
 
@@ -96,7 +147,7 @@ def mark_suspects(all_visits: dict[str, list[dict]]) -> None:
     for t_out, _team, v in events:
         camp = geo.camp_by_id(v["camp"])
         ready = alive_from.get(v["camp"], camp.get("spawn") or 0.0)
-        if t_out < ready - 15.0:
+        if t_out < ready - CAMP_MARGIN:
             # le camp venait d'être fait : ce n'est qu'un passage sur un camp vide
             v["clear"], v["empty"] = False, True
         elif camp.get("respawn"):
@@ -495,7 +546,13 @@ def analyse(players: list[dict], tracks: dict, length: float, kills: list[dict] 
         all_deaths[p["champion"]] = d
         all_recalls[p["champion"]] = r
     if exact:
-        all_deaths = deaths_from_kills(kills, tracks, players)
+        guessed, all_deaths = all_deaths, deaths_from_kills(kills, tracks, players)
+        for champion, rows in guessed.items():
+            known = [d["t"] for d in all_deaths[champion]]
+            # Le jeu n'annonce aucune mort : l'icône cachée puis revue à la fontaine était un retour en base.
+            all_recalls[champion] += [{"t": d["respawn"], "x": d["x"], "y": d["y"], "zone": d["zone"]} for d in rows
+                                      if not any(d["t"] - RECALL_DEATH <= t <= d["respawn"] for t in known)]
+            all_recalls[champion].sort(key=lambda r: r["t"])
     pits = {"Dragon": "dragon", "Baron": "baron", "Herald": "baron", "Horde": "baron", "Atakhan": None}
     objective_rows = []
     for o in sorted(objectives or [], key=lambda o: o["t"]):
