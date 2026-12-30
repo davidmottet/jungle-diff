@@ -243,6 +243,11 @@ def test_a_team_well_ahead_on_objectives_is_never_told_it_is_even():
     row = axes.states(d["mes"], d)["objectif"]
     assert row["state"] == "tenu" and row["facts"]["ahead"]
     assert conseils.say("objectif", row, "Zed") == "7 objectifs pour ton équipe, 1 pour l'autre. Tu es en place à temps pour 5 sur 8."
+    # Une larve chacun : ni pris ni perdu, mais dit.
+    split = R.digest(R.mes(obj=[[300, "Horde", 2, "place", 5, 5, None]] + taken("place", "retard", "place", "retard", "retard", "place", "place")))
+    row = axes.states(split["mes"], split)["objectif"]
+    assert (row["state"], row["facts"]["taken"], row["facts"]["lost"]) == ("tenu", 7, 0)
+    assert conseils.say("objectif", row, "Zed").startswith("7 objectifs pour ton équipe, aucun pour l'autre, des larves partagées.")
     # Trois à zéro, toujours en retard : le titre dit les deux, et rien ne parle d'égalité.
     late = R.held(obj=taken("retard", "retard", "retard"))
     block = axes.build({}, R.analysis(late), late, [], "")
@@ -308,7 +313,7 @@ def test_dominated_win_still_gets_an_axis():
     assert block["verdict"]["case"] == "gagne_devant"
     assert block["main"]["title"] in conseils.HELD_TITLES.values() and block["main"]["do"]["label"] == conseils.MORE and block["main"]["more"]
     assert block["main"]["do"]["level"] == "pro" and block["main"]["do"]["text"]
-    assert not block["bad"] and block["second"] is None and len(block["good"]) == 3
+    assert not block["bad"] and block["second"] is None and len(block["good"]) == 5
 
 
 def test_everything_even_is_not_a_compliment():

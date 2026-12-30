@@ -303,7 +303,8 @@ def _ganks(mes: dict, d: dict, done: dict) -> dict:
 
 
 def _objective(mes: dict, d: dict, _done: dict) -> dict:
-    rows = _rows(mes, "obj", 6)
+    every = _rows(mes, "obj", 6)
+    rows = [r for r in every if r[2] != 2]         # une larve chacun : ni pris, ni perdu
     known = [r for r in rows if r[3] in ("mort", "place", "retard", "loin")]
     if len(known) < 2:
         return _mute("sans_evenements" if _why(mes, "or") == "sans_evenements" else "peu_objectifs")
@@ -320,6 +321,7 @@ def _objective(mes: dict, d: dict, _done: dict) -> dict:
                "died": _at(r, 6), "why": (label(r),)} for r in lost]
     ahead = taken >= against + OBJECTIVES_AHEAD
     facts = {"known": len(known), "lost": against, "taken": taken, "there": there, "bad": len(bad), "per": counts, "ahead": ahead,
+             "shared": len(every) - len(rows),
              "first": {label(r): [r[1], r[0], r[3]] for r in reversed(lost)}}
     proven = _top(counts, conseils.CONSEILS["objectif"])
     if len(bad) >= OBJECTIVES_LOST and 2 * len(bad) >= len(lost):
@@ -1059,7 +1061,9 @@ def build(meta: dict | None, analysis: dict | None, digest: dict | None, past: l
     jungle = digest.get("jungle") is True
     return {
         "v": VERSION, "verdict": verdict(meta, a, digest, main), "main": first, "second": other,
-        "good": [_line(s, rows, a, digest) for s in at("tenu")][:3],
+        # Les objectifs pris nettement passent d'abord ; rien à corriger : la liste va plus loin.
+        "good": [_line(s, rows, a, digest) for s in sorted(at("tenu"), key=lambda s: not rows[s]["facts"].get("ahead") or s != "objectif")]
+        [:5 if pick["more"] else 3],
         "bad": [_line(s, rows, a, digest) for s in sorted(at("rate"), key=lambda s: s != second)][:2]
         # Bien plus de morts que l'autre jungler, déjà comptées dans une autre étape : l'écart se dit quand même ici.
         + [_line(s, rows, a, digest) for s in STEPS if rows[s]["facts"].get("elsewhere")],

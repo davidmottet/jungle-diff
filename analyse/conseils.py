@@ -55,12 +55,12 @@ CONSEILS = {
                        "Passe en lane sur ton chemin, jamais à l'opposé du prochain camp."),
         "cote": ("Alterne : un tour en commençant en haut, le suivant en bas.",
                  "Quand un côté est vide, traverse par la rivière en regardant la lane du milieu.",
-                 "Échange le côté perdu contre un camp adverse à l'opposé."),
+                 "L'autre équipe prend tes camps d'un côté ? Prends les siens de l'autre."),
     },
     "ganks": {
         "camps_laisses": ("Tes camps d'abord. Va en lane quand ta jungle est vide.",
                           "Compare : deux camps sûrs, ou une élimination possible ?",
-                          "Fais le camp qui est sur le chemin, puis passe."),
+                          "Fais le camp qui est sur le chemin, puis va en lane."),
         "trop_longtemps": ("Rien ne s'ouvre en 10 secondes ? Repars vers un camp.",
                            "Entre en lane sur un signe : l'adversaire vient d'utiliser un sort important, ou s'est trop avancé.",
                            "Fais-toi voir. L'adversaire recule ? Repars : ta lane respire déjà."),
@@ -73,15 +73,15 @@ CONSEILS = {
     "vie": {
         "seul": ("Personne à côté de toi ? N'entre pas dans une zone que tu ne vois pas.",
                  "Avant d'entrer chez l'autre équipe, compte ceux que tu vois : s'il en manque trois, attends.",
-                 "Entre après ton équipe, ou de l'autre côté."),
+                 "En combat, laisse ton équipe commencer, puis arrive par un autre côté."),
         "tourelle": ("Sous leur tourelle, c'est non, sauf si tu ressors en vie à coup sûr.",
                      "Dis-toi avant qui prend les coups de la tourelle.",
                      "Attaquez à deux : quand la tourelle te vise, sors et laisse l'autre finir."),
         "or": ("Plus de 1\u202f000 po ? Rentre avant le prochain combat.",
-               "Dépense après chaque avantage, pas au suivant.",
+               "Après chaque avantage, va dépenser ton or avant le prochain combat.",
                "Va acheter assez tôt pour être sur place une minute avant l'objectif."),
-        "premier": ("Laisse quelqu'un entrer avant toi.",
-                    "Entre quand un sort important est déjà parti.",
+        "premier": ("En combat, laisse un allié commencer, et arrive juste après.",
+                    "Rejoins le combat quand l'adversaire a déjà utilisé ses sorts importants.",
                     "Laisse le combat commencer, puis arrive par le côté."),
     },
     "avance": {
@@ -92,7 +92,7 @@ CONSEILS = {
                  "Regarde avec Tab dans combien de temps les morts reviennent. C'est bientôt ? Pars.",
                  "Reste là où ton équipe voit et peut te rejoindre."),
         "rien_pris": ("Après un doublé, prends quelque chose qui reste : dragon, tourelle, ou leurs camps.",
-                      "Choisis la prise la plus proche avant la fin du combat.",
+                      "Avant la fin du combat, choisis déjà quoi prendre : une tourelle, le dragon ou leurs camps.",
                       "Prends l'objectif, puis leurs camps du même côté."),
         "ganks_sans": ("Un gank a payé : retourne d'abord à tes camps.",
                        "Un avantage, un tour de jungle, puis le prochain gank.",
@@ -106,7 +106,7 @@ CONSEILS = {
         "objectif_contre": ("Après un avantage en haut, regarde l'heure du dragon.",
                             "Après un avantage, va du côté où le prochain objectif apparaît.",
                             "L'autre équipe prend l'objectif en bas ? Prends une tourelle ou des camps en haut."),
-        "equipe": ("Va là où ça résiste encore, pas là où c'est déjà perdu.",
+        "equipe": ("Aide la lane qui tient encore, pas celle qui est déjà perdue.",
                    "Passe deux fois sur la même lane, pour qu'un allié prenne vraiment l'avantage.",
                    "Regroupe-toi avec la personne la plus en avance."),
         "inconnue": ("Ça repart ici sans cause nette. Revois ce passage.",) * 3,
@@ -121,7 +121,7 @@ CONSEILS = {
         "loin": ("Mets l'heure du prochain dragon dans ta tête : 5 minutes après le dernier.",
                  "Commence ta jungle loin de l'objectif, et finis-la juste à côté.",
                  "Trop loin pour arriver à temps ? Prends une tourelle ou des camps là où tu es."),
-        "inferieur": ("À 4 contre 5, laisse-le et prends des camps.",
+        "inferieur": ("À 4 contre 5, laisse l'objectif et prends des camps.",
                       "Compte les joueurs en vie avant d'y aller. À moins nombreux, prends autre chose ailleurs.",
                       "Reste tout près sans te battre : l'autre équipe hésite, et tes alliés reviennent."),
         "place_perdu": ("Achète une balise de contrôle et pose-la dans la rivière une minute avant.",
@@ -129,7 +129,7 @@ CONSEILS = {
                         "Pose ta balise, recule hors de vue, puis reviens par un autre côté."),
     },
     "pister": {
-        "reparti": ("En partant, dis à ta lane de reculer : l'autre jungler n'est pas encore passé.",
+        "reparti": ("En quittant une lane, dis à ton allié de reculer : l'autre jungler peut encore arriver.",
                     "Il est plus lent que toi ? Il arrive donc après. Reste 10 s de plus, à couvert, ou fais reculer ta lane.",
                     "Reste à couvert avec ton allié : l'autre jungler arrivera seul contre vous deux."),
         "meme_cote": ("À 3:00, ouvre Tab : son nombre de monstres te dit s'il a fini sa jungle.",
@@ -154,7 +154,7 @@ TITLES = {
               "meme_lane": "Change de lane", "suivi": "L'autre jungler passe après toi", "inconnue": "Choisis mieux tes ganks",
               None: "Choisis mieux tes ganks"},
     "vie": {"seul": "Reste près d'un allié", "tourelle": "Laisse leur tourelle tranquille",
-            "or": "Dépense avant de te battre", "premier": "Entre après les autres", None: "Reste en vie"},
+            "or": "Dépense avant de te battre", "premier": "Laisse un allié commencer le combat", None: "Reste en vie"},
     "avance": {"mort_or": "Après un avantage, rentre dépenser", "mort": "Après un avantage, pas de deuxième combat",
                "rien_pris": "Après un doublé, prends quelque chose", "ganks_sans": "Après un gank qui paye, tes camps",
                "camps": "Après un avantage, retourne à tes camps", "creux": "Après un avantage, enchaîne",
@@ -462,6 +462,8 @@ def _say_objectif(row: dict, f: dict, foe: str) -> str:
             "les %d" % f["n"] if f["n"] == f["lost"] else "%d des %d" % (f["n"], f["lost"]))
     if f.get("ahead"):
         score = "%s pour ton équipe, %s pour l'autre." % (_pl(f["taken"], "objectif", "objectifs"), f["lost"] or "aucun")
+        if f.get("shared"):
+            score = score[:-1] + ", des larves partagées."
         return score + (" Tu es en place à temps pour %d sur %d." % (f["there"], f["known"]) if row["state"] == "tenu" else
                         " Mais tu n'es en place à temps que pour %d sur %d." % (f["there"], f["known"]) if f["there"] else
                         " Mais tu n'es jamais en place à temps.")
