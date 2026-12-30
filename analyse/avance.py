@@ -15,6 +15,7 @@ VERSION = 1
 MERGE = 45.0                 # deux actions à moins de 45 s : le même avantage
 FOLLOW_UP = 180.0            # ce que tu en fais : les trois minutes qui suivent
 MOVE = 400                   # po : une élimination et un peu plus
+SLIP = 200                   # po : de quoi passer de devant à derrière sans que ce soit du bruit
 AHEAD, AHEAD_EARLY, EARLY = 500, 300, 480.0      # devant à partir de 500 po, 300 avant 8:00
 TEAM_AHEAD = 1000            # po, toute l'équipe
 CLEAR_AHEAD = 15             # premier tour fini au moins 15 s avant l'autre jungler
@@ -100,7 +101,8 @@ def _groups(ctx: Ctx, m: dict, lead: list[int] | None) -> list[dict]:
         ts, i = ctx.minutes["t"], 0
         while i + 3 < len(ts):
             a, b = ts[i], ts[i + 3]
-            if a >= 180 and lead[i + 3] - lead[i] >= MOVE and not any(a - 60 <= g["t1"] and g["t0"] <= b for g in groups):
+            if a >= 180 and lead[i + 3] - lead[i] >= MOVE and not any(
+                    a < g["t1"] + FOLLOW_UP and g["t0"] <= b for g in groups):
                 groups.append({"from": "farm", "t0": a, "t1": b, "kills": 0, "taken": [], "p": None, "where": None,
                                "label": _LABEL["farm"]})
                 i += 3
@@ -215,7 +217,7 @@ def _judge(ctx: Ctx, m: dict, j: dict, g: dict, up: dict, lead: list[int] | None
             delta = gold1 - gold0
     verdict = "inconnu"
     if delta is not None:
-        if delta <= -MOVE or (f["deaths"] and delta < 0):
+        if delta <= -MOVE or (f["deaths"] and delta < 0) or (gold0 > 0 > gold1 and delta <= -SLIP):
             verdict = "rendu"
         elif delta >= MOVE or (f["paid"] and delta > 0):
             verdict = "creuse"

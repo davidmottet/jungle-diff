@@ -5,8 +5,8 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 """
 from __future__ import annotations
 
-from . import brief, duo, economy, jungle, lineup, mesures, run, scoreboard, story, style
-from .geo import fmt_time
+from . import avance, brief, duo, economy, jungle, lineup, mesures, run, scoreboard, story, style
+from .geo import fmt_time, load_camps
 
 SP = "\u202f"
 
@@ -327,8 +327,11 @@ def _jungle() -> dict:
     J = jungle
     return {"id": "jungle", "title": "Ta jungle : camps, ganks, trajets", "items": [
         {"q": "Quand un camp est-il compté comme fait ?", "a": [
-            "Quand le champion reste dessus au moins %s s. La minimap ne montre pas la mort des monstres : c'est une "
-            "estimation. Un arrêt sur un camp qui vient d'être fait est écarté." % _n(J.CAMP_CLEAR_STAY),
+            "Quand le champion reste au moins %s s sur place à côté. Un camp se fait souvent en reculant : hors des lanes, l'arrêt "
+            "va au camp présent le plus proche, jusqu'à %s." % (_n(J.CAMP_CLEAR_STAY), _u(J.CAMP_REACH)),
+            "La minimap ne montre pas la mort des monstres : c'est une estimation. Un arrêt sur un camp qui vient d'être fait est "
+            "écarté. Un petit camp revient après %s, le Bleu et le Rouge après %s." % tuple(
+                fmt_time(next(c["respawn"] for c in load_camps() if c["kind"] == kind)) for kind in ("camp", "buff")),
             "Le nombre de monstres tués du bilan, lui, vient du jeu : il est exact."]},
         {"q": "Qu'est-ce qui compte comme un gank ?", "a": [
             {"list": [
@@ -337,6 +340,71 @@ def _jungle() -> dict:
                 "moins de %s." % (_n(J.GANK_MIN_STAY), _n(J.GANK_CLOSE_STAY), _u(J.GANK_CLOSE))]}]},
         {"q": "Que couvre la « phase de lane » ?", "a": [
             "Du début à %s. C'est un repère fixe, le même pour toutes les parties." % fmt_time(J.EARLY_END)]}]}
+
+
+def _measures() -> dict:
+    M = mesures
+    until = fmt_time(jungle.EARLY_END)
+    return {"id": "mesures", "title": "Tes camps, tes retours, les objectifs : comment on compte", "items": [
+        {"q": "Où s'arrête ton premier tour de jungle ?", "a": [
+            "Ce sont tes camps enchaînés avec moins de %s s entre deux. Il s'arrête au sixième, ou à la première coupure : une "
+            "mort, un retour en base, un trou plus long." % _n(M.CLEAR_GAP),
+            "Il est comparé à celui de l'autre jungler au même camp : si l'un des deux en saute un, c'est le cinquième contre le "
+            "cinquième. Il faut voir les deux icônes au moins %s du temps." % _pct(M.ME_SEEN)]},
+        {"q": "Que veut dire « tes camps attendent » ?", "a": [
+            "Après ton premier tour et jusqu'à %s, on regarde seconde par seconde combien de tes six camps sont là, à prendre. Le "
+            "temps où tu attends de réapparaître ne compte pas." % until,
+            "Les camps faits par quelqu'un d'autre que les deux junglers ne se voient pas : le vrai chiffre peut être plus bas."]},
+        {"q": "Qu'est-ce qu'un temps creux ?", "a": [
+            "Au moins %s s sans camp, sans lane, sans base, sans combat ni objectif, et sans adversaire à moins de %s." % (
+                _n(M.IDLE), _u(M.IDLE_ENEMY))]},
+        {"q": "Quand es-tu en place pour un objectif ?", "a": [
+            {"list": [
+                "En place : à moins de %s de la fosse, %s s avant la prise." % (_u(M.PLACE), _n(M.BEFORE)),
+                "En retard : tu y es à la prise, pas %s s avant." % _n(M.BEFORE),
+                "Loin : ni l'un ni l'autre.",
+                "Tu attendais de réapparaître : ta mort tient encore au moment de la prise."]},
+            "Si ton icône n'est pas visible à ce moment-là, la page dit qu'elle ne sait pas. Un objectif que personne ne prend "
+            "n'apparaît nulle part dans les données."]},
+        {"q": "Comment sait-on que l'autre jungler est passé derrière toi ?", "a": [
+            "Un allié tombe, et le jeu dit que l'autre jungler l'a tué ou a aidé. Si tu étais à moins de %s dans les %s s d'avant, "
+            "et que tu es parti depuis plus de %s s, c'est compté. Les autres cas ne sont pas un reproche." % (
+                _u(M.BEHIND_NEAR), _n(M.BEHIND_WINDOW), _n(M.BEHIND_LEFT))]},
+        {"q": "Pourquoi certaines mesures manquent-elles ?", "a": [
+            "Une partie de moins de %d minutes, une icône trop peu vue, ou un mode de jeu plus rapide (repéré à l'heure du Baron ou "
+            "des larves) : dans ces cas on se tait, et la page dit pourquoi." % (M.SHORT // 60)]}]}
+
+
+def _advantage() -> dict:
+    A = avance
+    return {"id": "avance", "title": "Ton avance : la prendre, la garder, la creuser", "items": [
+        {"q": "Qu'est-ce qu'un avantage ?", "a": [
+            {"list": [
+                "Ton premier tour fini au moins %d s avant celui de l'autre jungler." % A.CLEAR_AHEAD,
+                "Une élimination ou une assistance, un doublé.",
+                "Un objectif de ton équipe où tu étais.",
+                "Ton avance d'or qui monte d'au moins %s po en trois minutes sans rien de tout ça : tu as mieux farmé." % _n(A.MOVE)]},
+            "Deux actions à moins de %s s forment un seul avantage." % _n(A.MERGE)]},
+        {"q": "Que veulent dire creusé, gardé et rendu ?", "a": [
+            "On regarde les %s minutes qui suivent, avec l'or relevé chaque minute face à l'autre jungler." % _n(A.FOLLOW_UP / 60),
+            {"list": [
+                "Rendu : l'écart recule d'au moins %s po, ou tu meurs et il recule, ou tu passes de devant à derrière en perdant au "
+                "moins %s po." % (_n(A.MOVE), _n(A.SLIP)),
+                "Creusé : il grandit d'au moins %s po, ou une nouvelle action paye et il grandit." % _n(A.MOVE),
+                "Gardé : entre les deux."]},
+            "Si ta mort arrive pendant l'action elle-même, l'avantage n'est jamais dit creusé.",
+            "Sans l'or minute par minute, seuls les faits comptent : ta mort, une nouvelle élimination, tes camps."]},
+        {"q": "Un avantage rendu, c'est une erreur ?", "a": [
+            "Pas forcément. L'écart d'or bouge aussi tout seul d'une minute à l'autre. C'est pour ça qu'une raison n'est donnée que si "
+            "un fait précis l'accompagne : une mort, des camps qui attendent, un doublé sans rien prendre ensuite. Sinon, la page "
+            "dit qu'elle ne voit pas de cause nette."]},
+        {"q": "Quand es-tu « devant » ?", "a": [
+            "À partir de %s po d'avance sur l'autre jungler, %s avant %s, sur deux relevés de suite. Pour l'équipe, la limite est de "
+            "%s po." % (_n(A.AHEAD), _n(A.AHEAD_EARLY), fmt_time(A.EARLY), _n(A.TEAM_AHEAD))]},
+        {"q": "Et si l'avance fond sans que tu meures ?", "a": [
+            "On part de ton plus haut (au moins %s po) et on va jusqu'au moment où la moitié est partie. On compare alors tes monstres "
+            "et les siens : sous %s des siens, avec au moins %d de moins, ce sont les camps qui manquent." % (
+                _n(A.AHEAD), _pct(A.CAMPS_LESS), A.CAMPS_GAP)]}]}
 
 
 def _gold() -> dict:
@@ -555,4 +623,5 @@ def _limits() -> dict:
 
 def build() -> dict:
     return {"sections": [_identity(), _sources(), _conclusion(), _duels(), _duo(), _deaths(), _board(), _moments(), _jungle(),
+                         _measures(), _advantage(),
                          _gold(), _brief(), _chain(), _style(), _data(), _limits()]}

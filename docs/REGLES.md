@@ -15,6 +15,8 @@ ne sait pas.
 - [Le bilan de fin de partie](#bilan)
 - [Les moments clés](#moments)
 - [Ta jungle : camps, ganks, trajets](#jungle)
+- [Tes camps, tes retours, les objectifs : comment on compte](#mesures)
+- [Ton avance : la prendre, la garder, la creuser](#avance)
 - [Or et objets](#or)
 - [Le résumé à lire entre deux parties](#bref)
 - [Le mode « J'enchaîne »](#enchaine)
@@ -333,7 +335,9 @@ Le trajet est estimé à 400 unités par seconde, avec 25 % de détour pour con
 
 ### Quand un camp est-il compté comme fait ?
 
-Quand le champion reste dessus au moins 5 s. La minimap ne montre pas la mort des monstres : c'est une estimation. Un arrêt sur un camp qui vient d'être fait est écarté.
+Quand le champion reste au moins 5 s sur place à côté. Un camp se fait souvent en reculant : hors des lanes, l'arrêt va au camp présent le plus proche, jusqu'à 1 150 unités.
+
+La minimap ne montre pas la mort des monstres : c'est une estimation. Un arrêt sur un camp qui vient d'être fait est écarté. Un petit camp revient après 2:15, le Bleu et le Rouge après 5:00.
 
 Le nombre de monstres tués du bilan, lui, vient du jeu : il est exact.
 
@@ -345,6 +349,80 @@ Le nombre de monstres tués du bilan, lui, vient du jeu : il est exact.
 ### Que couvre la « phase de lane » ?
 
 Du début à 14:00. C'est un repère fixe, le même pour toutes les parties.
+
+<a id="mesures"></a>
+
+## Tes camps, tes retours, les objectifs : comment on compte
+
+### Où s'arrête ton premier tour de jungle ?
+
+Ce sont tes camps enchaînés avec moins de 30 s entre deux. Il s'arrête au sixième, ou à la première coupure : une mort, un retour en base, un trou plus long.
+
+Il est comparé à celui de l'autre jungler au même camp : si l'un des deux en saute un, c'est le cinquième contre le cinquième. Il faut voir les deux icônes au moins 60 % du temps.
+
+### Que veut dire « tes camps attendent » ?
+
+Après ton premier tour et jusqu'à 14:00, on regarde seconde par seconde combien de tes six camps sont là, à prendre. Le temps où tu attends de réapparaître ne compte pas.
+
+Les camps faits par quelqu'un d'autre que les deux junglers ne se voient pas : le vrai chiffre peut être plus bas.
+
+### Qu'est-ce qu'un temps creux ?
+
+Au moins 25 s sans camp, sans lane, sans base, sans combat ni objectif, et sans adversaire à moins de 1 800 unités.
+
+### Quand es-tu en place pour un objectif ?
+
+- En place : à moins de 2 500 unités de la fosse, 30 s avant la prise.
+- En retard : tu y es à la prise, pas 30 s avant.
+- Loin : ni l'un ni l'autre.
+- Tu attendais de réapparaître : ta mort tient encore au moment de la prise.
+
+Si ton icône n'est pas visible à ce moment-là, la page dit qu'elle ne sait pas. Un objectif que personne ne prend n'apparaît nulle part dans les données.
+
+### Comment sait-on que l'autre jungler est passé derrière toi ?
+
+Un allié tombe, et le jeu dit que l'autre jungler l'a tué ou a aidé. Si tu étais à moins de 2 500 unités dans les 45 s d'avant, et que tu es parti depuis plus de 5 s, c'est compté. Les autres cas ne sont pas un reproche.
+
+### Pourquoi certaines mesures manquent-elles ?
+
+Une partie de moins de 10 minutes, une icône trop peu vue, ou un mode de jeu plus rapide (repéré à l'heure du Baron ou des larves) : dans ces cas on se tait, et la page dit pourquoi.
+
+<a id="avance"></a>
+
+## Ton avance : la prendre, la garder, la creuser
+
+### Qu'est-ce qu'un avantage ?
+
+- Ton premier tour fini au moins 15 s avant celui de l'autre jungler.
+- Une élimination ou une assistance, un doublé.
+- Un objectif de ton équipe où tu étais.
+- Ton avance d'or qui monte d'au moins 400 po en trois minutes sans rien de tout ça : tu as mieux farmé.
+
+Deux actions à moins de 45 s forment un seul avantage.
+
+### Que veulent dire creusé, gardé et rendu ?
+
+On regarde les 3 minutes qui suivent, avec l'or relevé chaque minute face à l'autre jungler.
+
+- Rendu : l'écart recule d'au moins 400 po, ou tu meurs et il recule, ou tu passes de devant à derrière en perdant au moins 200 po.
+- Creusé : il grandit d'au moins 400 po, ou une nouvelle action paye et il grandit.
+- Gardé : entre les deux.
+
+Si ta mort arrive pendant l'action elle-même, l'avantage n'est jamais dit creusé.
+
+Sans l'or minute par minute, seuls les faits comptent : ta mort, une nouvelle élimination, tes camps.
+
+### Un avantage rendu, c'est une erreur ?
+
+Pas forcément. L'écart d'or bouge aussi tout seul d'une minute à l'autre. C'est pour ça qu'une raison n'est donnée que si un fait précis l'accompagne : une mort, des camps qui attendent, un doublé sans rien prendre ensuite. Sinon, la page dit qu'elle ne voit pas de cause nette.
+
+### Quand es-tu « devant » ?
+
+À partir de 500 po d'avance sur l'autre jungler, 300 avant 8:00, sur deux relevés de suite. Pour l'équipe, la limite est de 1 000 po.
+
+### Et si l'avance fond sans que tu meures ?
+
+On part de ton plus haut (au moins 500 po) et on va jusqu'au moment où la moitié est partie. On compare alors tes monstres et les siens : sous 75 % des siens, avec au moins 12 de moins, ce sont les camps qui manquent.
 
 <a id="or"></a>
 
