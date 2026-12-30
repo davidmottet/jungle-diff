@@ -261,7 +261,7 @@ def passages(ctx: Ctx, lanes: list[dict], champ: str, roles: dict | None = None)
             if near[-1]["seen"] is None:
                 near[-1]["t1"] = max(near[-1]["t1"], float(d["t"]))
             near[-1]["enemies"] += [c for c in foes if c not in near[-1]["enemies"]]
-        else:
+        elif d["victim"] != champ:                 # tomber à côté d'une lane n'est pas y venir
             out.append({"t0": float(d["t"]), "t1": float(d["t"]), "lane": lane, "enemies": foes, "seen": None})
     return sorted(out, key=lambda v: v["t0"])
 
