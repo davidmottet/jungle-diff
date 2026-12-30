@@ -31,6 +31,8 @@ Tout se passe **après** la partie, sur le replay. Aucune consigne en jeu, aucun
 - **Le Résumé** : la page d'arrivée, à lire pendant la file et la draft. Ce qui a fait la partie, un seul point à travailler, un conseil
   pour la suivante, et la carte de ces moments. Tout le détail est dans « Avancé ». Avec « J'enchaîne », tu télécharges le replay, tu
   le lances, et l'appli fait le reste. [Comment ça marche](LISEZMOI.md#enchaîner-les-parties).
+- **La story** : la partie racontée en quelques écrans, pensée pour le téléphone. Où tu as pris l'avantage, ce qu'il est devenu, le
+  tournant, puis ce que tu gardes et ce que tu travailles.
 - **Ton style de jeu** : ce qui revient sur toutes tes parties, et un seul point à travailler en premier.
 - **Les règles** : tout le barème est écrit dans l'appli, avec ses limites.
 

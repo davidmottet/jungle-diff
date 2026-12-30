@@ -240,6 +240,9 @@ Chaque mise à jour laisse d'anciennes images : `docker image prune -f` les effa
 `scripts/update.sh` suffit : il n'y a rien à ajouter dans `.env`. Les règles ont changé : toutes les parties sont réanalysées pendant que
 le site tourne, une par une. L'appli du Mac n'a pas besoin d'être mise à jour.
 
+Une colonne s'ajoute aux comptes, `rank` (le rang choisi dans les réglages, vide au départ). **Revenir à la 0.8.0** marche avec
+`scripts/update.sh VERSION` : elle ignore cette colonne et refait les analyses avec ses propres règles.
+
 ### Passer à la version 0.8
 
 `scripts/update.sh` suffit : il n'y a rien à ajouter dans `.env`. Cette version relie la petite appli en un clic.
