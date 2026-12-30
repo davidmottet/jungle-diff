@@ -423,12 +423,13 @@ async function renderDebrief(id, keep) {
   // L'en-tête d'une partie, le même partout. `figs` : [libellé, contenu, ton, libellé court pour le téléphone] ; la couleur est toujours doublée d'un signe.
   const gameHead = ({champ, name, role, win, line, figs, views}) => {
     const pill = (cls, text, sym) => h("span", {class: "pill " + cls}, sym ? h("span", {"aria-hidden": "true", text: sym + " "}) : null, text);
-    return h("header", {class: "masthead"}, champ || null,
+    const amount = v => typeof v === "string" && v.endsWith(" po") ? [v.slice(0, -3), h("span", {class: "unit", text: "\u00a0po"})] : [v];
+    return h("header", {class: "masthead" + (win === true ? " won" : win === false ? " lost" : "")}, champ || null,
       h("div", {class: "who"}, h("h1", {}, h("span", {text: name || "Ta partie"}),
-        win === true ? pill("ok", "Victoire", "✓") : win === false ? pill("bad", "Défaite", "×") : null, role ? pill("", role) : null),
+        win === true ? pill("ok", "Victoire", "✓") : win === false ? pill("bad", "Défaite", "×") : null, role ? pill("quiet", role) : null),
         line ? h("p", {class: "small muted", text: line}) : null),
       figs && figs.length ? h("dl", {class: "figs"}, ...figs.map(([label, value, tone, short]) => h("div", {class: "fig" + (tone ? " " + tone : "")},
-        h("dt", {}, h("span", {class: short ? "long" : null, text: label}), short ? h("span", {class: "short", "aria-hidden": "true", text: short}) : null), h("dd", {}, tone && tone !== "even" ? h("span", {"aria-hidden": "true", text: tone === "good" ? "▲ " : "▼ "}) : null, value)))) : null,
+        h("dt", {}, h("span", {class: short ? "long" : null, text: label}), short ? h("span", {class: "short", "aria-hidden": "true", text: short}) : null), h("dd", {}, tone && tone !== "even" ? h("span", {"aria-hidden": "true", text: tone === "good" ? "▲ " : "▼ "}) : null, ...amount(value))))) : null,
       views || null);
   };
   // Pas encore de débrief, mais déjà des chiffres : l'en-tête et le résumé, qui se complète tout seul.
@@ -665,7 +666,10 @@ async function renderDebrief(id, keep) {
     JOB.chosen && !(A.me && A.me.champion === JOB.chosen) ? "Le débrief se refait du point de vue " + of(cname(JOB.chosen)) + "." : "Ce que tu lis est le débrief d'avant : le nouveau prendra sa place tout seul.", lateNote));
   else if (JOB && JOB.state === "failed") banners.append(h("div", {class: "banner job-banner"}, h("p", {text: JOB.text + " Ce que tu lis est le débrief d'avant."}),
     h("div", {class: "row"}, askButton("Réessayer")), jobSay));
-  for (const w of A.warnings || []) banners.append(h("div", {class: "banner", text: w}));
+  // Un champion peu vu ne change pas le résumé : c'est dit en petit, en bas. Le reste prévient avant tout.
+  const minor = w => w.startsWith("Champions vus moins de"), small = (A.warnings || []).filter(minor);
+  for (const w of (A.warnings || []).filter(w => !minor(w))) banners.append(h("div", {class: "banner", text: w}));
+  banners.hidden = !banners.childNodes.length;
 
   // Qui es-tu ? Le replay donne les dix joueurs, pas lequel l'a enregistré : ce choix se fait ici.
   const roleKey = p => (A.lineup && A.lineup.roles && A.lineup.roles[p.champion]) || p.position || "";
@@ -865,7 +869,7 @@ async function renderDebrief(id, keep) {
     jungle: !A.me || A.me.champion === jungler.champion, who: whoLine()}, keep !== undefined);
   cleanups.push(R.stop);
   const storyBox = h("div", {class: "story-host"});
-  const PAGES = {resume: ["Résumé", R.root, ""], story: ["Story", storyBox, "/story"], avance: ["Avancé", h("div", {}, layout, mapBar), "/avance"]};
+  const PAGES = {resume: ["Résumé", small.length ? h("div", {}, R.root, ...small.map(w => h("p", {class: "small muted doubt", text: "Capture : " + w.charAt(0).toLowerCase() + w.slice(1)}))) : R.root, ""], story: ["Story", storyBox, "/story"], avance: ["Avancé", h("div", {}, layout, mapBar), "/avance"]};
   if (!hasStory) delete PAGES.story;
   const viewLinks = {};
   const viewNav = h("nav", {class: "views", "aria-label": "Façons de lire la partie"}, ...Object.entries(PAGES).map(([key, [label, , path]]) => {
@@ -1219,7 +1223,7 @@ async function renderDebrief(id, keep) {
       line: [rival ? "Contre " + cname(rival) : null, fmt(length), fmtDate(meta.created)].filter(Boolean).join(", "),
       figs: [
         p && known(p.kills) ? [isMe(c) ? "Ton score" : "Score", h("span", {class: "kda", title: "éliminations, morts, assistances"},
-          h("span", {class: "k", text: p.kills}), " / ", h("span", {class: "d", text: p.deaths}), " / ", h("span", {class: "a", text: p.assists})), null, isMe(c) ? "Toi" : null] : null,
+          h("span", {class: "k", text: p.kills}), " / ", h("span", {class: "d", text: p.deaths}), " / ", h("span", {class: "a", text: p.assists}))] : null,
         known(ours) && known(theirs) ? ["Éliminations", ours + " – " + theirs, tone(ours - theirs)] : null,
         known(gold) ? ["Or de l'équipe", signed(gold) + " po", tone(gold), "Or d'équipe"] : null,
         mine ? [mine.label, mine.value, mine.tone, "Face à face"] : known(gap) ? [(isMe(c) ? "Toi" : cname(c)) + " face à " + cname(rival), signed(gap) + " po", tone(gap), "Face à face"] : null].filter(Boolean),

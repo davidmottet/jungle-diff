@@ -236,8 +236,8 @@ def _measures(a: dict, me: str, team: str) -> dict | None:
         "ganks": [[g["t0"], g["lane"], g["result"], len(g["up"]), round(g["t1"] - g["t0"])]
                   for g in m["ganks"] if g["t0"] < EARLY_END][:16],
         "behind": [[b["t"], b["case"], b["left"]] for b in m["behind"]][:8],
-        "obj": [[o["t"], o["type"], int(o["ours"]), o["me"]["state"], o["alive"]["us"], o["alive"]["them"], o["me"]["died"]]
-                for o in m["objectives"]][:14],
+        "obj": [[o["t"], o["type"], 2 if o.get("shared") else int(o["ours"]), o["me"]["state"], o["alive"]["us"], o["alive"]["them"], o["me"]["died"]]
+                for o in m["objectives"]][:14],                 # 2 : partagé, une larve chacun
         "adv": [[g["t1"], g["from"], g["verdict"], g["cause"], g["delta"], int(g["costly"]), g["gold0"]] for g in v.get("list") or []][:16],
         "peak": [peak["t"], peak["gold"], peak["team_gold"], int(peak["carry"])] if peak else None,
         "descent": [fall["t0"], fall["t1"], fall["gold0"], fall["gold1"], fall["cause"]] if fall else None,
@@ -369,7 +369,7 @@ _MES_MANY = {
     "deaths": (24, [_T, (0, 1e5)], 1),
     "ganks": (16, [_T, LANES, ("elimination", "assistance", "echange", "mort", "sans"), (0, 6), _T], 4),
     "behind": (8, [_T, ("reparti", "sur_place", "pas_venu", "mort", "inconnu"), _T], 2),
-    "obj": (14, [_T, ("Dragon", "Horde", "Herald", "Baron", "Atakhan"), (0, 1), ("place", "retard", "loin", "mort", "inconnu"),
+    "obj": (14, [_T, ("Dragon", "Horde", "Herald", "Baron", "Atakhan"), (0, 2), ("place", "retard", "loin", "mort", "inconnu"),
                  (0, 5), (0, 5), _T], 4),
     "adv": (16, [_T, avance.KINDS, ("creuse", "garde", "rendu", "inconnu"), avance.CAUSES, (-1e5, 1e5), (0, 1), (-1e5, 1e5)], 3),
 }

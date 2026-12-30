@@ -57,6 +57,7 @@ MELT = 600.0                 # po perdus dans une descente pour une ampleur de 1
 KEPT_MOST = 1 / 3.0          # « tenu » : un avantage rendu sur trois, pas plus
 # Étape 6 : les objectifs
 OBJECTIVES_LOST, OBJECTIVES_KNOWN, IN_PLACE = 2, 3, 2 / 3.0
+OBJECTIVES_AHEAD, IN_PLACE_AHEAD = 2, 0.5            # nettement plus que l'autre équipe : en place une fois sur deux suffit
 # Étape 7 : l'autre jungler
 RIVAL_SEEN = mesures.RIVAL_SEEN
 BACK_REPEAT = 2
@@ -302,7 +303,8 @@ def _ganks(mes: dict, d: dict, done: dict) -> dict:
 
 
 def _objective(mes: dict, d: dict, _done: dict) -> dict:
-    rows = _rows(mes, "obj", 6)
+    every = _rows(mes, "obj", 6)
+    rows = [r for r in every if r[2] != 2]         # une larve chacun : ni pris, ni perdu
     known = [r for r in rows if r[3] in ("mort", "place", "retard", "loin")]
     if len(known) < 2:
         return _mute("sans_evenements" if _why(mes, "or") == "sans_evenements" else "peu_objectifs")
@@ -317,14 +319,16 @@ def _objective(mes: dict, d: dict, _done: dict) -> dict:
     label = lambda r: "place_perdu" if r in equal else "inferieur" if r in fewer else r[3]                 # noqa: E731
     events = [{"t": r[0], "kind": "objectif", "type": r[1], "state": r[3], "ours": bool(r[2]), "us": r[4], "them": r[5],
                "died": _at(r, 6), "why": (label(r),)} for r in lost]
-    facts = {"known": len(known), "lost": against, "taken": taken, "there": there, "bad": len(bad), "per": counts,
+    ahead = taken >= against + OBJECTIVES_AHEAD
+    facts = {"known": len(known), "lost": against, "taken": taken, "there": there, "bad": len(bad), "per": counts, "ahead": ahead,
+             "shared": len(every) - len(rows),
              "first": {label(r): [r[1], r[0], r[3]] for r in reversed(lost)}}
     proven = _top(counts, conseils.CONSEILS["objectif"])
     if len(bad) >= OBJECTIVES_LOST and 2 * len(bad) >= len(lost):
         if max(counts.values()) < TIMES:           # une raison différente chaque fois : aucune ne donne le titre
             return _row("rate", len(bad) / float(OBJECTIVES_LOST), None, [e for e in events if e["state"] != "place"], causes=[], **facts)
         return _row("rate", len(bad) / float(OBJECTIVES_LOST), proven[0], events, causes=proven, **facts)
-    if len(known) >= OBJECTIVES_KNOWN and there >= IN_PLACE * len(known) - 1e-9 and taken >= against:
+    if len(known) >= OBJECTIVES_KNOWN and there >= (IN_PLACE_AHEAD if ahead else IN_PLACE) * len(known) - 1e-9 and taken >= against:
         return _row("tenu", **facts)
     # Là, et perdu quand même : ce n'est pas « à travailler », mais le conseil n'est pas le même que pour un retard.
     held = [c for c in proven if c in ("inferieur", "place_perdu") and counts[c] >= TIMES]
@@ -446,13 +450,13 @@ def choose(rows: dict, follow: dict | None = None) -> dict:
         job = (follow or {}).get("id")
         main = job if job in work else first
         return dict(out, main=main, second=next((s for s in work if s != main), None), rule=3 if main != first else 1)
-    even = next((s for s in STEPS if rows[s]["state"] == "egal"), None)
-    if even:
-        return dict(out, main=even, rule=5)
-    held = [s for s in STEPS if rows[s]["state"] != "muet"]
-    if held:
-        known = (follow or {}).get("acquired") or []
-        return dict(out, main=next((s for s in held if s not in known), "avance"), rule=6, more=True)
+    even = [s for s in STEPS if rows[s]["state"] == "egal"]
+    held = [s for s in STEPS if rows[s]["state"] == "tenu"]
+    if even and (even != ["pister"] or not held):  # un seul passage derrière toi n'est pas un travail quand tout le reste est tenu
+        return dict(out, main=even[0], rule=5)
+    if held:                                       # rien à corriger : ce que tu travailles d'abord, si c'est réussi cette fois
+        known, job = (follow or {}).get("acquired") or [], (follow or {}).get("id")
+        return dict(out, main=job if job in held else next((s for s in held if s not in known), "avance" if "avance" in held else held[-1]), rule=6, more=True)
     return out
 
 
@@ -968,7 +972,7 @@ def _level_with(step: str, f: dict) -> bool:
     if step == "vie":
         return abs(f["mine"] - f["theirs"]) < DEATHS_GAP
     if step == "objectif":
-        return f["lost"] <= f["taken"] + 1
+        return abs(f["lost"] - f["taken"]) < OBJECTIVES_AHEAD
     return step != "ganks" or f["paid"] > 0
 
 
@@ -994,9 +998,9 @@ def _axis(step: str, rows: dict, walk: _Walk, analysis: dict, digest: dict, rank
     if row["state"] == "egal" and cause != "inconnue" and _level_with(step, row["facts"]):
         why += " " + conseils.HOLDS
     return {"id": step, "n": NUMBER[step], "name": NAME[step], "state": row["state"], "cause": cause, "severity": row["severity"],
-            "title": conseils.MORE if more else conseils.title(step, cause, row["state"], row["facts"]), "why": why,
+            "title": conseils.HELD_TITLES[step] if more else conseils.title(step, cause, row["state"], row["facts"]), "why": why,
             "do": {"text": conseils.advice(step, cause, used), "level": used, "rule": "avance" if step == "avance" else "echelle",
-                   "label": "La prochaine fois" if cause and cause != "inconnue" else "À essayer"},
+                   "label": conseils.MORE if more else "La prochaine fois" if cause and cause != "inconnue" else "À essayer"},
             "moments": [{"t": e["t"], "text": conseils.moment(e, foe), "scene": _scene(analysis, step, e),
                          "tone": _tone(e)} for e in events],
             "compare": _compare(step, row, analysis, digest, team), "tab": TAB[step], "note": _note(step, row, digest),
@@ -1057,7 +1061,9 @@ def build(meta: dict | None, analysis: dict | None, digest: dict | None, past: l
     jungle = digest.get("jungle") is True
     return {
         "v": VERSION, "verdict": verdict(meta, a, digest, main), "main": first, "second": other,
-        "good": [_line(s, rows, a, digest) for s in at("tenu")][:3],
+        # Les objectifs pris nettement passent d'abord ; rien à corriger : la liste va plus loin.
+        "good": [_line(s, rows, a, digest) for s in sorted(at("tenu"), key=lambda s: not rows[s]["facts"].get("ahead") or s != "objectif")]
+        [:5 if pick["more"] else 3],
         "bad": [_line(s, rows, a, digest) for s in sorted(at("rate"), key=lambda s: s != second)][:2]
         # Bien plus de morts que l'autre jungler, déjà comptées dans une autre étape : l'écart se dit quand même ici.
         + [_line(s, rows, a, digest) for s in STEPS if rows[s]["facts"].get("elsewhere")],

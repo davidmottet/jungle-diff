@@ -191,7 +191,7 @@ class _Story:
         if not rows or ((self.axes.get("main") or {}).get("id") == "objectif" and any(s["id"] == "travail" for s in self.slides)):
             return
         missed = lambda o: not o["ours"] and o["me"]["state"] in ("mort", "loin", "retard")                    # noqa: E731
-        for i, o in sorted(rows, key=lambda r: (-_WEIGHT.get(r[1]["type"], 1) - missed(r[1]), r[1]["t"])):
+        for i, o in sorted((r for r in rows if not r[1].get("shared")), key=lambda r: (-_WEIGHT.get(r[1]["type"], 1) - missed(r[1]), r[1]["t"])):
             tone = "bad" if missed(o) else "good" if o["ours"] and o["me"]["state"] in ("place", "retard") else "even"
             if self.add("objectif", tone, fmt_time(o["t"]), "%s pour %s." % (o["label"], "ton équipe" if o["ours"] else "l'autre équipe"),
                         (_TAKEN if o["ours"] else _STATE).get(o["me"]["state"]), "carte", "o%d" % i, at=o["t"]):
@@ -218,9 +218,11 @@ class _Story:
         elif even:                                 # rien de mieux qu'une égalité : on la dit telle quelle
             lines.append({"tone": "even", "label": "À égalité", "text": even[0]["text"]})
         if main:
-            lines.append({"tone": "bad", "label": "Pour aller plus haut" if main.get("more") else "À travailler", "text": main["title"] + "."})
+            if not main.get("more"):               # rien à corriger : la ligne « À garder » dit déjà ce qui est réussi
+                lines.append({"tone": "bad", "label": "À travailler", "text": main["title"] + "."})
             lines.append({"tone": "next", "label": main["do"].get("label") or "La prochaine fois", "text": main["do"]["text"]})
-        self.add("garder", "even", "Et maintenant", "Ce que tu gardes, ce que tu travailles." if len(lines) > 1 else "C'était ta partie.",
+        self.add("garder", "even", "Et maintenant", "C'était ta partie." if len(lines) < 2 else "Rien à corriger ici." if main and main.get("more") else
+                 "Ce que tu gardes, ce que tu travailles.",
                  None if lines else "Le détail est dans la vue Avancé.", "bilan", lines=lines)
 
     @staticmethod

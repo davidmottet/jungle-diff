@@ -58,7 +58,7 @@ JD.resume = (() => {
   // ================================================================= la page
   function page() {
     const slot = (name, tag) => h(tag || "div", {class: "rs-slot rs-" + name});
-    const S = {verdict: slot("verdict", "header"), hero: slot("hero", "section"), also: slot("also"), two: slot("two", "section"), steps: slot("steps", "section"),
+    const S = {verdict: slot("verdict", "header"), hero: slot("hero", "section"), tale: slot("tale"), also: slot("also"), two: slot("two", "section"), steps: slot("steps", "section"),
       go: slot("go"), more: slot("more"), who: slot("who")};
     const said = h("p", {class: "sr", role: "status"});
     const root = h("article", {class: "rs-page"}, ...Object.values(S), said);
@@ -90,8 +90,9 @@ JD.resume = (() => {
       fill("also", [M.second, ctx.detail], () => M.second ? [also(M.second, M)] : []);
       fill("two", [M.good, M.bad, ctx.detail, wait], () => [column("Ce que tu fais bien", "good", M.good, wait), column("Ce qui coince", "bad", M.bad, false)]);
       fill("steps", [M.ladder, M.progress], () => steps(M));
+      fill("tale", [id, ctx.story], () => ctx.story ? [h("a", {class: "rs-story", href: "#/d/" + id + "/story"},
+        h("span", {class: "rs-play", "aria-hidden": "true"}), h("span", {class: "rs-tale-text"}, h("strong", {text: "Revivre la partie"}), " ", h("span", {text: "Les moments clés, en images"})))] : []);
       fill("go", [id, ctx.story, ctx.detail], () => [
-        ctx.story ? h("a", {class: "button primary rs-story", href: "#/d/" + id + "/story", text: "Revivre la partie"}) : null,
         ctx.detail ? h("a", {class: "button" + (ctx.story ? "" : " primary"), href: "#/d/" + id + "/avance", text: "Voir tout le détail"}) : null]);
       fill("more", [M.even, M.silent, B.note, M.jungle], () => [fold("À égalité", M.even), fold("Ce qu'on n'a pas pu mesurer", M.silent),
         M.jungle || M.why ? null : h("p", {class: "small muted", text: "Les axes de travail n'existent que pour la jungle, pour l'instant."}),
@@ -152,10 +153,10 @@ JD.resume = (() => {
         buttons.push(ctx.map ? h("button", {class: "rs-time", "aria-pressed": "false", title: "Voir cet instant sur la carte", text: fmt(m.t), onclick: () => at(m, i)})
           : h("span", {class: "rs-time tag", text: fmt(m.t)}));
       }
-      const left = h("div", {class: "rs-axis"}, h("p", {class: "rs-kicker", text: A ? (A.more ? "Pour aller plus haut" : A.kicker || "À travailler en priorité") : "Pas d'axe pour cette partie"}),
+      const left = h("div", {class: "rs-axis" + (A && A.more ? " rs-held" : "")}, h("p", {class: "rs-kicker", text: A ? (A.more ? "Réussi cette fois" : A.kicker || "À travailler en priorité") : "Pas d'axe pour cette partie"}),
         A ? h("h2", {}, h("mark", {text: tidy(A.title)})) : h("p", {class: "rs-reason", text: M.why}),
         A && A.why ? h("p", {class: "rs-reason", text: tidy(A.why)}) : null, A ? advice(A.do) : null,
-        buttons.length ? h("div", {class: "rs-times", role: "group", "aria-label": "Les moments à revoir"}, ...buttons) : null, A ? why(A, M) : null);
+        buttons.length > 1 ? h("div", {class: "rs-times", role: "group", "aria-label": "Les moments à revoir"}, ...buttons) : null, A ? why(A, M) : null);
       // Sans moment daté, la carte montre la scène la plus parlante : celle de l'axe, sinon celle d'un point du dessous.
       const first = moments[0] || [A && ctx.scenes.find(q => (q.steps || []).includes(A.id)), ...M.good.concat(M.bad).map(p => p.scene && ctx.scenes.find(q => q.id === p.scene)), ctx.scenes[0]]
         .filter(Boolean).map(q => ({t: q.t, scene: q.id, text: fmt(q.t) + ", " + q.title + "."}))[0];

@@ -233,6 +233,31 @@ def test_objective_thresholds():
     assert rows(R.mes(obj=lost("mort", 4, 5, 500, 800) + good))["objectif"]["state"] == "rate"
 
 
+def taken(*states) -> list:
+    return [[400 + 200 * i, "Dragon", 1, s, 5, 5, None] for i, s in enumerate(states)]
+
+
+def test_a_team_well_ahead_on_objectives_is_never_told_it_is_even():
+    # Sept à un, en place cinq fois sur huit : c'est réussi, pas « à égalité ».
+    d = R.digest(R.mes(obj=lost("place", 5, 5, 300) + taken("place", "retard", "place", "retard", "retard", "place", "place")))
+    row = axes.states(d["mes"], d)["objectif"]
+    assert row["state"] == "tenu" and row["facts"]["ahead"]
+    assert conseils.say("objectif", row, "Zed") == "7 objectifs pour ton équipe, 1 pour l'autre. Tu es en place à temps pour 5 sur 8."
+    # Une larve chacun : ni pris ni perdu, mais dit.
+    split = R.digest(R.mes(obj=[[300, "Horde", 2, "place", 5, 5, None]] + taken("place", "retard", "place", "retard", "retard", "place", "place")))
+    row = axes.states(split["mes"], split)["objectif"]
+    assert (row["state"], row["facts"]["taken"], row["facts"]["lost"]) == ("tenu", 7, 0)
+    assert conseils.say("objectif", row, "Zed").startswith("7 objectifs pour ton équipe, aucun pour l'autre, des larves partagées.")
+    # Trois à zéro, toujours en retard : le titre dit les deux, et rien ne parle d'égalité.
+    late = R.held(obj=taken("retard", "retard", "retard"))
+    block = axes.build({}, R.analysis(late), late, [], "")
+    assert block["main"]["id"] == "objectif" and block["main"]["title"] == conseils.AHEAD_OBJECTIVES
+    assert conseils.HOLDS not in block["main"]["why"] and "jamais en place" in block["main"]["why"]
+    # Deux d'écart au moins : à trois contre deux, l'égalité reste.
+    close = R.digest(R.mes(obj=lost("place", 5, 5, 300, 350) + taken("retard", "retard", "place")))
+    assert not axes.states(close["mes"], close)["objectif"]["facts"]["ahead"]
+
+
 # --- le choix
 
 def fake(**state) -> dict:
@@ -267,6 +292,10 @@ def test_choice_when_nothing_is_to_work_on():
     top = axes.choose(held, {"id": None, "acquired": list(STEPS)})
     assert top["main"] == "avance" and top["more"]
     assert axes.choose(fake(**dict.fromkeys(STEPS, "muet")), None)["main"] is None
+    # Un seul passage de l'autre jungler ne devient pas le travail d'une partie où tout le reste est tenu.
+    most = fake(**dict(dict.fromkeys(STEPS, "tenu"), pister="egal"))
+    assert axes.choose(most, {"id": "avance", "acquired": []}) == {"main": "avance", "second": None, "rule": 6, "more": True}
+    assert axes.choose(fake(**dict(dict.fromkeys(STEPS, "muet"), pister="egal")), None)["main"] == "pister"
 
 
 def test_step_one_comes_before_a_huge_later_gap():
@@ -282,9 +311,9 @@ def test_dominated_win_still_gets_an_axis():
     d = R.held()
     block = axes.build({}, R.analysis(d), d, [], "")
     assert block["verdict"]["case"] == "gagne_devant"
-    assert block["main"]["title"] == conseils.MORE and block["main"]["more"]
+    assert block["main"]["title"] in conseils.HELD_TITLES.values() and block["main"]["do"]["label"] == conseils.MORE and block["main"]["more"]
     assert block["main"]["do"]["level"] == "pro" and block["main"]["do"]["text"]
-    assert not block["bad"] and block["second"] is None and len(block["good"]) == 3
+    assert not block["bad"] and block["second"] is None and len(block["good"]) == 5
 
 
 def test_everything_even_is_not_a_compliment():

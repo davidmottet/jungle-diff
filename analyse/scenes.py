@@ -162,9 +162,9 @@ class _Scenes:
     def objectives(self) -> None:
         for i, o in enumerate(self.m["objectives"]):
             state, alive = o["me"]["state"], o.get("alive") or {}
-            missed = not o["ours"] and state in ("mort", "retard", "loin")
+            missed = not o["ours"] and not o.get("shared") and state in ("mort", "retard", "loin")
             us, them = alive.get("us"), alive.get("them")
-            title = "%s pour %s" % (o["label"], "ton équipe" if o["ours"] else "l'autre équipe")
+            title = "Larves du Néant partagées" if o.get("shared") else "%s pour %s" % (o["label"], "ton équipe" if o["ours"] else "l'autre équipe")
             self.add("o%d" % i, "objectif", o["t"], title, [
                 cap(STATE_AT[state]) + ".",
                 "Une demi-minute avant : %d en vie dans ton équipe, %d en face." % (us, them)
