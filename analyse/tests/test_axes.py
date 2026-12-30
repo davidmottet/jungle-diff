@@ -121,9 +121,11 @@ def clear(gap, count=6, done=True, r_done=True, stopped=None):
 
 @pytest.mark.parametrize("m,state", [
     (clear(14), "egal"), (clear(15), "rate"), (clear(9), "egal"), (clear(-9), "egal"), (clear(-10), "tenu"),
-    (clear(-20, count=5, done=False), "rate"), (clear(None, count=4, done=False), "rate"), (clear(None, r_done=False), "tenu"),
+    (clear(-20, count=5, done=False), "tenu"), (clear(-20, count=4, done=False), "egal"),
+    (clear(-20, count=5, done=False, stopped="mort"), "rate"), (clear(-12, count=5, done=False), "egal"),
+    (clear(-5, count=5, done=False), "rate"), (clear(None, count=4, done=False), "rate"), (clear(None, r_done=False), "tenu"),
     (clear(None, count=4, done=False, r_done=False), "muet"), (clear(30, stopped="capture"), "muet"),
-    (clear(-20, count=5, done=False, r_done=False), "egal")])
+    (clear(-20, count=5, done=False, r_done=False), "tenu")])
 def test_clear_thresholds(m, state):
     assert rows(m)["clear"]["state"] == state
 
@@ -380,6 +382,44 @@ def test_verdict(case, win, early, end, extra, sector, team):
         assert "À 14:00" in v["sub"]                               # les deux heures ne disent pas la même chose
 
 
+def phases(*rows) -> dict:
+    return {"phases": [{"t0": a, "t1": b, "state": s, "move": None} for a, b, s in rows]}
+
+
+@pytest.mark.parametrize("rows,case,title", [
+    # Devant deux minutes à la fin d'une partie jouée derrière : ce n'est pas une avance rendue.
+    ([(0, 900, "egal"), (900, 1500, "derriere"), (1500, 1620, "devant"), (1620, 1800, "egal")], "derriere", None),
+    # Le plus long passage devant, pas le dernier.
+    ([(0, 420, "egal"), (420, 1020, "devant"), (1020, 1260, "egal"), (1260, 1500, "devant"), (1500, 1800, "derriere")],
+     "avance_rendue", "Tu étais devant jusqu'à 17:00. Après, l'avance s'en va."),
+    ([(0, 420, "egal"), (420, 1750, "devant"), (1750, 1800, "derriere")], "derriere", None)])
+def test_the_lead_must_have_lasted(rows, case, title):
+    d = R.digest(R.mes(lead=[-900, -2000], peak=[720, 1500, 0, 0]), win=False, axes={"gold": [300, 350], "early": [0, 900]})
+    v = axes.verdict({}, R.analysis(d, "bot", advantage=phases(*rows)), d, "clear")
+    assert v["case"] == case and (title is None or v["title"] == title)
+
+
+def test_a_win_shared_between_the_junglers():
+    d = R.digest(R.mes(lead=[900, -500]), win=True, axes={"gold": [300, 350], "early": [900, 0]})
+    v = axes.verdict({}, R.analysis(d), d, "avance")
+    assert v["case"] == "gagne_partage" and v["title"].startswith("Victoire. Tu étais devant")
+    assert v["sub"] == "À 14:00, tu es devant ; à la fin, derrière."
+
+
+def test_gold_unknown_at_a_death_blames_nothing():
+    """Passage par la base entre le relevé et la mort : l'oubli d'or du résumé ne compte plus pour cette mort."""
+    dead = [[t, None, False, False, False] for t in (500, 1100, 1300)]
+    more = {"deaths": dead, "unspent": [500, 1100], "axes": {"survival": [6, 3]}, "win": False}
+    said = lambda pocket: axes.build({}, None, R.digest(R.mes(deaths=pocket), **more), [], "")["main"]       # noqa: E731
+    assert said([[500, 1200], [1100, 1300], [1300, 0]])["cause"] == "or"
+    assert said([[500, 1200], [1100, None], [1300, 0]])["cause"] is None
+
+
+def test_the_trend_counts_every_advantage():
+    adv = [[300, "kill", "creuse", None, 500, 0, 0], [600, "kill", "inconnu", None, None, 0, 0], [900, "kill", "rendu", None, -400, 0, 0]]
+    assert "3 avantages pris, 1 creusé, 0 gardé, 1 rendu (et 1 dont on ne voit pas la suite)" in axes.trend(games({"adv": adv}))["text"]
+
+
 def test_verdict_needs_a_sure_place():
     d = R.digest()
     assert axes.verdict({}, R.analysis(d, "bot", "low", FLAT), d)["case"] == "sans_lieu"
@@ -400,6 +440,13 @@ def test_job_needs_three_games_two_times_and_a_share():
     assert axes.follow(games(SLOW, {}, {}, {}, {}, SLOW))["id"] is None                 # 2 sur 6 : sous les 40 %
     assert axes.follow(games(SLOW, {}, {}, {}, SLOW))["id"] == "clear"
     assert axes.follow([])["id"] is None
+
+
+def test_a_later_step_leads_only_if_missed_much_more():
+    late = {"obj": lost("mort", 4, 5, 500, 900)}
+    both = dict(SLOW, **late)
+    assert axes.follow(games(both, both, both, {}))["id"] == "clear"                    # autant l'une que l'autre
+    assert axes.follow(games(both, late, both, late, late))["id"] == "objectif"         # 2 sur 5 contre 5 sur 5
 
 
 def test_job_is_acquired_after_three_in_a_row():

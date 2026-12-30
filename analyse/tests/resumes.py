@@ -17,7 +17,7 @@ def lap(t1, count, r_t1, r_count, gap, hole=8, stopped=None, mine=15.0, theirs=1
 def mes(**more) -> dict:
     """Une partie à égalité partout, sans rien de notable, mais où tout se mesure."""
     out = {"v": 1, "src": ["minutes", 0.8, True], "clear": lap(195, 6, 197, 6, -2),
-           "camps": [0.4, 0.4, 60, 60, 20, 20, None], "idle": [], "backs": [],
+           "camps": [0.4, 0.4, 60, 60, 20, 20, None], "idle": [], "backs": [], "deaths": [],
            "ganks": [[300, "top", "elimination", 0, 15], [420, "mid", "sans", 0, 12], [600, "bot", "sans", 0, 10]],
            "behind": [[640, "reparti", 14]],
            "obj": [[500, "Dragon", 1, "place", 5, 5, None], [900, "Dragon", 0, "retard", 5, 5, None]],

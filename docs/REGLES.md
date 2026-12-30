@@ -398,7 +398,7 @@ Une partie de moins de 10 minutes, une icône trop peu vue, ou un mode de jeu pl
 
 | Étape | À travailler | Tenue |
 | --- | --- | --- |
-| 1. Ton premier tour | L'autre jungler finit au moins 15 s avant toi, ou a fait six camps à 4:00 et pas toi | Six camps, au moins 10 s avant lui |
+| 1. Ton premier tour | L'autre jungler finit au moins 15 s avant toi, ou a fait six camps à 4:00 et pas toi, sans que tu sois devant au même camp | Six camps, au moins 10 s avant lui, ou 15 s d'avance au cinquième camp |
 | 2. Garder ta jungle en route | Au moins 15 % de monstres en moins, et tes camps attendent plus que les siens ou 2 temps creux | 15 % de monstres en plus, ou des camps qui attendent nettement moins |
 | 3. Choisir tes ganks | Au moins 3 passages sans élimination ou où tu meurs avant 14:00, et 60 % de tes passages | Au moins 3 passages, la moitié paye |
 | 4. Rester en vie | Au moins 2 morts de plus que l'autre jungler, et plus de 3 | 2 de moins, et moins de 6 |
@@ -435,6 +435,7 @@ Une raison n'est donnée que si un fait daté la montre. Sinon la page garde le 
 ### Comment l'axe change-t-il d'une partie à l'autre ?
 
 - Une étape devient ton travail en cours si elle est à travailler au moins 2 fois et dans 40 % des parties où elle se mesure, sur les 10 dernières.
+- La première étape dans ce cas passe d'abord. Une étape suivante ne la remplace que si tu la rates bien plus souvent : au moins 30 points de plus.
 - Tenue 3 fois de suite : acquise, on passe à la suivante.
 - 6 parties sans y arriver : on garde l'étape, on change de conseil.
 - Pas mesurable 3 fois de suite : on change d'étape.
@@ -444,6 +445,8 @@ Tout est recalculé à partir de tes parties, dans l'ordre. En supprimer une peu
 ### La partie est perdue, est-ce ma faute ?
 
 La page ne répond pas à cette question, et elle ne désigne personne. Elle dit où la partie se perd, si toi tu es devant, à égalité ou derrière l'autre jungler (500 po à 14:00, 5 % de l'or à la fin), puis ce qui dépend de toi.
+
+« Tu étais devant jusqu'à… » demande d'avoir mené au moins 3 minutes de suite. L'heure est la fin de ton plus long passage devant.
 
 Après 3 défaites de suite, elle regarde aussi si tu tiens tête à l'autre jungler, pour ne pas confondre une série et ton niveau.
 

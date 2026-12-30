@@ -422,8 +422,9 @@ def _ladder() -> dict:
     X, C = axes, conseils
     until = fmt_time(jungle.EARLY_END)
     rules = {
-        "clear": ("L'autre jungler finit au moins %d s avant toi, ou a fait six camps à %s et pas toi" % (
-            X.CLEAR_BEHIND, fmt_time(mesures.CLEAR_LIMIT)), "Six camps, au moins %d s avant lui" % X.CLEAR_SAME),
+        "clear": ("L'autre jungler finit au moins %d s avant toi, ou a fait six camps à %s et pas toi, sans que tu sois devant au "
+                  "même camp" % (X.CLEAR_BEHIND, fmt_time(mesures.CLEAR_LIMIT)),
+                  "Six camps, au moins %d s avant lui, ou %d s d'avance au cinquième camp" % (X.CLEAR_SAME, X.CLEAR_BEHIND)),
         "camps": ("Au moins %s de monstres en moins, et tes camps attendent plus que les siens ou %d temps creux" % (
             _pct(X.FARM_GAP), X.IDLE_TIMES),
                   "%s de monstres en plus, ou des camps qui attendent nettement moins" % _pct(X.FARM_GAP)),
@@ -467,6 +468,8 @@ def _ladder() -> dict:
             {"list": [
                 "Une étape devient ton travail en cours si elle est à travailler au moins %d fois et dans %s des parties où "
                 "elle se mesure, sur les %d dernières." % (X.JOB_HITS, _pct(X.JOB_SHARE), X.WINDOW),
+                "La première étape dans ce cas passe d'abord. Une étape suivante ne la remplace que si tu la rates bien plus "
+                "souvent : au moins %d points de plus." % round(100 * X.JOB_MORE),
                 "Tenue %d fois de suite : acquise, on passe à la suivante." % X.GOAL_STREAK,
                 "%d parties sans y arriver : on garde l'étape, on change de conseil." % X.GOAL_TRIES,
                 "Pas mesurable %d fois de suite : on change d'étape." % X.GOAL_BLIND]},
@@ -475,6 +478,8 @@ def _ladder() -> dict:
             "La page ne répond pas à cette question, et elle ne désigne personne. Elle dit où la partie se perd, si toi tu es "
             "devant, à égalité ou derrière l'autre jungler (%s po à %s, %s de l'or à la fin), puis ce qui dépend de toi." % (
                 _n(X.GOLD_GAP), until, _pct(X.END_GAP)),
+            "« Tu étais devant jusqu'à… » demande d'avoir mené au moins %s minutes de suite. L'heure est la fin de ton plus long "
+            "passage devant." % _n(X.LED_LEAST / 60),
             "Après %d défaites de suite, elle regarde aussi si tu tiens tête à l'autre jungler, pour ne pas confondre une "
             "série et ton niveau." % X.STREAK_LOSSES]},
         {"q": "Pourquoi rien sur la vision ?", "a": [

@@ -232,6 +232,7 @@ def _measures(a: dict, me: str, team: str) -> dict | None:
                   camps["done"]["rival"], side if waits[side] >= 2 * min(waits.values()) and waits[side] >= 180 else None],
         "idle": [[i["t0"], i["t1"] - i["t0"], len(i["up"])] for i in m["idle"] if i["t0"] < EARLY_END][:6],
         "backs": [[b["t"], b["gold"], b["missed"]] for b in m["backs"] if b["t"] < EARLY_END][:12],
+        "deaths": [[d["t"], d["gold"]] for d in m["deaths"]][:24],
         "ganks": [[g["t0"], g["lane"], g["result"], len(g["up"]), round(g["t1"] - g["t0"])]
                   for g in m["ganks"] if g["t0"] < EARLY_END][:16],
         "behind": [[b["t"], b["case"], b["left"]] for b in m["behind"]][:8],
@@ -365,6 +366,7 @@ _MES_ONE = {
 #: les listes de listes : longueur la plus grande, cases, et celles sans lesquelles une ligne ne vaut rien
 _MES_MANY = {
     "idle": (6, [_T, _T, (0, 6)], 2), "backs": (12, [_T, (0, 1e5), (0, 6)], 1),
+    "deaths": (24, [_T, (0, 1e5)], 1),
     "ganks": (16, [_T, LANES, ("elimination", "assistance", "echange", "mort", "sans"), (0, 6), _T], 4),
     "behind": (8, [_T, ("reparti", "sur_place", "pas_venu", "mort", "inconnu"), _T], 2),
     "obj": (14, [_T, ("Dragon", "Horde", "Herald", "Baron", "Atakhan"), (0, 1), ("place", "retard", "loin", "mort", "inconnu"),

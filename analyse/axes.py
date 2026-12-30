@@ -66,6 +66,7 @@ FLAGRANT, FLAGRANT_RATIO, FLAGRANT_TIMES = 2.0, 1.5, 2
 # De partie en partie
 WINDOW = 10                  # les dix dernières parties
 JOB_MEASURED, JOB_HITS, JOB_SHARE = 3, 2, 0.4        # « ça revient » : 2 fois et 40 % des parties où ça se mesure
+JOB_MORE = 0.3               # une étape plus haute passe devant si tu la rates dans 30 points de parties de plus
 GOAL_STREAK, GOAL_TRIES, GOAL_BLIND = 3, 6, 3        # acquis ; on change de conseil ; on change d'étape
 LEVEL_GAMES, LEVEL_LOW, LEVEL_MID = 5, 0.5, 1 / 3.0
 TREND_LEAST = 5              # parties d'avant, pour comparer
@@ -73,6 +74,7 @@ STREAK_LOSSES, STREAK_EVEN = 3, 2
 GOLD_GAP = 500               # po à 14:00 : devant ou derrière l'autre jungler
 END_GAP = 0.05               # à la fin : 5 % de l'or
 LAST_MINUTES = 120.0
+LED_LEAST = 180.0            # « tu étais devant » : au moins trois minutes de suite
 TEAM_LEAD = avance.TEAM_AHEAD             # po d'écart entre les équipes
 
 RANK_LEVEL = {"iron": "debuter", "bronze": "debuter", "silver": "debuter", "gold": "consolider", "platinum": "consolider",
@@ -159,7 +161,9 @@ def _clear(mes: dict, d: dict, _done: dict) -> dict:
     # Ton icône trop peu vue : un tour qui paraît incomplet ne prouve rien.
     if gap is None and (told or _why(mes, "camps")) in UNSEEN:
         return _mute(told or _why(mes, "camps"))
-    late = done is False and r_done is True and (gap is not None or abs(count - (r_count or 0)) > 1)
+    # Devant au même camp : s'arrêter là est un choix, pas un tour raté. Mourir avant la fin, si.
+    ahead = gap is not None and gap <= -CLEAR_SAME and not (stopped == "mort" and count < mesures.FULL)
+    late = done is False and r_done is True and not ahead and (gap is not None or abs(count - (r_count or 0)) > 1)
     behind = gap is not None and gap >= CLEAR_BEHIND
     if behind or late:
         facts["late"] = not behind
@@ -177,7 +181,7 @@ def _clear(mes: dict, d: dict, _done: dict) -> dict:
         if done and (unseen or r_done is False):   # l'autre pas assez vu : on ne dit rien de son tour, seulement du tien
             return _row("tenu", events=event, **dict(facts, rival_done=None if unseen else r_done))
         return _mute("rival_non_vu" if unseen else "camps_differents")
-    if gap <= -CLEAR_SAME and count >= mesures.FULL:
+    if ahead and (count >= mesures.FULL or (count == mesures.FULL - 1 and gap <= -CLEAR_BEHIND)):
         return _row("tenu", events=event, **facts)
     return _row("egal", events=event, **facts)
 
@@ -399,11 +403,13 @@ def _alive(mes: dict, d: dict, done: dict) -> dict:
         if done["avance"]["state"] == "rate" else []
     own = [r for r in rows or [] if not any(abs(r[0] - t) <= 2 for t in taken)
            and not any(t < r[0] <= t + FOLLOW_UP for t in after)]
-    # L'or en poche : du résumé s'il le donne, sinon des oublis relevés au moment même de la mort.
-    gold = {round(r[0]): r[1] for r in _rows(mes, "deaths", 2) if r[1]}
-    rich = lambda t: gold.get(round(t), 0) >= 1000 or any(abs(u - t) <= 1 for u in d.get("unspent") or [])       # noqa: E731
+    # L'or en poche, au dernier relevé avant la mort. Connue sans montant : tu es passé par la base entre-temps, on ne dit rien.
+    # Les oublis du résumé ne servent que pour une mort que les mesures ne connaissent pas.
+    gold = {round(r[0]): r[1] for r in _rows(mes, "deaths", 2)}
+    rich = lambda t: (gold[round(t)] or 0) >= 1000 if round(t) in gold else any(                                  # noqa: E731
+        abs(u - t) <= 1 for u in d.get("unspent") or [])
     events = [{"t": r[0], "kind": "mort", "alone": r[2], "tower": r[3], "first": r[4], "gold": rich(r[0]),
-               "weight": gold.get(round(r[0]), 1000 if rich(r[0]) else 0),
+               "weight": gold.get(round(r[0])) or (1000 if rich(r[0]) else 0),
                "why": tuple(c for c, ok in (("seul", r[2]), ("tourelle", r[3]), ("or", rich(r[0])), ("premier", r[4])) if ok)}
               for r in own]
     facts = {"mine": mine, "theirs": theirs, "elsewhere": False}
@@ -499,13 +505,21 @@ class _Walk:
         start = max(len(self.games) - WINDOW, self.acquired.get(step, -1) + 1, 0)
         return [g["states"][step] for g in self.games[start:] if g["states"][step] != "muet"]
 
+    def missed(self, step: str) -> float:
+        seen = self.window(step)
+        return seen.count("rate") / float(len(seen))
+
     def stuck(self, step: str) -> bool:
         seen = self.window(step)
         bad = seen.count("rate")
         return len(seen) >= JOB_MEASURED and bad >= JOB_HITS and bad >= JOB_SHARE * len(seen) - 1e-9
 
     def pick(self, avoid: str | None) -> dict | None:
-        found = next((s for s in STEPS if s != avoid and self.stuck(s)), None)
+        """La première étape qui coince. Une étape plus haute ne passe devant que si tu la rates nettement plus souvent."""
+        found = None
+        for s in STEPS:
+            if s != avoid and self.stuck(s) and (found is None or self.missed(s) >= self.missed(found) + JOB_MORE - 1e-9):
+                found = s
         return {"id": found, "kept": 0, "of": 0, "blind": 0, "angle": 0} if found else None
 
     def shot(self) -> dict:
@@ -603,8 +617,10 @@ def _sums(games: list[dict]) -> dict:
 
 def _sum_text(s: dict) -> str:
     many = lambda n, one, more: "%d %s" % (n, one if n < 2 else more)                                         # noqa: E731
-    return "%s, %s, %s, %s" % (_pl(s["taken"], "avantage pris", "avantages pris"), many(s["creuse"], "creusé", "creusés"),
-                               many(s["garde"], "gardé", "gardés"), many(s["rendu"], "rendu", "rendus"))
+    rest = s["taken"] - s["creuse"] - s["garde"] - s["rendu"]
+    return "%s, %s, %s, %s%s" % (
+        _pl(s["taken"], "avantage pris", "avantages pris"), many(s["creuse"], "creusé", "creusés"), many(s["garde"], "gardé", "gardés"),
+        many(s["rendu"], "rendu", "rendus"), " (et %d dont on ne voit pas la suite)" % rest if rest else "")
 
 
 def trend(past: list[dict]) -> dict | None:
@@ -725,13 +741,17 @@ def _team_lead(analysis: dict, team: str | None) -> list[float] | None:
 
 
 def _ahead_until(analysis: dict, team: str | None, mes: dict) -> tuple[float | None, bool]:
-    """(heure, « jusqu'à » ?) : la fin de ton dernier passage devant ; sinon l'heure de ton plus haut."""
+    """(heure, « jusqu'à » ?) : la fin de ton plus long passage devant ; sans le détail, l'heure de ton plus haut."""
     peak = mes.get("peak")
     if not isinstance(peak, (list, tuple)) or len(peak) < 4 or (peak[1] or 0) < LEAD:
         return None, False
-    last = [p for p in _block(analysis, "advantage", team).get("phases") or [] if p.get("state") == "devant"]
-    if last:                                       # devant jusque dans les dernières minutes : rien n'est « parti »
-        return (last[-1]["t1"], True) if last[-1]["t1"] < (analysis.get("length") or 1e9) - LAST_MINUTES else (None, False)
+    phases = _block(analysis, "advantage", team).get("phases")
+    if phases:
+        led = max((p for p in phases if p.get("state") == "devant"), key=lambda p: (p["t1"] - p["t0"], p["t1"]), default=None)
+        # Devant deux minutes, ce n'est pas mener ; et devant jusque dans les dernières minutes, rien n'est « parti ».
+        if led is None or led["t1"] - led["t0"] < LED_LEAST or led["t1"] >= (analysis.get("length") or 1e9) - LAST_MINUTES:
+            return None, False
+        return led["t1"], True
     return peak[0], False
 
 
@@ -783,6 +803,9 @@ def verdict(meta: dict | None, analysis: dict | None, digest: dict, main: str | 
         case, title = {"devant": ("gagne_devant", "Tu prends l'avantage et la partie avec."),
                        "egal": ("gagne_egal", "Victoire, à égalité avec l'autre jungler."),
                        "derriere": ("gagne_derriere", "Victoire, même avec l'autre jungler devant.")}[state]
+        if clash and "egal" not in known:
+            case, title = "gagne_partage", "Victoire. Tu étais devant, puis l'autre jungler revient." if early == "devant" else \
+                "Victoire. L'autre jungler était devant, puis tu passes."
         put(case, "good" if state == "devant" else "even", title, hours)
     elif last is not None and end in ("egal", "derriere"):
         put("avance_rendue", "bad",
@@ -1017,7 +1040,8 @@ def build(meta: dict | None, analysis: dict | None, digest: dict | None, past: l
         "v": VERSION, "verdict": verdict(meta, a, digest, main), "main": first, "second": other,
         "good": [_line(s, rows, a, digest) for s in at("tenu")][:3],
         "bad": [_line(s, rows, a, digest) for s in sorted(at("rate"), key=lambda s: s != second)][:2],
-        "even": [{"id": s, "text": conseils.say(s, rows[s], foe)} for s in at("egal")],
+        "even": [{"id": s, "text": conseils.say(s, rows[s], foe)} for s in at("egal")
+                 if not rows[s]["facts"].get("elsewhere")],        # ses morts sont déjà comptées dans une autre étape
         "carry": _pace(digest.get("mes") or {}, a) if jungle else None,
         "ladder": _ladder(walk, jungle), "follow": _shown(walk, jungle), "trend": trend(games + [digest]),
         "streak": _streak(walk), "level": walk.level(main, rank) if main else None, "reason": reason,

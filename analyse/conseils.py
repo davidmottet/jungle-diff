@@ -141,6 +141,7 @@ CONSEILS = {
 GENERAL = {"clear": "trou", "camps": "creux", "ganks": "camps_laisses", "vie": "seul", "avance": "camps", "objectif": "mort",
            "pister": "reparti"}
 
+SMALL = 0.05                 # monstres : en dessous de 5 % d'écart, « presque autant »
 #: le titre de l'axe : ce qu'il y a à faire, en quelques mots
 TITLES = {
     "clear": {"trou": "Enchaîne tes camps sans trou", "interrompu": "Finis ton tour avant d'aller en lane",
@@ -298,7 +299,7 @@ def _say_clear(row: dict, f: dict, foe: str) -> str:
     if gap is not None and gap >= 10:
         return "Environ %d s de retard sur %s au premier tour : c'est peu, moins d'un camp." % (gap, foe)
     if gap is not None and gap <= -10:
-        return "Tu vas un peu plus vite %s, mais sans finir tes six camps." % _que(foe)
+        return "Environ %d s d'avance sur %s, mais sans finir tes six camps." % (-gap, foe)
     return "Même vitesse %s sur le premier tour." % _que(foe)
 
 
@@ -342,6 +343,9 @@ def _say_camps(row: dict, f: dict, foe: str) -> str:
         return "Tes camps attendent %s." % wait if wait else "Tes camps attendent autant que ceux de l'autre jungler."
     if f["behind"]:
         return "%s. Mais tes camps n'attendent pas nettement plus que les siens." % cap(farm)
+    if f["ratio"] < -SMALL:
+        return "Un peu moins de monstres %s : %d contre %d. L'écart se fera sur le tour d'après." % (
+            _que(foe), f["farm"][0], f["farm"][1])
     return "Presque autant de monstres %s : %d contre %d. C'est propre. L'écart se fera sur le tour d'après." % (
         _que(foe), f["farm"][0], f["farm"][1])
 
