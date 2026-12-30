@@ -199,8 +199,8 @@ class _Story:
 
     def best(self) -> None:
         rows = [m for m in self.moments if m["views"][self.team]["verdict"] == "good" and m["views"][self.team]["case"] == "present"]
-        for m in sorted(rows, key=lambda m: -abs(m["views"][self.team]["swing"])):
-            if self.add("moment", "good", fmt_time(m["t0"]), "Ton meilleur moment.", m["views"][self.team]["title"] + ".", "carte",
+        for i, m in enumerate(sorted(rows, key=lambda m: -abs(m["views"][self.team]["swing"]))):
+            if self.add("moment", "good", fmt_time(m["t0"]), "Un autre bon moment." if i else "Ton meilleur moment.", m["views"][self.team]["title"] + ".", "carte",
                         "m%d" % m["id"], at=m["t0"]):
                 return
 

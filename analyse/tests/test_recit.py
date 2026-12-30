@@ -119,6 +119,19 @@ def test_a_loss_without_a_reason_only_shows_when_there_is_nothing_else(games):
     assert "avantage0" not in both and "avantage1" in both
 
 
+def test_the_best_moment_is_only_called_so_when_it_is(games):
+    a, d = copy.deepcopy(games[0])
+    team = a["me"]["team"]
+    a["advantage"]["teams"][team].update(list=[], peak=None, descent=None)
+    a["measures"]["teams"][team]["objectives"] = []
+    view = lambda swing: {team: {"verdict": "good", "case": "present", "swing": swing, "title": "Doublé"}}  # noqa: E731
+    a["story"]["moments"] = [{"id": 0, "t0": 600, "views": view(9)}, {"id": 1, "t0": 900, "views": view(5)}]
+    title = lambda: next(s for s in recit.build(a, d, None)["slides"] if s["id"] == "moment")["title"]      # noqa: E731
+    assert title() == "Ton meilleur moment."
+    a["advantage"]["teams"][team]["list"] = [_row(0, 610, "creuse")]                                       # le meilleur a déjà son écran
+    assert title() == "Un autre bon moment."
+
+
 def test_an_objective_your_team_takes_is_not_a_reproach(games):
     a, d = copy.deepcopy(games[0])
     row = {"t": 700, "type": "Dragon", "label": "Dragon des nuages", "ours": True, "me": {"state": "retard"}}
