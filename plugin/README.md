@@ -77,10 +77,12 @@ bonne dizaine de minutes pour tout.
 | Demande de l'appli | Réponse du site |
 |---|---|
 | `POST /api/v1/appairage/` `{"nom", "systeme", "version"}` | 201 `{"demande", "code", "page", "expire", "intervalle"}` |
-| `POST /api/v1/appairage/attente/` `{"demande"}` | 200 `{"etat"}` : `attente`, `refuse`, `expire`, ou `accepte` avec `code_connexion`, donné une seule fois |
+| `POST /api/v1/appairage/attente/` `{"demande"}` | 200 `{"etat"}` : `attente`, `refuse`, `expire`, ou `accepte` avec `code_connexion`. Si la réponse se perd, le même demandeur peut le reprendre pendant une minute |
+| `POST /api/v1/delier`, avec le jeton de cet ordinateur | 200 `{"ok": true}` : il est retiré du compte |
 
-Les deux sont en JSON simple, sans jeton. `code` est court et sans caractère ambigu (ni 0, O, 1, I, L), `page` est un chemin du site : l'appli
-refuse d'ouvrir une autre adresse. Une réponse 429 avec `Retry-After` la fait attendre. Quand le site ne lit plus ce que cette version envoie, il
+Les deux premières sont en JSON simple, sans jeton. `code` est court et sans caractère ambigu (ni 0, O, 1, I, L), `page` est un chemin du site : l'appli
+refuse d'ouvrir une autre adresse. Une réponse 429 avec `Retry-After` la fait attendre. « Délier » efface d'abord le lien ici, puis laisse 5 secondes au site : s'il ne confirme pas,
+l'appli le dit. Quand le site ne lit plus ce que cette version envoie, il
 répond 426, ou une erreur dont le champ `code` vaut `plugin_old` : l'appli demande alors sa mise à jour et garde la partie.
 
 Un changement dans ce que contient le relevé se fait des deux côtés : lis d'abord les règles d'évolution dans `docs/RELEVE.md`.

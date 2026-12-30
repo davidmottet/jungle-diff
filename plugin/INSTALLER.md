@@ -49,7 +49,12 @@ peut manquer.
 
 Avec les versions récentes de macOS, une question sur l'enregistrement de l'écran peut revenir de temps en temps. C'est macOS qui la pose.
 
-Puis l'appli te demande l'adresse de ton site, une seule fois. La suite est dans [README.md](README.md#la-petite-appli).
+## 5. La relier à ton site
+
+Sur ton site, ouvre « Installer l'appli » et clique sur « Relier l'appli » : elle s'ouvre et te demande si c'est bien ton site. Tu peux aussi
+taper son adresse dans l'appli. Le site montre alors le même code que l'appli. Compare-les, puis clique sur « Autoriser ».
+
+Ensuite, ouvre un replay. La suite est dans [README.md](README.md#la-petite-appli).
 
 ## Mettre à jour
 

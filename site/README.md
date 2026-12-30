@@ -154,7 +154,7 @@ docker compose exec jungle-web /venv/bin/python manage.py create_account NOM
 ```
 
 La commande demande le mot de passe, sans l'afficher ni le laisser dans l'historique. À la première connexion, le
-site en demande un autre. D'ici là, rien d'autre ne s'ouvre : ni page, ni code pour un Mac, ni envoi. Si le compte existe déjà, la
+site en demande un autre. D'ici là, rien d'autre ne s'ouvre : ni page, ni ordinateur relié, ni envoi. Si le compte existe déjà, la
 commande ne change rien.
 
 Mot de passe oublié (les navigateurs connectés à ce compte seront déconnectés) :
@@ -169,14 +169,25 @@ Le nouveau mot de passe est provisoire lui aussi : la personne choisit le sien �
 `create_account NOM --superuser`. Elle redemande le mot de passe et se referme au bout de 15 minutes.
 Elle est éteinte par défaut.
 
-## Connecter ton Mac
+## Relier un ordinateur
 
-1. Sur le site, ouvre « Appareils », donne un nom à ton Mac et crée un code. Il ne s'affiche qu'une fois.
-2. Dans l'appli, sur l'accueil, colle ce code dans « Ton site ».
-3. Les prochains débriefs partent tout seuls. « Tout envoyer » envoie ceux que tu as déjà.
+La page « Installer l'appli » (`/appli/`) guide en trois étapes. L'accueil y mène tant qu'aucun ordinateur n'est relié.
 
-Un code permet d'envoyer des parties, de remplacer celles du compte et de les lister, rien d'autre. Mac perdu ou code vu par
-quelqu'un : révoque-le dans « Appareils ». L'activité du compte dit quand des parties ont été remplacées. Pour
+1. Installe l'appli, puis clique sur « Relier l'appli ».
+2. L'appli et le site montrent le même code court. Compare-les.
+3. Clique sur « Autoriser ». Il ne reste qu'à ouvrir un replay.
+
+**N'autorise que si tu viens d'ouvrir l'appli toi-même.** Quelqu'un pourrait t'envoyer le lien de *son* appli : si tu l'autorises, il peut
+écrire dans tes parties. La page le rappelle, et prévient si la demande vient d'un autre réseau que le tien.
+
+`JD_APP_URL`, dans `.env`, règle où mène le bouton « Télécharger l'appli ». Sans ce réglage, il ouvre
+[plugin/INSTALLER.md](../plugin/INSTALLER.md) sur la page du projet.
+
+Le lien ne s'ouvre pas, ou tu te sers de l'interface complète ? Dans « Appareils », tout en bas, crée un code de connexion et colle-le dans
+l'appli. Il ne s'affiche qu'une fois.
+
+Un ordinateur relié peut envoyer des parties, remplacer celles du compte et les lister, rien d'autre. « Délier », dans l'appli, le retire aussi
+du site quand il répond. Ordinateur perdu ou code vu par quelqu'un : révoque-le dans « Appareils ». L'activité du compte dit quand des parties ont été remplacées. Pour
 retrouver l'original, supprime la partie du site, puis clique sur « Tout envoyer » dans l'appli.
 
 ## Sauvegarder et remettre en place
@@ -203,7 +214,7 @@ Garde aussi `.env` en lieu sûr : il n'est pas dans la copie.
 1. Sur l'ancien, lance `scripts/backup.sh` et récupère la copie.
 2. Installe le site sur le nouveau, avec des secrets neufs, sans créer de compte.
 3. Remets-y la copie avec `scripts/restore.sh`. Les comptes, les mots de passe, les parties et les appareils suivent.
-4. Si l'adresse du site change, crée un nouveau code pour chaque Mac. Les parties déjà envoyées sont reconnues, sans doublon.
+4. Si l'adresse du site change, relie à nouveau chaque ordinateur. Les parties déjà envoyées sont reconnues, sans doublon.
 
 L'ancien site n'est pas touché. Arrête-le toi-même quand le nouveau te convient.
 
@@ -223,6 +234,14 @@ l'ancienne version ne démarre pas, remets la copie faite juste avant avec `scri
 
 Sur ta machine, sans `.env`, c'est `git pull` puis `docker compose up -d --build --remove-orphans`.
 Chaque mise à jour laisse d'anciennes images : `docker image prune -f` les efface.
+
+### Passer à la version 0.8
+
+`scripts/update.sh` suffit : il n'y a rien à ajouter dans `.env`. Cette version relie la petite appli en un clic.
+
+- **Les ordinateurs déjà reliés le restent.**
+- **Une table s'ajoute**, `parties_pairing`. **Revenir à la 0.7.0** marche avec `scripts/update.sh VERSION` : elle ignore cette table, et les
+  ordinateurs reliés entre-temps continuent d'envoyer. Pour en relier un autre, il faudra un code à copier.
 
 ### Passer à la version 0.7
 
@@ -249,6 +268,7 @@ sont tirées dans la même transaction : si un calcul échoue, rien n'est enregi
 |---|---|
 | `parties_user` | Les comptes : nom, mot de passe haché, mot de passe à changer ou non |
 | `parties_device` | Les Mac reliés : nom, empreinte du code, dernière utilisation, date de révocation |
+| `parties_pairing` | Les demandes pour relier un ordinateur : empreintes de la demande et du code court, nom annoncé, réseau, réponse et compte qui l'a donnée. Effacées au bout d'une heure ou deux |
 | `parties_game` | Une ligne par partie : date, durée, résultat, débrief compressé, résumé de style |
 | `parties_releve` | Ce que l'appli a mesuré, compressé, et où en est l'analyse : en attente, en cours, faite ou ratée, avec quelle version |
 | `parties_playerstat` | Les dix joueurs d'une partie, sans pseudo : champion, équipe, rôle, chiffres de fin. Un seul est « toi » |
@@ -295,6 +315,11 @@ Protégé :
 - Les essais de connexion sont limités par adresse et par compte. Quelqu'un qui s'acharne sur ton compte ne bloque pas
   un navigateur où tu t'es déjà connecté avec ton mot de passe actuel.
 - Une session volée ne peut ni deviner ton mot de passe, ni t'empêcher de le changer, ce qui la ferme.
+- Relier un ordinateur demande un clic sur le site, avec ta session : ouvrir le lien n'accorde rien. Le code court sert une fois et dure
+  10 minutes. Les codes essayés et les demandes sont limités par compte et par adresse. Un code faux, périmé ou déjà pris donne la même réponse.
+- Le jeton remis à l'appli n'est gardé nulle part en clair. Le site le calcule à partir de la demande secrète, que seule l'appli possède, et de
+  `JD_SECRET_KEY`. Si la réponse se perd, l'appli peut donc le redemander, pendant une minute et tant qu'il n'a pas servi.
+- Un ordinateur autorisé qui n'est jamais venu est retiré au bout d'une heure.
 - Chaque partie reçue est contrôlée : taille, contenu, images. Un champ inconnu n'est pas gardé.
 - L'analyse d'une partie se fait dans un processus à part, sans accès à la base, avec un temps et une mémoire limités.
 - Le site tourne sans droits d'administration, sur un disque en lecture seule. La base n'a pas accès à Internet.
@@ -308,6 +333,8 @@ Pas protégé :
 - Le site ne garde aucun pseudo, mais le numéro de chaque partie permet de les retrouver chez Riot.
 - Il n'y a pas de double authentification. Choisis un mot de passe long, que tu n'utilises nulle part ailleurs.
 - Le site ne résiste pas à une inondation de requêtes : c'est au reverse proxy, ou à un accès par VPN, de la filtrer.
+- Rien n'empêche d'autoriser l'appli de quelqu'un d'autre si tu cliques sans lire. Le nom de l'ordinateur est celui que l'appli annonce : le
+  site ne peut pas le vérifier. En cas de doute, révoque dans « Appareils ».
 - Qui a un code valide peut inventer une partie, ou en remplacer une par n'importe quoi. Seul le compte de ce code est touché,
   et le débrief d'origine reste sur le Mac tant que tu ne l'y supprimes pas.
 
