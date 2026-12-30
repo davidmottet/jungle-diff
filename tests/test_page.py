@@ -73,3 +73,9 @@ def test_every_address_leads_to_a_view():
         if found:
             assert found.pop("id") == address.split("/")[2]
         assert found == wanted, address
+
+
+def test_the_phone_layer_covers_the_three_sheets():
+    """Le Résumé et la liste se lisent d'abord au téléphone, debout ou couché : même seuil dans les trois feuilles."""
+    for parts in (("analyse", "web", "style.css"), ("analyse", "web", "resume.css"), ("site", "static", "site.css")):
+        assert "@media (max-width: 620px), (max-height: 500px) {" in read(*parts), parts

@@ -91,7 +91,7 @@ JD.resume = (() => {
       fill("two", [M.good, M.bad, ctx.detail, wait], () => [column("Ce que tu fais bien", "good", M.good, wait), column("Ce qui coince", "bad", M.bad, false)]);
       fill("steps", [M.ladder, M.progress], () => steps(M));
       fill("go", [id, ctx.story, ctx.detail], () => [
-        ctx.story ? h("a", {class: "button primary", href: "#/d/" + id + "/story", text: "Revivre la partie"}) : null,
+        ctx.story ? h("a", {class: "button primary rs-story", href: "#/d/" + id + "/story", text: "Revivre la partie"}) : null,
         ctx.detail ? h("a", {class: "button" + (ctx.story ? "" : " primary"), href: "#/d/" + id + "/avance", text: "Voir tout le détail"}) : null]);
       fill("more", [M.even, M.silent, B.note, M.jungle], () => [fold("À égalité", M.even), fold("Ce qu'on n'a pas pu mesurer", M.silent),
         M.jungle ? null : h("p", {class: "small muted", text: "Les axes de travail n'existent que pour la jungle, pour l'instant."}),

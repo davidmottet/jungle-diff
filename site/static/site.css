@@ -127,3 +127,28 @@ ol.big-steps { list-style: none; counter-reset: etape; margin: 0; padding: 0; di
   .big-steps > li::before { left: 14px; top: 14px; }
   .code-line input { flex-basis: 100%; }
 }
+
+/* Au téléphone : une barre du haut mince, le pied de page en fin de page, la liste avant le reste, et toute la ligne ouvre la partie. */
+@media (max-width: 620px), (max-height: 500px) {
+  :root { --foot: 0px; }
+  body { padding-bottom: 0; }
+  .foot { position: static; min-height: 44px; }
+  .top { padding-top: 3px; }
+  .logo { font-size: 17px; padding-block: 5px; }
+  main { padding-top: 5px; padding-bottom: 20px; }
+  .user-links a, .user-links button { min-height: 44px; font-size: 16px; }
+  .site-home { gap: 12px; }
+  .site-home .style-preview { order: 1; }
+  .site-home p, .site-home .session-axis { font-size: 16px; }
+  .site-home .style-preview .button, .site-home .style-preview button, .pager button, .site-filters select { min-height: 44px; font-size: 16px; }
+  .site-home .style-preview .button { display: inline-grid; align-content: center; }
+  .site-trend { padding: 12px 16px; }
+  .site-filters { flex-wrap: nowrap; }
+  .site-filters select { flex: 1 1 0; min-width: 0; text-overflow: ellipsis; }
+  .site-home .site-trend { font-size: 18px; }
+  .site-home .session { position: relative; }
+  .game-link { font-size: 17px; }
+  .game-link::after { content: ""; position: absolute; inset: 0; }
+  .site-home .session > .row { position: relative; z-index: 1; justify-self: start; }
+  .site-home .session .quiet { min-height: 44px; min-width: 44px; }
+}

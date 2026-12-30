@@ -394,7 +394,7 @@ async function renderDebrief(id, keep) {
     if (!alive) return;
   }
   if (!told || !told.brief) told = null;
-  const back = h("a", {href: "#/", text: "← Retour"});
+  const back = h("a", {class: "back", href: "#/"}, "←", h("span", {text: " Retour"}));      // au téléphone, la flèche seule se voit
   const again = (y = window.scrollY, to = id) => {
     const el = document.activeElement, held = el && el !== document.body && $app.contains(el);
     // Un bouton qui vient de servir est désactivé, et a donc déjà perdu le clavier : on revient alors à ce qui l'a ouvert.
@@ -420,15 +420,15 @@ async function renderDebrief(id, keep) {
   };
   if (draft && told && told.brief.full && told.brief.full !== id && !playingNow()) { gameSwitch(told.brief.full); return; }
 
-  // L'en-tête d'une partie, le même partout. `figs` : [libellé, contenu, ton] ; la couleur est toujours doublée d'un signe.
+  // L'en-tête d'une partie, le même partout. `figs` : [libellé, contenu, ton, libellé court pour le téléphone] ; la couleur est toujours doublée d'un signe.
   const gameHead = ({champ, name, role, win, line, figs, views}) => {
     const pill = (cls, text, sym) => h("span", {class: "pill " + cls}, sym ? h("span", {"aria-hidden": "true", text: sym + " "}) : null, text);
     return h("header", {class: "masthead"}, champ || null,
       h("div", {class: "who"}, h("h1", {}, h("span", {text: name || "Ta partie"}),
         win === true ? pill("ok", "Victoire", "✓") : win === false ? pill("bad", "Défaite", "×") : null, role ? pill("", role) : null),
         line ? h("p", {class: "small muted", text: line}) : null),
-      figs && figs.length ? h("dl", {class: "figs"}, ...figs.map(([label, value, tone]) => h("div", {class: "fig" + (tone ? " " + tone : "")},
-        h("dt", {text: label}), h("dd", {}, tone && tone !== "even" ? h("span", {"aria-hidden": "true", text: tone === "good" ? "▲ " : "▼ "}) : null, value)))) : null,
+      figs && figs.length ? h("dl", {class: "figs"}, ...figs.map(([label, value, tone, short]) => h("div", {class: "fig" + (tone ? " " + tone : "")},
+        h("dt", {}, h("span", {class: short ? "long" : null, text: label}), short ? h("span", {class: "short", "aria-hidden": "true", text: short}) : null), h("dd", {}, tone && tone !== "even" ? h("span", {"aria-hidden": "true", text: tone === "good" ? "▲ " : "▼ "}) : null, value)))) : null,
       views || null);
   };
   // Pas encore de débrief, mais déjà des chiffres : l'en-tête et le résumé, qui se complète tout seul.
@@ -1218,10 +1218,10 @@ async function renderDebrief(id, keep) {
       line: [rival ? "Contre " + cname(rival) : null, fmt(length), fmtDate(meta.created)].filter(Boolean).join(", "),
       figs: [
         p && known(p.kills) ? [isMe(c) ? "Ton score" : "Score", h("span", {class: "kda", title: "éliminations, morts, assistances"},
-          h("span", {class: "k", text: p.kills}), " / ", h("span", {class: "d", text: p.deaths}), " / ", h("span", {class: "a", text: p.assists}))] : null,
+          h("span", {class: "k", text: p.kills}), " / ", h("span", {class: "d", text: p.deaths}), " / ", h("span", {class: "a", text: p.assists})), null, isMe(c) ? "Toi" : null] : null,
         known(ours) && known(theirs) ? ["Éliminations", ours + " – " + theirs, tone(ours - theirs)] : null,
-        known(gold) ? ["Or de l'équipe", signed(gold) + " po", tone(gold)] : null,
-        mine ? [mine.label, mine.value, mine.tone] : known(gap) ? [(isMe(c) ? "Toi" : cname(c)) + " face à " + cname(rival), signed(gap) + " po", tone(gap)] : null].filter(Boolean),
+        known(gold) ? ["Or de l'équipe", signed(gold) + " po", tone(gold), "Or d'équipe"] : null,
+        mine ? [mine.label, mine.value, mine.tone, "Face à face"] : known(gap) ? [(isMe(c) ? "Toi" : cname(c)) + " face à " + cname(rival), signed(gap) + " po", tone(gap), "Face à face"] : null].filter(Boolean),
       views: viewNav}));
   }
 

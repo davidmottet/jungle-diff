@@ -72,7 +72,7 @@ JD.carte = (() => {
   function sheet(canvas) {
     const dpr = window.devicePixelRatio || 1, size = canvas.clientWidth;
     if (!size) return null;
-    if (canvas.width !== Math.round(size * dpr)) canvas.width = canvas.height = Math.round(size * dpr);
+    if (canvas.width !== Math.round(size * dpr) || canvas.height !== canvas.width) canvas.width = canvas.height = Math.round(size * dpr);
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size, size);
