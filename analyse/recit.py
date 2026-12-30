@@ -1,4 +1,4 @@
-"""La story : la partie en quelques écrans, une idée par écran. Un avantage, puis ce que tu en fais.
+"""La story : la partie en quelques écrans, dans l'ordre du temps. Un avantage, puis ce que tu en fais.
 
 Ce module choisit et rédige, il ne mesure rien : tout vient de `measures`, `advantage`, `scenes`, des moments clés et du bloc
 `axes` du résumé. Il tourne quand on demande le résumé, donc sans toucher à l'analyse gardée. Un bloc absent retire ses
@@ -13,6 +13,7 @@ VERSION = 1
 MOST = 10                    # écrans au plus : la story se lit entre deux parties
 LEAST = 3
 ADVANTAGES = 4
+SAME_TIME = 45.0             # secondes : deux écrans si proches racontent la même action
 SAME_CLEAR = 10              # secondes : en dessous, même vitesse au premier tour
 NONE = "Pas assez d'éléments pour raconter cette partie."
 BROKEN = (KeyError, TypeError, ValueError, IndexError, AttributeError)
@@ -48,17 +49,19 @@ class _Story:
         self.slides: list[dict] = []
 
     def add(self, sid: str, tone: str, kicker: str | None, title: str, text: str | None = None, visual: str = "champion",
-            scene: str | None = None, **more) -> bool:
-        """Faux si cette scène est déjà dans la story : deux écrans ne montrent jamais la même."""
+            scene: str | None = None, at: float | None = None, twin: bool = False, **more) -> bool:
+        """`at` : l'instant raconté. Faux si la story montre déjà cette scène, ou la même action (sauf `twin`)."""
         real = self.scenes.get(scene) if scene else None
         if real and real in self.shown:
+            return False
+        if at is not None and not twin and any(abs(at - s["at"]) < SAME_TIME for s in self.slides if s["at"] is not None and not s["twin"]):
             return False
         if real:
             self.shown.add(real)
         elif visual == "carte":
             visual = "champion"
         self.slides.append(dict({"id": sid, "tone": tone, "kicker": kicker, "title": title, "text": text, "visual": visual,
-                                 "scene": real, "figures": []}, **more))
+                                 "scene": real, "figures": [], "at": at, "twin": twin}, **more))
         return True
 
     # -- les écrans, dans l'ordre
@@ -99,7 +102,7 @@ class _Story:
         for r in rows:
             if r["id"] in ids:
                 self.add("avantage%d" % r["id"], _TONE.get(r["verdict"], "even"), fmt_time(r["t1"]), _cap(r["label"]) + ".",
-                         self.after(r), "carte", "a%d" % r["id"], weight=abs(r["delta"] or 0))
+                         self.after(r), "carte", "a%d" % r["id"], at=r["t1"], weight=abs(r["delta"] or 0))
 
     def after(self, r: dict) -> str:
         """Ce que l'avantage est devenu, en une phrase ou deux."""
@@ -127,7 +130,7 @@ class _Story:
         text = "+%s po sur %s. " % (_po(p["gold"]), self.foe)
         text += "Ton équipe est devant aussi." if p["team_state"] == "devant" else \
             "Ton équipe est %s : là, c'est toi qui donnes le rythme." % ("à égalité" if p["team_state"] == "egalite" else "derrière")
-        self.add("sommet", "good", fmt_time(p["t"]), "Ton plus haut.", text, "carte", "pic")
+        self.add("sommet", "good", fmt_time(p["t"]), "Ton plus haut.", text, "carte", "pic", at=p["t"], twin=True)
 
     def turn(self) -> None:
         f = self.adv.get("descent")
@@ -140,13 +143,13 @@ class _Story:
             if f["gold1"] <= 0:
                 text = text.replace("fond de moitié", "disparaît")
             self.add("bascule", "bad", "%s à %s" % (fmt_time(f["t0"]), fmt_time(f["t1"])), title, text, "courbe",
-                     span=[f["t0"], f["t1"]])
+                     at=f["t0"], twin=True, span=[f["t0"], f["t1"]])
         elif self.d.get("win") is False:
             lost = [m for m in self.moments if m["views"][self.team]["verdict"] == "bad"]
             if lost:
                 m = max(lost, key=lambda m: abs(m["views"][self.team]["swing"]))
                 self.add("bascule", "bad", fmt_time(m["t0"]), "Le moment qui coûte le plus.", m["views"][self.team]["title"] + ".",
-                         "carte", "m%d" % m["id"])
+                         "carte", "m%d" % m["id"], at=m["t0"])
 
     def objective(self) -> None:
         rows = list(enumerate(self.m["objectives"]))
@@ -156,14 +159,14 @@ class _Story:
         for i, o in sorted(rows, key=lambda r: (-_WEIGHT.get(r[1]["type"], 1) - missed(r[1]), r[1]["t"])):
             tone = "bad" if missed(o) else "good" if o["ours"] and o["me"]["state"] in ("place", "retard") else "even"
             if self.add("objectif", tone, fmt_time(o["t"]), "%s pour %s." % (o["label"], "ton équipe" if o["ours"] else "l'autre équipe"),
-                        _STATE.get(o["me"]["state"]), "carte", "o%d" % i):
+                        _STATE.get(o["me"]["state"]), "carte", "o%d" % i, at=o["t"]):
                 return
 
     def best(self) -> None:
         rows = [m for m in self.moments if m["views"][self.team]["verdict"] == "good" and m["views"][self.team]["case"] == "present"]
         for m in sorted(rows, key=lambda m: -abs(m["views"][self.team]["swing"])):
             if self.add("moment", "good", fmt_time(m["t0"]), "Ton meilleur moment.", m["views"][self.team]["title"] + ".", "carte",
-                        "m%d" % m["id"]):
+                        "m%d" % m["id"], at=m["t0"]):
                 return
 
     def balance(self) -> None:
@@ -181,9 +184,15 @@ class _Story:
             lines.append({"tone": "even", "label": "À égalité", "text": even[0]["text"]})
         if main:
             lines.append({"tone": "bad", "label": "Pour aller plus haut" if main.get("more") else "À travailler", "text": main["title"] + "."})
-            lines.append({"tone": "even", "label": "La prochaine fois", "text": main["do"]["text"]})
+            lines.append({"tone": "next", "label": "La prochaine fois", "text": main["do"]["text"]})
         self.add("garder", "even", "Et maintenant", "Ce que tu gardes, ce que tu travailles." if len(lines) > 1 else "C'était ta partie.",
                  None if lines else "Le détail est dans la vue Avancé.", "bilan", lines=lines)
+
+    @staticmethod
+    def place(s: dict) -> tuple[int, float]:
+        """L'ouverture et le premier tour, puis la partie dans l'ordre du temps, puis ce qu'il en reste."""
+        ends = {"ouverture": 0, "tour": 1, "equilibre": 3, "garder": 4}
+        return ends.get(s["id"], 2), s["at"] or 0.0
 
     def cut(self) -> None:
         """Trop long : l'objectif part d'abord, puis le meilleur moment s'il reste un autre bon écran, puis les petits avantages."""
@@ -213,8 +222,10 @@ def build(analysis: dict | None, digest: dict | None, axes: dict | None) -> dict
         except BROKEN:                             # bloc absent : ses écrans manquent, pas les autres
             continue
     s.cut()
+    s.slides.sort(key=s.place)                     # tri stable : le plus haut reste devant ce qui le suit
     for slide in s.slides:
-        slide.pop("weight", None)
+        for key in ("weight", "at", "twin"):
+            slide.pop(key, None)
     if len(s.slides) < LEAST:
         return {"v": VERSION, "slides": [], "why": NONE}
     return {"v": VERSION, "slides": s.slides, "why": None}

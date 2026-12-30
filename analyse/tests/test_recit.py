@@ -9,7 +9,7 @@ import pytest
 import partie
 from analyse import recit, style
 
-ORDER = ("ouverture", "tour", "avantage", "sommet", "bascule", "objectif", "moment", "equilibre", "garder")
+KINDS = ("ouverture", "tour", "avantage", "sommet", "bascule", "objectif", "moment", "equilibre", "garder")
 AXES = {"verdict": {"case": "avance_rendue", "title": "Tu étais devant jusqu'à 12:00.", "figures": []},
         "main": {"id": "avance", "title": "Après un avantage, retourne à tes camps", "more": False,
                  "do": {"text": "Être devant, c'est le moment de reprendre tous tes camps."}},
@@ -44,7 +44,12 @@ def test_the_slides_come_in_order_and_never_twice(games):
         for win in (True, False, None):
             out = recit.build(a, dict(d, win=win), AXES)
             kinds = [re.sub(r"\d+$", "", s["id"]) for s in out["slides"]]
-            assert kinds == sorted(kinds, key=ORDER.index) and kinds[0] == "ouverture" and kinds[-1] == "garder"
+            assert kinds[0] == "ouverture" and kinds[-1] == "garder" and "tour" not in kinds[2:]
+            clock = [s["kicker"].split(" à ")[0] for s in out["slides"] if re.match(r"\d+:\d\d", s["kicker"] or "")]
+            hours = [int(c.split(":")[0]) * 60 + int(c.split(":")[1]) for c in clock]
+            assert hours == sorted(hours)              # la partie se raconte dans l'ordre du temps
+            if "sommet" in kinds and "bascule" in kinds:
+                assert kinds.index("bascule") > kinds.index("sommet")
             assert recit.LEAST <= len(kinds) <= recit.MOST and out["why"] is None and kinds.count("avantage") <= recit.ADVANTAGES
             shown = [s["scene"] for s in out["slides"] if s["scene"]]
             assert len(shown) == len(set(shown)) and len({s["id"] for s in out["slides"]}) == len(kinds)
@@ -53,13 +58,13 @@ def test_the_slides_come_in_order_and_never_twice(games):
                 assert _words(s) <= 25, s
                 assert not [w for w in FORBIDDEN if w in ("%s %s" % (s["title"], s["text"])).lower()], s
                 assert (s["visual"] == "carte") <= bool(s["scene"]) and s["tone"] in ("good", "bad", "even")
-    assert seen >= set(ORDER) - {"equilibre"}
+    assert seen >= set(KINDS) - {"equilibre"}
 
 
 def test_a_loss_shows_something_good_and_a_win_something_to_work_on(games):
     for a, d in games:
         last = recit.build(a, dict(d, win=False), AXES)["slides"][-1]["lines"]
-        assert [r["label"] for r in last] == ["À garder", "À travailler", "La prochaine fois"]
+        assert [r["label"] for r in last] == ["À garder", "À travailler", "La prochaine fois"] and last[2]["tone"] == "next"
         only_even = recit.build(a, d, dict(AXES, good=[]))["slides"][-1]["lines"]
         assert only_even[0] == {"tone": "even", "label": "À égalité", "text": "Autant de morts."}
         more = recit.build(a, dict(d, win=True), dict(AXES, main=dict(AXES["main"], more=True)))["slides"][-1]["lines"]

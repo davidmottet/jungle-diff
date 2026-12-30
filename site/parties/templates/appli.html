@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% load static %}
 {% block styles %}<link rel="stylesheet" href="{% static 'style-page.css' %}">
 <link rel="stylesheet" href="{% static 'resume.css' %}">
+<link rel="stylesheet" href="{% static 'story.css' %}">
 {% endblock %}{% block head %}<meta name="csrf-token" content="{{ csrf_token }}">
 {% endblock %}{% block body_attrs %} data-site="1"{% endblock %}
 {% block header %}  <span class="demo-flag" id="demo-flag" hidden></span>
@@ -11,5 +12,6 @@ parties.</noscript></main>
 {% block scripts %}<script src="{% static 'app.js' %}"></script>
 <script src="{% static 'carte.js' %}"></script>
 <script src="{% static 'resume.js' %}"></script>
+<script src="{% static 'story.js' %}"></script>
 <script src="{% static 'style.js' %}"></script>
 <script src="{% static 'site.js' %}"></script>{% endblock %}
