@@ -166,13 +166,14 @@ class Installed:
 
 def journey(app: Installed, site: FakeSite, picture) -> None:
     app.start()
+    begun = time.monotonic()
     about = until(lambda: app.ask("/api/version") or app.process and not app.alive(), 90, "le démarrage")
     if about is True:
         raise Failed("le programme s'est arrêté tout de suite (code %s)" % app.process.returncode)
     if about["version"] != __version__ or not about["demo"]:
         raise Failed("ce n'est pas l'appli attendue : %r" % about)
     app.pid = app.about()["pid"]
-    ok("l'appli %s démarre et répond" % about["version"])
+    ok("l'appli %s démarre et répond (en %.0f s)" % (about["version"], time.monotonic() - begun))
     if app.window:
         until(lambda: app.ask("/api/version")["fenetre"] == "affichee", 60, "la page affichée dans la fenêtre (état : %s)" % app.ask(
             "/api/version")["fenetre"])
@@ -234,6 +235,11 @@ def journey(app: Installed, site: FakeSite, picture) -> None:
             ok("« Quitter » arrête l'appli proprement")
         except Failed as e:
             look_at(str(e))
+            return
+        begun = time.monotonic()
+        app.start()
+        until(lambda: app.ask("/api/version"), 90, "la réouverture")
+        ok("l'appli se rouvre (en %.0f s)" % (time.monotonic() - begun))
 
 
 def main() -> int:

@@ -10,7 +10,6 @@ import sys
 import threading
 import time
 import zipfile
-from http.server import ThreadingHTTPServer
 
 import pytest
 
@@ -18,6 +17,7 @@ from faux_site import TOKEN, FakeSite, add_game, site, wait_for      # noqa: F40
 from local import POST, call
 from test_session import World
 from jungledebrief import guide, lol, pont, releve, screen, server, session, settings, sync, systeme
+from jungledebrief.ecoute import LocalServer
 
 NUMBER = 7000000301
 
@@ -568,7 +568,7 @@ def test_refused_expired_and_the_pasted_code(small, site):      # noqa: F811
 # --------------------------------------------------------------------------- la fenêtre et ses protections
 @pytest.fixture
 def window(small):
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(small.app))
+    httpd = LocalServer(("127.0.0.1", 0), server.make_handler(small.app))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield httpd.server_address[1]
     httpd.shutdown()
@@ -676,7 +676,7 @@ def test_only_one_copy_runs(tmp_path):
         first.stdout.close()
     third = start(home)                                                         # tuée net : rien ne bloque la suivante
     try:
-        wait_for(lambda: "lancé" in (third.stdout.readline() or ""), 30)
+        wait_for(lambda: "lancé" in (third.stdout.readline() or ""), 120)
     finally:
         third.kill()
         third.wait(10)

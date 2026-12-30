@@ -114,6 +114,8 @@ jobs:
           codesign --verify --deep --strict "/Applications/Jungle Diff.app"
       - name: Ouvrir l'appli et lui faire faire tout le parcours (replay et site simulés)
         run: python plugin/paquet/essai.py "/Applications/Jungle Diff.app" --traces traces
+      - name: Mesurer la recherche de nom réseau que l'appli évite (ecoute.py)
+        run: python -c 'import socket, time; t = time.monotonic(); socket.getfqdn("127.0.0.1"); print("%.1f s" % (time.monotonic() - t))'
       - name: Écrire l'empreinte SHA-256
         run: |
           shasum -a 256 "$IMAGE" | tee "$IMAGE.sha256"

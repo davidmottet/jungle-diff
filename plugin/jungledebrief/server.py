@@ -17,11 +17,12 @@ import urllib.error
 import urllib.request
 import webbrowser
 import zipfile
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import (__version__, ddragon, fenetre, gameapi, guide, lcu, lol, pipeline, pont, recorder, releve, retention, rofl, screen, session,
                settings, sync, systeme)
+from .ecoute import LocalServer
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
@@ -937,10 +938,10 @@ def make_handler(app: App):
 PORTS = 12                  # ports essayés à la suite quand le premier est pris
 
 
-def listen(app: App, port: int) -> ThreadingHTTPServer:
+def listen(app: App, port: int) -> LocalServer:
     for candidate in range(port, port + PORTS):
         try:
-            return ThreadingHTTPServer(("127.0.0.1", candidate), make_handler(app))
+            return LocalServer(("127.0.0.1", candidate), make_handler(app))
         except OSError:
             continue
     raise SystemExit("Impossible d'ouvrir un port local pour l'interface.")

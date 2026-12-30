@@ -7,11 +7,12 @@ import os
 import threading
 import time
 import uuid
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 
 from jungledebrief import __version__, settings
+from jungledebrief.ecoute import LocalServer
 
 TOKEN = "jd_" + "Ab-_9" * 8 + "xyz"
 PNG = b"\x89PNG\r\n\x1a\n" + b"p" * 40
@@ -101,7 +102,7 @@ class FakeSite:
                     return self.reply(200, {"etat": state, "code_connexion": site.code})
                 return self.reply(200, {"etat": state})
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd = LocalServer(("127.0.0.1", 0), Handler)
         self.url = "http://localhost:%d" % self.httpd.server_address[1]
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 

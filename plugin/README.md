@@ -69,6 +69,7 @@ bonne dizaine de minutes pour tout.
 | « J'enchaîne », et ce qui distingue un replay d'une vraie partie | `session.py` |
 | La vraie fenêtre de l'appli installée | `fenetre.py` |
 | Fabriquer l'appli installable | [`paquet/`](paquet/README.md) |
+| Le petit serveur local | `ecoute.py`, `server.py` |
 | L'interface complète | `web/accueil.js`, `web/base.js` |
 | Tout ce qui dépend du système | `systeme.py` |
 
