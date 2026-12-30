@@ -395,7 +395,7 @@ def _objectives(ctx: Ctx, champ: str, rival: str | None) -> list[dict]:
         alive = {tm: sum(1 for c, x in ctx.team_of.items() if x == tm and ctx.death_covering(c, at) is None)
                  for tm in ("blue", "red")}
         out.append({"t": g["t"], "type": g["type"], "label": objective_label(rows[0]) if len(rows) == 1 else "Larves du Néant",
-                    "ours": ours * 2 > len(rows) or (ours * 2 == len(rows) and rows[-1]["team"] == team),
+                    "ours": ours * 2 > len(rows), "shared": ours * 2 == len(rows),       # une larve chacun : à personne
                     "count": len(rows), "taken": ours, "x": pit[0], "y": pit[1],
                     "me": _state(ctx, champ, g, pit), "rival": {"state": _state(ctx, rival, g, pit)["state"]},
                     "alive": {"us": alive[team], "them": alive[other(team)]}})

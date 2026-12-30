@@ -391,7 +391,8 @@ def _measures() -> dict:
                 "Loin : ni l'un ni l'autre.",
                 "Tu attendais de réapparaître : ta mort tient encore au moment de la prise."]},
             "Si ton icône n'est pas visible à ce moment-là, la page dit qu'elle ne sait pas. Un objectif que personne ne prend "
-            "n'apparaît nulle part dans les données."]},
+            "n'apparaît nulle part dans les données.",
+            "Des larves prises à égalité, une chacun, ne comptent pour personne."]},
         {"q": "Comment sait-on que l'autre jungler est passé derrière toi ?", "a": [
             "Un allié tombe, et le jeu dit que l'autre jungler l'a tué ou a aidé. Si tu étais à moins de %s dans les %s s d'avant, "
             "et que tu es parti depuis plus de %s s, c'est compté. Les autres cas ne sont pas un reproche." % (
@@ -462,7 +463,8 @@ def _ladder() -> dict:
         "avance": ("Au moins %d avantages rendus avec un fait précis à côté, ou ton plus haut fond de moitié" % X.TIMES,
                    "La moitié creusés, un tiers rendus au plus"),
         "objectif": ("%d objectifs perdus alors que tu étais loin, en retard, ou que tu attendais de réapparaître" %
-                     X.OBJECTIVES_LOST, "En place pour deux objectifs sur trois, et autant de pris que de perdus"),
+                     X.OBJECTIVES_LOST, "En place pour deux objectifs sur trois, et autant de pris que de perdus ; un sur deux suffit si ton équipe en prend "
+                     "au moins %d de plus" % X.OBJECTIVES_AHEAD),
         "pister": ("%d fois, il arrive après ton départ et un allié tombe, avant %s" % (X.BACK_REPEAT, until),
                    "Au moins %d passages, et il ne passe jamais derrière" % X.GANKS_LEAST)}
     return {"id": "echelle", "title": "Quoi travailler : les sept étapes", "items": [
@@ -490,7 +492,9 @@ def _ladder() -> dict:
             "Non. Pour un dragon perdu, le conseil change selon que tu attendais de réapparaître, que tu étais loin, en "
             "retard, en moins grand nombre, ou en place.",
             "Une raison n'est donnée que si un fait daté la montre. Sinon la page garde le constat, et le conseil est écrit « À "
-            "essayer »."]},
+            "essayer ».",
+            "Rien à travailler ? L'axe est la première étape à égalité. Si tout est tenu, ou qu'il ne reste qu'un passage de l'autre "
+            "jungler derrière toi, la page dit « Réussi cette fois » et donne de quoi aller plus haut."]},
         {"q": "Comment l'axe change-t-il d'une partie à l'autre ?", "a": [
             {"list": [
                 "Une étape devient ton travail en cours si elle est à travailler au moins %d fois et dans %s des parties où "

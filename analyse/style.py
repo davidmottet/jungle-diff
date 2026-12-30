@@ -237,7 +237,7 @@ def _measures(a: dict, me: str, team: str) -> dict | None:
                   for g in m["ganks"] if g["t0"] < EARLY_END][:16],
         "behind": [[b["t"], b["case"], b["left"]] for b in m["behind"]][:8],
         "obj": [[o["t"], o["type"], int(o["ours"]), o["me"]["state"], o["alive"]["us"], o["alive"]["them"], o["me"]["died"]]
-                for o in m["objectives"]][:14],
+                for o in m["objectives"] if not o.get("shared")][:14],          # une larve chacun : ni pris ni perdu
         "adv": [[g["t1"], g["from"], g["verdict"], g["cause"], g["delta"], int(g["costly"]), g["gold0"]] for g in v.get("list") or []][:16],
         "peak": [peak["t"], peak["gold"], peak["team_gold"], int(peak["carry"])] if peak else None,
         "descent": [fall["t0"], fall["t1"], fall["gold0"], fall["gold1"], fall["cause"]] if fall else None,

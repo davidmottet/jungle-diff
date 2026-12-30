@@ -32,10 +32,10 @@ CONSEILS = {
         "trou": ("Lance l'outil d'entraînement, fais tes six camps deux fois avant de jouer. Un seul but : le même ordre à "
                  "chaque fois.",
                  "Quand un camp n'a presque plus de vie, commence à marcher vers le suivant.",
-                 "Finis le dernier camp côté lane où tu veux être à 3:10."),
+                 "Choisis ton dernier camp près de la lane où tu veux être à 3:10."),
         "interrompu": ("Finis tes six camps avant de regarder une lane.",
                        "N'interromps ton tour que pour une élimination presque sûre.",
-                       "Décide avant 1:30 le camp après lequel tu peux t'arrêter."),
+                       "Avant de commencer, choisis après quel camp tu pourras passer en lane."),
         "mort_avant": ("Pars du côté où personne ne t'attend, et garde le Châtiment pour le deuxième gros camp.",
                        "Regarde qui manque en lane avant d'entrer au troisième camp.",
                        "Change de côté dès que l'autre équipe se montre à l'entrée."),
@@ -46,10 +46,10 @@ CONSEILS = {
     "camps": {
         "creux": ("Tu ne sais pas quoi faire ? Va au camp le plus proche qui est revenu.",
                   "Finis un camp en sachant déjà lequel est le suivant.",
-                  "Pendant un camp, choisis les deux actions d'après."),
+                  "Pendant que tu fais un camp, décide déjà des deux choses que tu feras après."),
         "retour": ("Avant de rentrer, demande-toi : un camp revient-il pendant que je suis en base ?",
                    "Rentre juste après avoir vidé un côté, pas au milieu.",
-                   "Cale ton retour sur le réveil du premier camp, 2:15 après sa mort."),
+                   "Un petit camp revient 2:15 après sa mort : va en base pendant ce temps, pas après."),
         "ganks_trop": ("Si tes camps sont là, fais-les, sauf si l'élimination est presque sûre.",
                        "Un passage en lane par tour de jungle, pas deux de suite.",
                        "Passe en lane sur ton chemin, jamais à l'opposé du prochain camp."),
@@ -62,35 +62,35 @@ CONSEILS = {
                           "Compare : deux camps sûrs, ou une élimination possible ?",
                           "Fais le camp qui est sur le chemin, puis passe."),
         "trop_longtemps": ("Rien ne s'ouvre en 10 secondes ? Repars vers un camp.",
-                           "Fixe-toi le signal avant d'entrer : un sort utilisé, une vague avancée.",
-                           "Montre-toi, fais reculer, repars : le passage a déjà servi."),
+                           "Entre en lane sur un signe : l'adversaire vient d'utiliser un sort important, ou s'est trop avancé.",
+                           "Fais-toi voir. L'adversaire recule ? Repars : ta lane respire déjà."),
         "meme_lane": ("Change de lane après deux passages sans rien.",
                       "Choisis la lane où un gank est possible, pas la plus proche.",
-                      "Va là où ton équipe peut contrôler en premier."),
+                      "Va sur la lane où ton allié peut immobiliser l'adversaire avant toi."),
         "suivi": None,                             # le conseil est celui de « pister » (voir `advice`)
         "inconnue": ("Revois ces passages : l'adversaire avait-il encore de quoi fuir ?",) * 3,
     },
     "vie": {
-        "seul": ("Personne à côté de toi ? N'entre pas dans le noir.",
+        "seul": ("Personne à côté de toi ? N'entre pas dans une zone que tu ne vois pas.",
                  "Avant d'entrer chez l'autre équipe, compte ceux que tu vois : s'il en manque trois, attends.",
                  "Entre après ton équipe, ou de l'autre côté."),
         "tourelle": ("Sous leur tourelle, c'est non, sauf si tu ressors en vie à coup sûr.",
                      "Dis-toi avant qui prend les coups de la tourelle.",
-                     "Entre à deux et sors dans l'ordre."),
+                     "Attaquez à deux : quand la tourelle te vise, sors et laisse l'autre finir."),
         "or": ("Plus de 1\u202f000 po ? Rentre avant le prochain combat.",
                "Dépense après chaque avantage, pas au suivant.",
-               "Cale l'achat 60 s avant l'objectif."),
+               "Va acheter assez tôt pour être sur place une minute avant l'objectif."),
         "premier": ("Laisse quelqu'un entrer avant toi.",
                     "Entre quand un sort important est déjà parti.",
-                    "Arrive par le côté, une seconde après."),
+                    "Laisse le combat commencer, puis arrive par le côté."),
     },
     "avance": {
         "mort_or": ("Après un doublé : rentre et dépense, tout de suite.",
-                    "Un avantage pas dépensé n'en est pas un : base, puis carte.",
+                    "Va acheter avant de repartir te battre : ton or ne sert qu'une fois dépensé.",
                     "Pousse la vague avec ton équipe, puis rentrez ensemble."),
         "mort": ("Tu viens de gagner ? Pas de deuxième combat. Va à tes camps.",
-                 "Demande-toi qui réapparaît et dans combien de temps.",
-                 "Reste là où la carte t'appartient."),
+                 "Regarde avec Tab dans combien de temps les morts reviennent. C'est bientôt ? Pars.",
+                 "Reste là où ton équipe voit et peut te rejoindre."),
         "rien_pris": ("Après un doublé, prends quelque chose qui reste : dragon, tourelle, ou leurs camps.",
                       "Choisis la prise la plus proche avant la fin du combat.",
                       "Prends l'objectif, puis leurs camps du même côté."),
@@ -98,47 +98,47 @@ CONSEILS = {
                        "Un avantage, un tour de jungle, puis le prochain gank.",
                        "Reviens là où l'adversaire n'a plus ses sorts."),
         "camps": ("Un avantage pris, c'est le moment de reprendre tous tes camps.",
-                  "Tour complet après chaque avantage : c'est lui qui creuse.",
+                  "Après chaque avantage, refais tous tes camps : c'est ce qui agrandit l'écart.",
                   "Prends aussi ses camps du côté où il vient de mourir."),
-        "creux": ("Pas d'idée ? Le camp le plus proche.",
+        "creux": ("Pas d'idée ? Va au camp le plus proche.",
                   "Décide la suite pendant que tu reviens de la base.",
                   "Prends aussi ses camps du côté où il vient de mourir."),
         "objectif_contre": ("Après un avantage en haut, regarde l'heure du dragon.",
-                            "Joue l'avantage du côté du prochain objectif.",
-                            "Échange : ils prennent en bas, tu prends en haut."),
+                            "Après un avantage, va du côté où le prochain objectif apparaît.",
+                            "L'autre équipe prend l'objectif en bas ? Prends une tourelle ou des camps en haut."),
         "equipe": ("Va là où ça résiste encore, pas là où c'est déjà perdu.",
-                   "Donne ton avantage à une lane : deux passages au même endroit.",
+                   "Passe deux fois sur la même lane, pour qu'un allié prenne vraiment l'avantage.",
                    "Regroupe-toi avec la personne la plus en avance."),
         "inconnue": ("Ça repart ici sans cause nette. Revois ce passage.",) * 3,
     },
     "objectif": {
         "mort": ("Une minute avant l'objectif, plus de combat. Sois en vie, c'est tout.",
-                 "Rentre, dépense et ressors avant la dernière minute.",
-                 "Un allié tombe à 40 s ? Décide tout de suite : échanger ailleurs ou laisser."),
+                 "Va acheter plus tôt, pour être sur place une minute avant l'objectif.",
+                 "Un allié meurt juste avant l'objectif ? N'y va pas à moins nombreux : prends une tourelle ou des camps ailleurs."),
         "retard": ("Pars 60 secondes avant, même si un camp reste.",
-                   "Finis ton tour du côté de l'objectif.",
+                   "Fais tes derniers camps du côté où l'objectif va apparaître.",
                    "Sois à la rivière avant eux, et attends-les."),
         "loin": ("Mets l'heure du prochain dragon dans ta tête : 5 minutes après le dernier.",
-                 "Fais le côté opposé d'abord, l'objectif ensuite.",
-                 "Trop loin ? Prends quelque chose à l'opposé : tourelle, camps, l'autre fosse."),
+                 "Commence ta jungle loin de l'objectif, et finis-la juste à côté.",
+                 "Trop loin pour arriver à temps ? Prends une tourelle ou des camps là où tu es."),
         "inferieur": ("À 4 contre 5, laisse-le et prends des camps.",
-                      "Quatre choix : prendre, menacer, échanger, laisser. Choisis avant qu'il apparaisse.",
-                      "Fais durer : ta présence retarde la prise."),
+                      "Compte les joueurs en vie avant d'y aller. À moins nombreux, prends autre chose ailleurs.",
+                      "Reste tout près sans te battre : l'autre équipe hésite, et tes alliés reviennent."),
         "place_perdu": ("Achète une balise de contrôle et pose-la dans la rivière une minute avant.",
-                        "Balise posée, balise adverse enlevée, puis seulement l'objectif.",
-                        "Pose, recule, reviens par un autre côté."),
+                        "Pose ta balise, enlève la leur, et commence l'objectif seulement après.",
+                        "Pose ta balise, recule hors de vue, puis reviens par un autre côté."),
     },
     "pister": {
         "reparti": ("En partant, dis à ta lane de reculer : l'autre jungler n'est pas encore passé.",
                     "Il est plus lent que toi ? Il arrive donc après. Reste 10 s de plus, à couvert, ou fais reculer ta lane.",
-                    "Attends-le : à deux contre un qui arrive en retard, c'est toi qui choisis le combat."),
-        "meme_cote": ("Regarde Tab à 3:00 : ses monstres te disent s'il a fini.",
+                    "Reste à couvert avec ton allié : l'autre jungler arrivera seul contre vous deux."),
+        "meme_cote": ("À 3:00, ouvre Tab : son nombre de monstres te dit s'il a fini sa jungle.",
                       "Demande-toi : où l'ai-je vu en dernier, et vers où allait-il ?",
-                      "Va à l'opposé, ou prends ses camps pendant son gank."),
+                      "Tu le vois en haut ? Va en bas, ou prends ses camps pendant ce temps."),
     },
 }
 #: le conseil d'une étape quand aucune cause ne ressort : la première ligne de son tableau. Pour l'avance, celle qui creuse.
-GENERAL = {"clear": "trou", "camps": "creux", "ganks": "camps_laisses", "vie": "seul", "avance": "camps", "objectif": "mort",
+GENERAL = {"clear": "trou", "camps": "creux", "ganks": "camps_laisses", "vie": "seul", "avance": "camps", "objectif": "retard",
            "pister": "reparti"}
 
 SMALL = 0.05                 # monstres : en dessous de 5 % d'écart, « presque autant »
@@ -171,9 +171,14 @@ EVEN_TITLES = {"clear": "À égalité sur le premier tour", "camps": "À égalit
                "vie": "À égalité sur les morts", "avance": "Des avantages gardés, pas encore creusés",
                "objectif": "À égalité sur les objectifs", "pister": "Un seul retour derrière toi"}
 MORE = "Pour aller plus haut"
+AHEAD_OBJECTIVES = "Ton équipe prend les objectifs, arrive plus tôt"
+#: rien à corriger : ce qui est réussi, dit comme tel. Le conseil qui suit s'appelle MORE
+HELD_TITLES = {"clear": "Ton premier tour est bon", "camps": "Ta jungle tourne", "ganks": "Tes ganks rapportent",
+               "vie": "Tu restes en vie", "avance": "Tu transformes ton avance", "objectif": "Les objectifs sont pour vous",
+               "pister": "L'autre jungler ne te suit pas"}
 #: les mêmes, quand rien n'est net sans qu'il y ait égalité
 UNEVEN_TITLES = {"camps": "Moins de monstres que l'autre jungler", "vie": "Pas d'écart net sur les morts",
-                 "objectif": "Le prochain objectif, une minute avant"}
+                 "objectif": "Sois là avant le prochain objectif"}
 HOLDS = "Ça tient ton rang, ça ne le fait pas monter."
 WARDS = "Le replay ne montre pas où sont les balises. On sait seulement que tu en as acheté %s de contrôle sur la partie."
 WARDS_UNKNOWN = "Le replay ne montre pas où sont les balises."
@@ -254,6 +259,8 @@ def title(step: str, cause: str | None, state: str, facts: dict | None = None) -
         f = facts or {}
         uneven = f.get("behind") if step == "camps" else abs(f.get("mine", 0) - f.get("theirs", 0)) > 1 if step == "vie" else \
             f.get("lost", 0) > f.get("taken", 0) + 1 if step == "objectif" else False
+        if step == "objectif" and f.get("ahead"):
+            return AHEAD_OBJECTIVES
         return UNEVEN_TITLES[step] if uneven else EVEN_TITLES[step]
     return TITLES[step].get(cause) or TITLES[step][None]
 
@@ -407,7 +414,9 @@ def _say_avance(row: dict, f: dict, foe: str, win: bool | None = None) -> str:
             text += " %s, %s." % (often, when)
         return (carry(f["peak"]) + " " if lone else "") + text
     if row["state"] == "tenu":
-        return "%s sur %d." % ("%d avantage creusé" % f["dug"] if f["dug"] < 2 else "%d avantages creusés" % f["dug"], f["all"])
+        return "Sur %s, %s et %s." % (_pl(f["all"], "avantage pris", "avantages pris"),
+                                      "%d creusé%s" % (f["dug"], "s" if f["dug"] > 1 else "") if f["dug"] else "aucun creusé",
+                                      "%d rendu%s" % (f["lost"], "s" if f["lost"] > 1 else "") if f["lost"] else "aucun rendu")
     if row["cause"] == "inconnue":
         return lead + ", sans cause nette." if f["by"] == "descente" and lead else \
             "%s repartent dans les 3 minutes, sans cause nette." % _of(f["lost"], f["all"], "avantages")
@@ -451,6 +460,11 @@ def _say_objectif(row: dict, f: dict, foe: str) -> str:
         return "%s de %s : %s. C'est le cas pour %s objectifs perdus." % (
             cap(OBJECTIVE.get(kind, "objectif")), fmt_time(t), what,
             "les %d" % f["n"] if f["n"] == f["lost"] else "%d des %d" % (f["n"], f["lost"]))
+    if f.get("ahead"):
+        score = "%s pour ton équipe, %s pour l'autre." % (_pl(f["taken"], "objectif", "objectifs"), f["lost"] or "aucun")
+        return score + (" Tu es en place à temps pour %d sur %d." % (f["there"], f["known"]) if row["state"] == "tenu" else
+                        " Mais tu n'es en place à temps que pour %d sur %d." % (f["there"], f["known"]) if f["there"] else
+                        " Mais tu n'es jamais en place à temps.")
     if row["state"] == "tenu":
         return "En place pour %d des %d objectifs." % (f["there"], f["known"])
     if row["cause"] == "place_perdu":
@@ -458,8 +472,8 @@ def _say_objectif(row: dict, f: dict, foe: str) -> str:
     if row["cause"] == "inferieur":
         return "%d objectifs perdus alors que tu étais là, avec une personne de moins en vie." % f["n"]
     if f["taken"] == f["lost"]:
-        return "%s chacun. Le prochain se joue une minute avant." % _pl(f["taken"], "objectif", "objectifs")
-    return "%s pour ton équipe, %d pour l'autre. Le prochain se joue une minute avant." % (
+        return "%s chacun. Pour prendre le prochain, sois sur place une minute avant." % _pl(f["taken"], "objectif", "objectifs")
+    return "%s pour ton équipe, %d pour l'autre. Pour prendre le prochain, sois sur place une minute avant." % (
         _pl(f["taken"], "objectif", "objectifs") if f["taken"] else "Aucun objectif", f["lost"])
 
 

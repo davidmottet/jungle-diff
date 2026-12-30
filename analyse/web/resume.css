@@ -28,7 +28,7 @@
 .rs-do strong { display: block; }
 .rs-times { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .rs-time { min-height: 44px; min-width: 64px; padding: 6px 14px; border-radius: 10px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.rs-time[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.rs-time[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
 .rs-why { margin-top: 12px; }
 .rs-why > :not(summary) { margin-top: 8px; }
 .rs-page .rs-why p { margin-top: 8px; }
@@ -73,10 +73,21 @@
 .rs-all { margin-top: 6px; }
 .rs-all ol { margin: 6px 0; padding-left: 22px; }
 .rs-all li { padding: 3px 0; }
+.rs-held mark { background: linear-gradient(transparent 12%, color-mix(in srgb, var(--good) 26%, transparent) 12%, color-mix(in srgb, var(--good) 26%, transparent) 92%, transparent 92%); }
+/* La story : une carte dans le fil de la page, jamais collée au bas de l'écran (la barre de Safari flotte dessus) */
+.rs-story { display: flex; align-items: center; gap: 14px; max-width: 440px; padding: 12px 16px; border-radius: 16px; text-decoration: none; color: var(--text);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent); }
+.rs-story:hover { border-color: var(--accent); }
+.rs-play { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
+.rs-play::before { content: ""; margin-left: 4px; border-style: solid; border-width: 9px 0 9px 15px; border-color: transparent transparent transparent var(--on-accent); }
+.rs-tale-text strong { display: block; font-size: 17px; }
+.rs-tale-text span { color: var(--text-2); font-size: 15px; }
 .rs-go { display: flex; flex-wrap: wrap; gap: 10px; }
 .rs-go .button { padding: 11px 20px; font-weight: 600; }
 .rs-more { display: grid; gap: 6px; }
 .rs-more ul { margin: 6px 0; padding-left: 22px; font-size: 15px; }
+.doubt { margin: 22px 0 0; opacity: 0.8; }
 .rs-ghost { display: grid; gap: 12px; padding: 6px 0; }
 .rs-ghost i { height: 18px; border-radius: 5px; background: var(--wash); }
 .rs-ghost i:nth-child(1) { width: 45%; height: 24px; }
@@ -113,19 +124,17 @@
   .rs-go .button { flex: 1 1 100%; text-align: center; }
 }
 
-/* Au téléphone, debout ou couché : une seule colonne qui défile, du texte de 16 px, des cibles de 44 px, et « Revivre la partie »
-   sous le pouce tant que sa place dans la page n'est pas atteinte. */
+/* Au téléphone, debout ou couché : une seule colonne qui défile, du texte de 16 px, des cibles de 44 px. Rien ne colle au bas. */
 @media (max-width: 620px), (max-height: 500px) {
-  .rs-page { display: flex; flex-direction: column; gap: 12px; }
-  .rs-page > *, .rs-page .rs-go .button { flex: none; }
+  .rs-page { gap: 18px; }
   .rs-page .rs-title, .rs-axis h2 { font-size: 22px; }
   .rs-page .rs-sub { margin-top: 2px; line-height: 1.4; }
   .rs-page .rs-missing, .rs-page .small, .rs-page summary, .rs-more ul, .rs-under .rs-caption { font-size: 16px; }
   .rs-page summary { min-height: 44px; }
-  .rs-axis { padding: 12px 14px; }
-  .rs-page .rs-kicker { margin-bottom: 2px; }
-  .rs-page .rs-reason { margin-top: 6px; font-size: 16px; line-height: 1.4; }
-  .rs-page .rs-do { margin-top: 8px; padding-top: 8px; font-size: 16px; line-height: 1.4; }
+  .rs-axis { padding: 16px; }
+  .rs-page .rs-kicker { margin-bottom: 5px; }
+  .rs-page .rs-reason { margin-top: 10px; font-size: 16px; line-height: 1.45; color: color-mix(in srgb, var(--text) 78%, var(--text-2)); }
+  .rs-page .rs-do { margin-top: 12px; padding-top: 12px; font-size: 16px; line-height: 1.45; }
   .rs-times { margin-top: 10px; }
   .rs-why { margin-top: 4px; }
   .rs-page a.rule-link, .rs-links a, .rs-two li > :last-child { display: inline-grid; align-content: center; min-height: 44px; }
@@ -134,11 +143,11 @@
   .rs-under button { min-height: 44px; }
   .rs-who button { min-height: 44px; font-size: 16px; }
   .rs-map .map-wrap { max-width: min(100%, 560px, max(200px, calc(100vh - 90px))); }
-  .rs-go { display: contents; }
+  .rs-story { max-width: none; }
+  .rs-tale-text strong, .rs-tale-text span { font-size: 16px; }
   .rs-go .button { display: grid; place-items: center; min-height: 48px; }
-  .rs-story { position: sticky; z-index: 12; bottom: calc(8px + env(safe-area-inset-bottom)); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); }
 }
-/* Couché : l'axe et la carte côte à côte, le bouton du côté du pouce droit. */
+/* Couché : l'axe et la carte côte à côte. */
 @media (min-width: 621px) and (max-height: 500px) {
   .rs-hero { grid-template-columns: minmax(0, 1fr) minmax(200px, 33%); }
   .rs-scene { border-left: 1px solid var(--border); border-top: 0; }
@@ -147,6 +156,5 @@
   .rs-page .rs-do strong { display: inline; }
   .rs-page .rs-reason, .rs-page .rs-do { margin-top: 5px; line-height: 1.35; }
   .rs-page .rs-do { padding-top: 5px; }
-  .rs-page { gap: 8px; }
-  .rs-page .rs-go .button { align-self: flex-end; min-width: 220px; }
+  .rs-page { gap: 10px; }
 }

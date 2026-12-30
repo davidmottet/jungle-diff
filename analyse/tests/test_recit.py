@@ -67,8 +67,9 @@ def test_a_loss_shows_something_good_and_a_win_something_to_work_on(games):
         assert [r["label"] for r in last] == ["À garder", "À travailler", "La prochaine fois"] and last[2]["tone"] == "next"
         only_even = recit.build(a, d, dict(AXES, good=[]))["slides"][-1]["lines"]
         assert only_even[0] == {"tone": "even", "label": "À égalité", "text": "Autant de morts."}
-        more = recit.build(a, dict(d, win=True), dict(AXES, main=dict(AXES["main"], more=True)))["slides"][-1]["lines"]
-        assert more[1]["label"] == "Pour aller plus haut"
+        held = dict(AXES["main"], more=True, do={"text": "Refais tes camps.", "label": "Pour aller plus haut"})
+        more = recit.build(a, dict(d, win=True), dict(AXES, main=held))["slides"][-1]["lines"]
+        assert [r["label"] for r in more] == ["À garder", "Pour aller plus haut"]
 
 
 def test_the_point_to_work_on_is_shown_on_the_map(games):

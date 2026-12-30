@@ -144,6 +144,16 @@ def test_grubs_taken_together_are_one_objective():
     assert [(o["count"], o["ours"], o["taken"]) for o in m] == [(3, False, 1), (1, True, 1)]
 
 
+def test_grubs_split_evenly_belong_to_nobody():
+    """Une larve chacun, même si l'autre équipe prend la dernière : ni pris, ni perdu, et rien à travailler."""
+    rows = [(500, "Horde", "blue", ME), (506, "Horde", "red", RIVAL), (900, "Dragon", "blue", ME)]
+    run = Scene(me=clear(90) + [(400, 960, _near(BARON, 500))], rival=THEIRS, objectives=rows).run()
+    m = run["measures"]["teams"]["blue"]["objectives"]
+    assert [(o["ours"], o["shared"]) for o in m] == [(False, True), (True, False)]
+    scene = next(s for s in run["scenes"]["list"] if s["id"] == "o0") if any(s["id"] == "o0" for s in run["scenes"]["list"]) else None
+    assert scene is None or (scene["title"] == "Larves du Néant partagées" and scene["tone"] != "bad")
+
+
 def test_a_faster_game_mode_silences_the_camps():
     run = Scene(me=clear(90), rival=THEIRS, objectives=[(700, "Baron", "red", RIVAL)]).run()
     assert run["measures"]["rhythm"] == "rapide"

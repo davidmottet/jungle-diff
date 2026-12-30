@@ -412,6 +412,8 @@ Au moins 25 s sans camp, sans lane, sans base, sans combat ni objectif, et sans 
 
 Si ton icône n'est pas visible à ce moment-là, la page dit qu'elle ne sait pas. Un objectif que personne ne prend n'apparaît nulle part dans les données.
 
+Des larves prises à égalité, une chacun, ne comptent pour personne.
+
 ### Comment sait-on que l'autre jungler est passé derrière toi ?
 
 Un allié tombe, et le jeu dit que l'autre jungler l'a tué ou a aidé. Si tu étais à moins de 2 500 unités dans les 45 s d'avant, et que tu es parti depuis plus de 5 s, c'est compté. Les autres cas ne sont pas un reproche.
@@ -433,7 +435,7 @@ Une partie de moins de 10 minutes, une icône trop peu vue, ou un mode de jeu pl
 | 3. Choisir tes ganks | Au moins 3 passages sans élimination ou où tu meurs avant 14:00, et 60 % de tes passages | Au moins 3 passages, la moitié paye |
 | 4. Rester en vie | Au moins 2 morts de plus que l'autre jungler, et plus de 3 | 2 de moins, et moins de 6 |
 | 5. Transformer ton avance | Au moins 2 avantages rendus avec un fait précis à côté, ou ton plus haut fond de moitié | La moitié creusés, un tiers rendus au plus |
-| 6. Être là pour l'objectif | 2 objectifs perdus alors que tu étais loin, en retard, ou que tu attendais de réapparaître | En place pour deux objectifs sur trois, et autant de pris que de perdus |
+| 6. Être là pour l'objectif | 2 objectifs perdus alors que tu étais loin, en retard, ou que tu attendais de réapparaître | En place pour deux objectifs sur trois, et autant de pris que de perdus ; un sur deux suffit si ton équipe en prend au moins 2 de plus |
 | 7. Suivre l'autre jungler | 2 fois, il arrive après ton départ et un allié tombe, avant 14:00 | Au moins 3 passages, et il ne passe jamais derrière |
 
 Entre les deux, l'étape est à égalité. Si la mesure manque, la page dit pourquoi au lieu de deviner.
@@ -461,6 +463,8 @@ Faire jeu égal avec l'autre jungler, ça tient ton rang, ça ne le fait pas mon
 Non. Pour un dragon perdu, le conseil change selon que tu attendais de réapparaître, que tu étais loin, en retard, en moins grand nombre, ou en place.
 
 Une raison n'est donnée que si un fait daté la montre. Sinon la page garde le constat, et le conseil est écrit « À essayer ».
+
+Rien à travailler ? L'axe est la première étape à égalité. Si tout est tenu, ou qu'il ne reste qu'un passage de l'autre jungler derrière toi, la page dit « Réussi cette fois » et donne de quoi aller plus haut.
 
 ### Comment l'axe change-t-il d'une partie à l'autre ?
 
