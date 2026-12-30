@@ -120,14 +120,16 @@ async function renderSiteHome() {
       bits.push(m.won ? plural(m.won, "moment clé gagné", "moments clés gagnés") + (m.lost ? ", " + m.lost
           + (m.lost > 1 ? " perdus" : " perdu") : "") : plural(m.lost, "moment clé perdu", "moments clés perdus"));
     }
-    return h("div", {class: "session"},
+    return h("div", {class: "session" + (g.win === true ? " won" : g.win === false ? " lost" : "")},
       g.champion ? face(g.id, g.champion, g.champion_name) : h("span", {class: "face", "aria-hidden": "true",
           text: "–"}),
       h("div", {}, h("div", {class: "session-title"}, h("a", {class: "game-link", href: "#/d/" + g.id, text: name}),
           result ? h("span", {class: "verdict"}, h("span", {class: "mark " + result[0], "aria-hidden": "true",
               text: result[1]}), result[2]) : null,
           known(g.kills) ? h("span", {class: "kda", title: "éliminations / morts / assistances",
-              text: g.kills + " / " + g.deaths + " / " + g.assists}) : null,
+              "aria-label": g.kills + " éliminations, " + g.deaths + " morts, " + g.assists + " assistances", role: "img"},
+              h("span", {class: "k", text: g.kills}), " / ", h("span", {class: "d", text: g.deaths}), " / ",
+              h("span", {class: "a", text: g.assists})) : null,
           TAGS[g.analysis] ? h("span", {class: "tag" + (g.analysis === "failed" ? "" : " br-live"),
               text: TAGS[g.analysis]}) : null,
           g.simulated ? h("span", {class: "tag", text: "partie simulée"}) : null),
