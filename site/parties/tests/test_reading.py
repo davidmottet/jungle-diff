@@ -115,7 +115,8 @@ class Isolation(SiteTest):
         self.assertIs(Game.objects.get(pk=self.pk).win, True)
 
     def test_every_route_is_closed_without_login(self):
-        public = {"connexion/", "deconnexion/", "sante/", "api/v1/ping", "api/v1/games"}
+        public = {"connexion/", "deconnexion/", "sante/", "api/v1/ping", "api/v1/games", "api/v1/delier",
+                  "api/v1/appairage/", "api/v1/appairage/attente/"}
         seen = 0
         for entry in get_resolver().url_patterns:
             self.assertIsInstance(entry, URLPattern)

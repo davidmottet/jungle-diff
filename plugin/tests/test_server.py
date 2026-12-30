@@ -3,6 +3,7 @@ from __future__ import annotations
 import http.client
 import json
 import re
+import socket
 import threading
 import time
 
@@ -359,3 +360,16 @@ def test_two_pages_read_a_replay_once(running, monkeypatch):      # noqa: F811
     for t in threads:
         t.join()
     assert len(calls) == len(set(calls)) == 2
+
+
+def test_opening_never_asks_the_network_for_a_name(monkeypatch):
+    """Sur un Mac dont le réseau ne répond pas, chercher le nom de la machine retient l'ouverture de longues secondes."""
+    def asked(*args):
+        raise AssertionError("recherche d'un nom sur le réseau")
+    for name in ("getfqdn", "gethostbyaddr", "gethostbyname"):
+        monkeypatch.setattr(socket, name, asked)
+    httpd = server.listen(server.App(demo=True), 18795)
+    try:
+        assert httpd.server_address[0] == "127.0.0.1"
+    finally:
+        httpd.server_close()

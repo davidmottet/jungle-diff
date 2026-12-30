@@ -546,7 +546,7 @@ Le débrief, lui, reste jusqu'à ce que tu le supprimes. Sans les images, l'anal
 
 Le numéro sert à reconnaître une partie déjà envoyée. Il suffit aussi à retrouver cette partie chez Riot, avec les pseudos des dix joueurs : ne donne pas une copie de ton site à n'importe qui.
 
-Rien ne part tant que tu n'as pas collé un code de connexion dans l'appli.
+Rien ne part tant que tu n'as pas relié l'appli à ton site.
 
 ### Et si je supprime une partie ?
 

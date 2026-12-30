@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Installer l'appli · Jungle Diff{% endblock %}
+{% block content %}<h1>Installe l'appli</h1>
+<p class="muted">Elle filme tes replays et les envoie ici. Tes débriefs, eux, se lisent sur ce site.</p>
+<ol class="big-steps">
+  <li class="card">
+    <h2>Télécharge-la</h2>
+    <p>Pour l'instant, il faut un Mac avec macOS 14 ou plus récent.{% if not direct %} La page qui s'ouvre dit quel fichier
+    prendre.{% endif %}</p>
+    <p><a class="button primary" href="{{ download }}" rel="noreferrer">Télécharger l'appli</a></p>
+  </li>
+  <li class="card">
+    <h2>Ouvre-la</h2>
+    <p>Glisse-la dans Applications, puis ouvre-la. La première fois, macOS la bloque :
+    <a href="{{ guide }}" rel="noreferrer">voici comment l'autoriser</a>.</p>
+  </li>
+  <li class="card">
+    <h2>Relie-la à ton compte</h2>
+    <p>L'appli et ce site montrent le même code. Tu cliques sur « Autoriser », et c'est tout.</p>
+    <p><a class="button primary" href="{{ link }}">Relier l'appli</a></p>
+    <p class="small muted">Rien ne s'ouvre ? Écris cette adresse dans l'appli : <strong class="address">{{ address }}</strong></p>
+  </li>
+</ol>{% endblock %}

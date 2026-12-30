@@ -1,0 +1,147 @@
+# Fabrique « Jungle Diff.app » sur de vrais Mac de GitHub, l'ouvre avec un replay simulé, et la garde en pièce jointe.
+# Rien n'est publié tout seul, et rien n'a besoin d'un secret. Ce que fait chaque fichier : plugin/paquet/README.md.
+name: Appli Mac
+
+on:
+  pull_request:
+    paths:
+      - "plugin/**"
+      - ".github/workflows/appli.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appli-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  tests:
+    name: Tests du plugin sur Mac
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1        # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0    # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Installer les bibliothèques, versions et empreintes vérifiées
+        run: bash plugin/paquet/installer.sh
+      - name: Lancer les tests du plugin
+        run: python -m pytest plugin/tests -p no:cacheprovider --durations=10
+
+  appli:
+    name: Appli pour Mac ${{ matrix.puce }}
+    strategy:
+      fail-fast: false                  # une puce qui échoue n'empêche pas de voir ce que donne l'autre
+      matrix:
+        include:
+          - puce: Apple
+            machine: macos-15
+            processeur: arm64
+          - puce: Intel
+            machine: macos-15-intel
+            processeur: x86_64
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 40
+    env:
+      # Vrai seulement le jour où un certificat existe, à la main et sur « main » : rien d'autre n'y touche jamais.
+      SIGNER: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && secrets.MAC_CERTIFICAT != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1        # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0    # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Vérifier que ce Mac a bien la puce attendue
+        run: |
+          python -c 'import platform, sys; print(sys.version, platform.mac_ver()[0], platform.machine()); sys.exit(platform.machine() != "${{ matrix.processeur }}")'
+      - name: Installer les bibliothèques, versions et empreintes vérifiées
+        run: bash plugin/paquet/installer.sh
+
+      - name: Préparer le certificat (sauté tant qu'il n'y en a pas)
+        if: env.SIGNER == 'true'
+        env:
+          MAC_CERTIFICAT: ${{ secrets.MAC_CERTIFICAT }}
+          MAC_CERTIFICAT_MOT_DE_PASSE: ${{ secrets.MAC_CERTIFICAT_MOT_DE_PASSE }}
+        run: bash plugin/paquet/signer.sh certificat
+
+      - name: Fabriquer l'appli
+        run: python -m PyInstaller --noconfirm --distpath dist --workpath build plugin/paquet/jungle-diff.spec
+      - name: Relire l'appli (puce, version de macOS, bibliothèques)
+        run: python plugin/paquet/controle.py "dist/Jungle Diff.app" ${{ matrix.processeur }}
+      - name: Vérifier la signature
+        run: |
+          codesign --verify --deep --strict --verbose=2 "dist/Jungle Diff.app"
+          codesign --display --requirements - --verbose=2 "dist/Jungle Diff.app"
+
+      - name: Fabriquer l'image disque
+        run: |
+          version="$(python -c 'import sys; sys.path.insert(0, "plugin"); import jungledebrief; print(jungledebrief.__version__)')"
+          # Hors de « main », le code n'a peut-être été relu par personne : le fichier le dit dans son nom.
+          if [ "$GITHUB_REF" != refs/heads/main ]; then version="$version-essai"; fi
+          image="Jungle-Diff-$version-${{ matrix.puce }}.dmg"
+          python -m dmgbuild -s plugin/paquet/image_disque.py -D app="dist/Jungle Diff.app" "Jungle Diff" "$image"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Signer l'image et la faire vérifier par Apple (sauté tant qu'il n'y a pas de certificat)
+        if: env.SIGNER == 'true'
+        env:
+          MAC_COMPTE_APPLE: ${{ secrets.MAC_COMPTE_APPLE }}
+          MAC_EQUIPE: ${{ secrets.MAC_EQUIPE }}
+          MAC_MOT_DE_PASSE_NOTAIRE: ${{ secrets.MAC_MOT_DE_PASSE_NOTAIRE }}
+        run: bash plugin/paquet/signer.sh notarier "$IMAGE"
+
+      - name: Installer depuis l'image disque, comme tu le ferais
+        run: |
+          mkdir -p "$RUNNER_TEMP/image"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" "$IMAGE"
+          ls -la "$RUNNER_TEMP/image"
+          ditto "$RUNNER_TEMP/image/Jungle Diff.app" "/Applications/Jungle Diff.app"
+          hdiutil detach "$RUNNER_TEMP/image" || hdiutil detach -force "$RUNNER_TEMP/image"
+          rm -rf dist build             # il ne reste qu'une copie : c'est elle que macOS doit ouvrir
+          codesign --verify --deep --strict "/Applications/Jungle Diff.app"
+      - name: Ouvrir l'appli et lui faire faire tout le parcours (replay et site simulés)
+        run: python plugin/paquet/essai.py "/Applications/Jungle Diff.app" --traces traces
+      - name: Mesurer la recherche de nom réseau que l'appli évite (ecoute.py)
+        run: python -c 'import socket, time; t = time.monotonic(); socket.getfqdn("127.0.0.1"); print("%.1f s" % (time.monotonic() - t))'
+      - name: Écrire l'empreinte SHA-256
+        run: |
+          shasum -a 256 "$IMAGE" | tee "$IMAGE.sha256"
+          { echo "### $IMAGE"; echo; echo "SHA-256 : \`$(cut -d ' ' -f 1 "$IMAGE.sha256")\`"; echo
+            if [ "$SIGNER" = true ]; then echo "Signée et vérifiée par Apple."; else echo "Sans signature d'Apple : voir plugin/INSTALLER.md."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Garder l'image disque
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          path: ${{ env.IMAGE }}
+          archive: false                # le fichier lui-même, pas un zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Garder son empreinte
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          path: ${{ env.IMAGE }}.sha256
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - name: Garder le journal et les images de l'écran, même en cas d'échec
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: essai-${{ matrix.puce }}
+          path: traces
+          if-no-files-found: warn
+          retention-days: 7

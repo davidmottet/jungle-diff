@@ -1,0 +1,19 @@
+JUNGLE DIFF : LA PREMIÈRE OUVERTURE
+
+1. Glisse Jungle Diff dans le dossier Applications, puis ouvre-la depuis ce dossier.
+
+2. macOS refuse de l'ouvrir. C'est normal : l'appli n'est pas signée par un compte
+   payant d'Apple, donc Apple ne l'a pas vérifiée. Clique sur « Terminé ».
+   Ne la mets pas à la corbeille.
+
+3. Ouvre Réglages Système, puis « Confidentialité et sécurité ».
+   Descends jusqu'à « Sécurité ». À côté du nom de Jungle Diff, clique sur
+   « Ouvrir quand même », donne ton mot de passe, puis confirme.
+   Ce bouton reste là environ une heure après l'essai. S'il a disparu,
+   essaie d'ouvrir l'appli encore une fois.
+
+Fais-le seulement si tu as pris ce fichier sur la page officielle du projet.
+Dans le doute, n'ouvre pas l'appli.
+
+Ensuite, l'appli s'ouvre d'un double-clic. À la prochaine version, il faudra
+sans doute refaire ces gestes, et redonner l'autorisation de voir l'écran.

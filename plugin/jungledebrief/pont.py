@@ -46,6 +46,12 @@ def _need(name: str):
     return found
 
 
+def close() -> None:
+    """La petite appli ne montre aucun résultat : elle se passe de l'analyse, même quand le dossier est là."""
+    global _modules
+    _modules = {}
+
+
 def present() -> bool:
     return bool(_load())
 

@@ -26,10 +26,14 @@ from .releve import uid_for
 
 PING_TIMEOUT = 10.0
 SEND_TIMEOUT = 90.0
+UNLINK_S = 5.0                          # « Délier » : le temps laissé au site pour retirer cet ordinateur, pas plus
 MAX_ANSWER = 4_000_000
 RETRY_S = (5.0, 30.0, 120.0, 600.0)     # délais avant de réessayer quand le site ne répond pas
 RETRY_AFTER_MAX = 3600.0
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
+OLD_APP = "plugin_old"                  # le site ne lit plus ce que cette version envoie
+#: tant que rien n'a changé de ton côté, les parties suivantes seraient refusées de la même façon
+STOPS = ("refused", "account", OLD_APP)
 
 TOKEN_RE = re.compile(r"^jd_[A-Za-z0-9_-]{43}$")
 ANY_TOKEN_RE = re.compile(r"jd_[A-Za-z0-9_-]{8,}")
@@ -54,6 +58,20 @@ def parse_code(code: str) -> tuple[str, str]:
     address, sep, token = text.partition("#")
     if not sep or not TOKEN_RE.match(token):
         raise SyncError(wrong)
+    return _address(address, wrong, "ton code circulerait"), token
+
+
+def site_address(text: str) -> str:
+    """« mon-site.exemple » ou « https://mon-site.exemple/ » → l'adresse du site, sans rien derrière."""
+    text = "".join(str(text or "").split())
+    if text and "://" not in text:              # sur cet ordinateur, un site d'essai n'a pas de certificat
+        text = ("http://" if text.partition("/")[0].partition(":")[0].lower() in LOCAL_HOSTS else "https://") + text
+    return _address(text, "Ce n'est pas l'adresse d'un site. Recopie-la telle que ton navigateur l'affiche, par exemple "
+                          "https://mon-site.fr", "ta connexion circulerait")
+
+
+def _address(address: str, wrong: str, what: str) -> str:
+    """Seulement https (ou cet ordinateur), un nom d'hôte et un port : ni compte, ni chemin, ni question."""
     try:
         parts = urlsplit(address)
         port = parts.port
@@ -61,11 +79,11 @@ def parse_code(code: str) -> tuple[str, str]:
         raise SyncError(wrong) from None
     host = (parts.hostname or "").lower()
     if parts.scheme not in ("https", "http") or not HOST_RE.match(host) or parts.username is not None \
-            or parts.password is not None or parts.path not in ("", "/") or parts.query:
+            or parts.password is not None or parts.path not in ("", "/") or parts.query or parts.fragment:
         raise SyncError(wrong)
     if parts.scheme == "http" and host not in LOCAL_HOSTS:
-        raise SyncError("L'adresse du site doit commencer par https:// : sans ça, ton code circulerait en clair.")
-    return "%s://%s%s" % (parts.scheme, host, ":%d" % port if port else ""), token
+        raise SyncError("L'adresse du site doit commencer par https:// : sans ça, %s en clair." % what)
+    return "%s://%s%s" % (parts.scheme, host, ":%d" % port if port else "")
 
 
 def site_path() -> str:
@@ -146,6 +164,8 @@ def _read(resp, limit: int, deadline: float) -> bytes:
             raise socket.timeout("trop long")
         chunk = resp.read1(65536) if hasattr(resp, "read1") else resp.read(65536)
         if not chunk:
+            if getattr(resp, "length", None):    # la ligne s'est coupée au milieu de la réponse : ce n'est pas un refus
+                raise http.client.IncompleteRead(b"", resp.length)
             return b"".join(out)
         size += len(chunk)
         if size > limit:
@@ -154,26 +174,33 @@ def _read(resp, limit: int, deadline: float) -> bytes:
         out.append(chunk)
 
 
-def _answer_error(resp) -> str:
+def _answer_error(resp) -> tuple[str, bool]:
+    """(ce que le site a écrit, le site trouve-t-il cette appli trop ancienne ?)"""
     try:
         data = json.loads(_read(resp, 65536, time.monotonic() + PING_TIMEOUT).decode("utf-8"))
-        return str(data.get("error") or "") if isinstance(data, dict) else ""
+        said = str(data.get("error") or "") if isinstance(data, dict) else ""
+        return said, "trop ancien" in said or isinstance(data, dict) and data.get("code") == OLD_APP
     except Exception:
-        return ""
+        return "", False
 
 
 def _http_error(e: urllib.error.HTTPError, token: str) -> SyncError:
-    status, said = e.code, clean_text(_answer_error(e), token)
+    status = e.code
+    said, old = _answer_error(e)
+    said = clean_text(said, token)
+    if status == 426 or old and 400 <= status < 500:
+        return SyncError("Le site demande une version plus récente de l'appli. Mets-la à jour, puis renvoie la partie.",
+                         status, kind=OLD_APP)
     if 300 <= status < 400:
-        return SyncError("Le site renvoie vers une autre adresse. Crée un nouveau code de connexion depuis son adresse "
-                         "définitive et colle-le ici.", status)
+        return SyncError("Le site renvoie vers une autre adresse. Ouvre-le dans ton navigateur, puis relie cet ordinateur "
+                         "à nouveau avec l'adresse qui s'affiche.", status)
     if status == 401:
         return SyncError("Le site ne reconnaît plus ton code de connexion (il a peut-être été révoqué). Crée un "
                          "nouveau code sur le site et colle-le ici.", status, kind="refused")
     if status == 413:
         return SyncError("Le site n'a pas pris cette partie : %s" % (said or "elle est trop lourde pour lui."), status)
     if status == 403 and said:                  # compte pas encore prêt : c'est à toi d'agir sur le site
-        return SyncError(said, status, kind="refused")
+        return SyncError(said, status, kind="account")
     if status == 429 or status == 408:
         try:
             after = max(1.0, min(RETRY_AFTER_MAX, float(e.headers.get("Retry-After"))))
@@ -191,15 +218,20 @@ def _http_error(e: urllib.error.HTTPError, token: str) -> SyncError:
                      "nouveau code." % status, status)
 
 
-def request(site: dict, method: str, path: str, body: bytes | None = None, timeout: float = PING_TIMEOUT) -> dict:
-    """Une requête au site, réponse JSON. Toute erreur ressort en SyncError, sans jamais citer le jeton."""
-    url, token = site["url"], site["token"]
+def request(site: dict, method: str, path: str, body: bytes | None = None, timeout: float = PING_TIMEOUT,
+            packed: bool = True) -> dict:
+    """Une requête au site, réponse JSON. Toute erreur ressort en SyncError, sans jamais citer le jeton.
+
+    Sans jeton dans `site`, rien n'est présenté au site (demande pour relier cet ordinateur). `packed` : corps en gzip."""
+    url, token = site["url"], site.get("token")
     req = urllib.request.Request(url + path, data=body, method=method, headers={
         "User-Agent": "JungleDiff/" + __version__, "Accept": "application/json"})
-    req.add_unredirected_header("Authorization", "Bearer " + token)
+    if token:
+        req.add_unredirected_header("Authorization", "Bearer " + token)
     if body is not None:
         req.add_header("Content-Type", "application/json")
-        req.add_header("Content-Encoding", "gzip")
+        if packed:
+            req.add_header("Content-Encoding", "gzip")
     down = "Je n'arrive pas à joindre le site. Vérifie qu'il est allumé et que ce Mac est connecté au bon réseau."
     try:
         with _opener(url).open(req, timeout=timeout) as resp:
@@ -235,6 +267,22 @@ def ping(site: dict) -> dict:
     return data
 
 
+def unlink(site: dict) -> bool:
+    """Demande au site de retirer cet ordinateur. À part : chercher l'adresse d'un site éteint peut prendre plus longtemps
+    que le délai d'une requête."""
+    done = []
+
+    def ask() -> None:
+        try:
+            done.append(request(site, "POST", "/api/v1/delier", b"{}", UNLINK_S, packed=False).get("ok") is True)
+        except SyncError as e:
+            done.append(e.status == 401)        # il ne connaît déjà plus ce jeton
+    thread = threading.Thread(target=ask, name="delier", daemon=True)
+    thread.start()
+    thread.join(UNLINK_S)
+    return done == [True]
+
+
 # ----------------------------------------------------------------- empreinte
 def content_key(meta: dict) -> str:
     """Change dès que la partie est relue, complétée, ou racontée du point de vue d'un autre joueur."""
@@ -256,28 +304,33 @@ class Outbox:
     """Les débriefs à envoyer, l'un après l'autre, en tâche de fond.
 
     `host` fournit ce que l'appli sait faire : session_dir(sid), portrait(sid, champion), busy(sid) (capture ou
-    analyse en cours).
+    analyse en cours). `small` : la petite appli, qui n'a que ça à faire. Tout part, même quand on ne sait pas quel
+    joueur tu es : ça se choisit sur le site.
     """
 
-    def __init__(self, host, demo: bool = False):
-        self.host, self.demo = host, demo
+    def __init__(self, host, demo: bool = False, small: bool = False):
+        self.host, self.demo, self.small = host, demo, small
         self._cond = threading.Condition()
         self._queue: list[str] = []
         self._current: str | None = None
         self._tries: dict[str, int] = {}
         self._resume = 0.0                      # pas d'envoi avant cet instant (le site ne répond pas)
         self._error: str | None = None
+        self._kind = ""                         # d'où vient cette erreur : voir trouble()
         self._thread: threading.Thread | None = None
         self._site_lock = threading.Lock()
 
     # -- connexion
-    def connect(self, code: str) -> dict:
+    def connect(self, code: str, still=lambda: True) -> dict:
+        """`still` : est-ce toujours voulu ? Demandé une fois que le site a répondu, ce qui peut prendre du temps."""
         try:
             url, token = parse_code(code)
             site = {"url": url, "token": token}
             who = ping(site)
         except SyncError as e:
-            return {"ok": False, "error": str(e)}
+            return {"ok": False, "error": str(e), "retry": e.retry, "kind": e.kind}
+        if not still():
+            return {"ok": False, "error": "Abandonné : rien n'est relié."}
         site.update({"user": clean_text(who.get("user"), token, 60), "device": clean_text(who.get("device"), token, 60),
                      "auto": True, "connected_at": time.time(), "last_sent": None})
         with self._site_lock:
@@ -286,7 +339,7 @@ class Outbox:
         if moved:                               # ce qui attendait était demandé pour l'autre site
             self._drop_queue()
         with self._cond:
-            self._error, self._resume = None, 0.0
+            self._error, self._kind, self._resume = None, "", 0.0
             self._tries.clear()
         self._reconcile(site)
         self.resume()
@@ -297,6 +350,9 @@ class Outbox:
         return sum(1 for info in self.view(self._metas()).values() if info["state"] in TO_SEND)
 
     def disconnect(self) -> dict:
+        """Oublie le site ici d'abord, puis lui demande de retirer cet ordinateur. `told` : il l'a fait (vrai s'il n'y avait
+        rien à retirer). Un site muet ou trop ancien ne bloque rien : le jeton est déjà effacé d'ici."""
+        site = load_site()
         with self._site_lock:
             for path in (site_path(), site_path() + ".tmp"):
                 try:
@@ -304,12 +360,12 @@ class Outbox:
                 except FileNotFoundError:
                     pass
         self._drop_queue()
-        return {"ok": True, "site": self.state()}
+        return {"ok": True, "site": self.state(), "told": site is None or unlink(site)}
 
     def _drop_queue(self) -> None:
         with self._cond:
             waiting, self._queue = self._queue, []
-            self._error, self._resume = None, 0.0
+            self._error, self._kind, self._resume = None, "", 0.0
             self._cond.notify_all()
         for sid in waiting:
             self._note(sid, pending=False)
@@ -345,6 +401,42 @@ class Outbox:
                     "waiting": waiting, "error": self._error,
                     "retry_in": int(pause) + 1 if waiting and pause > 0 else None}
 
+    def trouble(self) -> str | None:
+        """Ce qui empêche les envois : « refused » (compte délié), « account » (compte à compléter), « plugin_old » (appli
+        trop ancienne), « down » (site injoignable), « other » (cette partie-là) ; None si tout va bien."""
+        with self._cond:
+            return (self._kind or "other") if self._error else None
+
+    def message(self) -> str | None:
+        with self._cond:
+            return self._error
+
+    def there(self, timeout: float = PING_TIMEOUT) -> dict[str, str] | None:
+        """Les parties que le site a déjà : empreinte → adresse. None s'il n'a pas répondu ; le problème est alors noté
+        s'il demande que tu fasses quelque chose."""
+        site = load_site()
+        if not site:
+            return None
+        try:
+            games = request(site, "GET", "/api/v1/games", timeout=timeout).get("games")
+        except SyncError as e:
+            if e.kind in STOPS:
+                with self._cond:
+                    self._error, self._kind = str(e), e.kind
+            return None
+        with self._cond:                        # il répond et reconnaît cet ordinateur : ce n'est plus le problème
+            if self._kind in STOPS and self._kind != OLD_APP:
+                self._error, self._kind = None, ""
+        return {str(g["uid"]): "%s/#/d/%s" % (site["url"], g["id"]) for g in games or []
+                if isinstance(g, dict) and g.get("uid") and UUID_RE.match(str(g.get("id") or ""))} \
+            if isinstance(games, list) else None
+
+    def left(self) -> list[str]:
+        """Les parties demandées qui ne sont pas encore arrivées, y compris celles qu'on a cessé d'essayer d'envoyer."""
+        site = load_site()
+        return [sid for sid in self._metas() for rec in [self._record(sid)]
+                if site and rec.get("pending") and rec.get("site") == site["url"]]
+
     # -- suivi de chaque débrief
     def _record(self, sid: str) -> dict:
         d = self.host.session_dir(sid)
@@ -363,6 +455,9 @@ class Outbox:
     def allowed(self, meta: dict, site: dict) -> bool:
         """Une partie simulée ne part jamais, sauf en mode test vers un site qui tourne sur ce Mac."""
         return not meta.get("simulated") or (self.demo and is_local(site["url"]))
+
+    def _ready(self, meta: dict) -> bool:
+        return self.small or me_known(meta)
 
     def view(self, metas: dict[str, dict]) -> dict[str, dict | None]:
         """État d'envoi de chaque débrief. `metas` : identifiant → meta.json, les plus récents d'abord."""
@@ -385,7 +480,7 @@ class Outbox:
                 info["state"] = "sending"
             elif sid in queue:
                 info["state"] = "waiting"
-            elif not me_known(meta):
+            elif not self._ready(meta):
                 info["state"] = "no_me"
             elif uid in newest:
                 info["state"] = "older"         # partie capturée à nouveau depuis : c'est l'autre débrief qui compte
@@ -395,7 +490,7 @@ class Outbox:
                 info["state"] = "sent" if rec.get("key") == content_key(meta) else "changed"
             else:
                 info["state"] = "new"
-            if me_known(meta):
+            if self._ready(meta):
                 newest.add(uid)
             out[sid] = info
         return out
@@ -438,7 +533,7 @@ class Outbox:
             return {"ok": False, "error": "Cette capture n'est pas prête à partir : l'analyse n'est pas finie."}
         if not self.allowed(meta, site):
             return {"ok": False, "error": "Une partie simulée ne part pas sur le site."}
-        if not me_known(meta):
+        if not self._ready(meta):
             return {"ok": False, "error": "Choisis d'abord ton joueur dans cette partie."}
         if self._superseded(sid, meta):
             return {"ok": False, "error": "Tu as capturé cette partie à nouveau depuis : envoie la dernière "
@@ -469,16 +564,16 @@ class Outbox:
     def _superseded(self, sid: str, meta: dict) -> bool:
         """La même partie a-t-elle un débrief plus récent ? Le site n'en garde qu'un par partie."""
         uid = uid_for(sid, meta)
-        return any(name > sid and m.get("status") == "done" and me_known(m) and uid_for(name, m) == uid
+        return any(name > sid and m.get("status") == "done" and self._ready(m) and uid_for(name, m) == uid
                    for name, m in self._metas().items())
 
     def after_analysis(self, sid: str) -> None:
         """Une analyse vient d'aboutir : elle part toute seule si l'envoi automatique est activé."""
         site, d = load_site(), self.host.session_dir(sid)
-        if not site or not site.get("auto") or not d:
+        if not site or not self._auto(site) or not d:
             return
         meta = settings.read_json(os.path.join(d, "meta.json"))
-        if isinstance(meta, dict) and self.allowed(meta, site) and me_known(meta) and not self._superseded(sid, meta):
+        if isinstance(meta, dict) and self.allowed(meta, site) and self._ready(meta) and not self._superseded(sid, meta):
             self._enqueue([sid])
 
     def on_its_way(self, sid: str) -> bool:
@@ -489,12 +584,13 @@ class Outbox:
     def resume(self) -> None:
         """Au démarrage : reprend les envois interrompus par la fermeture de l'appli."""
         site = load_site()
-        if not site or not site.get("auto"):
+        if not site or not self._auto(site):
             return
-        for sid in reversed(list(self._metas())):
-            rec = self._record(sid)
-            if rec.get("pending") and rec.get("site") == site["url"]:
-                self.after_analysis(sid)
+        for sid in reversed(self.left()):
+            self.after_analysis(sid)
+
+    def _auto(self, site: dict) -> bool:
+        return self.small or bool(site.get("auto"))
 
     def _enqueue(self, sids: list[str], now: bool = False) -> None:
         if not sids:
@@ -506,7 +602,7 @@ class Outbox:
             self._note(sid, pending=True, error=None, site=(site or {}).get("url"), **fresh)
         with self._cond:
             if now:
-                self._resume, self._error = 0.0, None
+                self._resume, self._error, self._kind = 0.0, None, ""
             for sid in sids:
                 self._tries.pop(sid, None)
                 if sid not in self._queue:
@@ -577,22 +673,25 @@ class Outbox:
             self._current = None
             if error is None:
                 self._tries.pop(sid, None)
-                self._error = None if not self._queue else self._error
+                if not self._queue:
+                    self._error, self._kind = None, ""
             else:
                 self._error = str(error)
+                self._kind = error.kind or ("down" if error.retry else "")
                 # Le site qui demande d'attendre n'est pas en panne : ça ne compte pas comme un essai raté.
                 tries = self._tries[sid] = self._tries.get(sid, 0) + (0 if error.status == 429 else 1)
                 if not self._wanted(sid):       # déconnexion, ou autre site, pendant l'envoi
-                    self._error, failed = None, []
+                    self._error, self._kind, failed = None, "", []
                 elif error.retry and tries <= len(RETRY_S):
                     self._resume = time.monotonic() + (error.after or RETRY_S[max(0, tries - 1)])
                     if sid not in self._queue:
                         self._queue.append(sid)
-                elif error.kind == "refused" or (error.retry and error.status is None):
+                elif error.kind in STOPS or (error.retry and error.status is None):
                     # Code refusé, ou site injoignable : les suivants échoueraient de la même façon.
                     failed = [(s, True) for s in [sid] + [q for q in self._queue if q != sid]]
                     self._queue = []
                 else:
+                    # Le site répond mais va mal : à reprendre plus tard. Il refuse cette partie : non.
                     failed = [(sid, error.retry)]
                 for s, _again in failed:
                     self._tries.pop(s, None)

@@ -14,7 +14,7 @@ from pathlib import Path
 from django.core.management.base import BaseCommand
 from django.db import DatabaseError, connection
 
-from parties import analyses, journal, limits
+from parties import analyses, appairage, journal, limits
 
 log = logging.getLogger("parties.travailler")
 EVERY_S = 1.0                       # entre deux regards sur une file vide
@@ -84,6 +84,7 @@ class Command(BaseCommand):
         self.next_round = time.monotonic() + AGAIN_S
         journal.purge()
         limits.purge()
+        appairage.tidy()
         asked, done = analyses.refresh(alive=ALIVE.touch)
         self.next_round = time.monotonic() + ROUND.total_seconds()
         if asked or done:

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ipaddress
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib.auth.middleware import LoginRequiredMiddleware
@@ -119,4 +120,8 @@ class PasswordChangeRequired:
         if not request.user.is_authenticated or not request.user.must_change_password \
                 or getattr(view_func, "temporary_password_ok", False):
             return None
-        return errors.password_first() if request.path.startswith("/api/") else redirect("/compte/mot-de-passe/")
+        if request.path.startswith("/api/"):
+            return errors.password_first()
+        # Le mot de passe choisi, on revient à la page demandée : /relier/ garde ainsi son code.
+        asked = "" if request.path == "/" else "?" + urlencode({"next": request.get_full_path()})
+        return redirect("/compte/mot-de-passe/" + asked)

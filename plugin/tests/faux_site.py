@@ -7,11 +7,12 @@ import os
 import threading
 import time
 import uuid
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 
 from jungledebrief import __version__, settings
+from jungledebrief.ecoute import LocalServer
 
 TOKEN = "jd_" + "Ab-_9" * 8 + "xyz"
 PNG = b"\x89PNG\r\n\x1a\n" + b"p" * 40
@@ -23,6 +24,11 @@ class FakeSite:
 
     def __init__(self):
         self.posts, self.requests, self.answers, self.games, self.alive = [], [], [], {}, True
+        self.asked: list[dict] = []             # demandes pour relier un ordinateur : ce que la page montrerait
+        self.token = TOKEN                      # révoqué ou remplacé par un test
+        self.unlinked = 0                       # ordinateurs retirés par « Délier » dans l'appli
+        self.cut = 0                            # nombre de réponses à couper au milieu, comme une ligne qui lâche
+        self.every = 0.05                       # intervalle demandé à l'appli entre deux questions
         site = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -37,6 +43,9 @@ class FakeSite:
                 for k, v in (headers or {}).items():
                     self.send_header(k, v)
                 self.end_headers()
+                if site.cut:
+                    site.cut -= 1
+                    body = body[:len(body) // 2]
                 self.wfile.write(body)
 
             def handle_any(self):
@@ -45,7 +54,11 @@ class FakeSite:
                 site.requests.append((self.command, self.path, dict(self.headers)))
                 if self.path == "/ailleurs" or (self.command == "GET" and site.answers and site.answers[0][0] == "GET"):
                     pass
-                if self.headers.get("Authorization") != "Bearer " + TOKEN:
+                if not site.alive:              # éteint : la connexion se coupe sans réponse
+                    return self.connection.close()
+                if self.path.startswith("/api/v1/appairage/"):
+                    return self.pair(json.loads(body))
+                if self.headers.get("Authorization") != "Bearer " + site.token:
                     return self.reply(401, {"ok": False, "error": "Code refusé."})
                 if site.answers and site.answers[0][0] == self.command:
                     _, status, data, headers = site.answers.pop(0)
@@ -53,6 +66,10 @@ class FakeSite:
                     return self.reply(status, data, headers, raw)
                 if self.path == "/api/v1/ping":
                     return self.reply(200, {"ok": True, "site": "Jungle Diff", "user": "compte", "device": "Mac"})
+                if self.path == "/api/v1/delier" and self.command == "POST":
+                    site.token = "jd_" + "0" * 43       # retiré : ce jeton ne vaut plus rien
+                    site.unlinked += 1
+                    return self.reply(200, {"ok": True})
                 if self.path == "/api/v1/games" and self.command == "GET":
                     return self.reply(200, {"games": [{"uid": u, "id": g["id"], "app_version": "x", "sent_at": 1}
                                                       for u, g in site.games.items()]})
@@ -65,10 +82,37 @@ class FakeSite:
                 return self.reply(404, {"error": "introuvable"})
             do_GET = do_POST = handle_any
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            def pair(self, data):
+                """Relier un ordinateur, comme le site le fera : un code à comparer, puis une réponse donnée une seule fois."""
+                if site.answers and site.answers[0][0] == "PAIR":
+                    _, status, answer, headers = site.answers.pop(0)
+                    return self.reply(status, answer, headers)
+                if self.path == "/api/v1/appairage/":
+                    n = len(site.asked)
+                    asked = {"demande": "secret-%d-" % n + "x" * 40, "code": "K7M%d-QX" % (n + 2), "etat": "attente", "corps": data}
+                    site.asked.append(asked)
+                    return self.reply(201, {"demande": asked["demande"], "code": asked["code"], "expire": 600,
+                                            "page": "/relier/?code=" + asked["code"], "intervalle": site.every})
+                asked = next((a for a in site.asked if a["demande"] == data.get("demande")), None)
+                if self.path != "/api/v1/appairage/attente/" or asked is None:
+                    return self.reply(404, {"error": "introuvable"})
+                state = asked["etat"]
+                if state == "accepte":
+                    asked["etat"] = "expire"        # le code de connexion n'est donné qu'une fois
+                    return self.reply(200, {"etat": state, "code_connexion": site.code})
+                return self.reply(200, {"etat": state})
+
+        self.httpd = LocalServer(("127.0.0.1", 0), Handler)
         self.url = "http://localhost:%d" % self.httpd.server_address[1]
-        self.code = self.url + "#" + TOKEN
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    @property
+    def code(self) -> str:
+        return self.url + "#" + self.token
+
+    def decide(self, state: str) -> None:
+        """Sur la page du site, la personne choisit « Autoriser » (accepte) ou « Refuser » (refuse)."""
+        self.asked[-1]["etat"] = state
 
     def stop(self):
         self.httpd.shutdown()

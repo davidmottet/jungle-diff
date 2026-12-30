@@ -20,6 +20,7 @@ services:
       JD_MAX_GAMES: ${JD_MAX_GAMES:-}
       JD_MAX_MB: ${JD_MAX_MB:-}
       JD_MAX_DEVICES: ${JD_MAX_DEVICES:-}
+      JD_APP_URL: ${JD_APP_URL:-}
       JD_UPLOADS_PER_HOUR: ${JD_UPLOADS_PER_HOUR:-}
       JD_WORKERS: ${JD_WORKERS:-2}
     ports: ["127.0.0.1:${JD_PORT:-8020}:8000"]

@@ -108,15 +108,16 @@ pour un système de notation très différent de l'actuel.
 ### Le plugin sur Windows
 
 Tout ce qui dépend du système est dans un seul fichier, `plugin/jungledebrief/systeme.py` : le dossier des données, la liste des programmes
-ouverts, les écrans et leur capture, l'autorisation d'enregistrement, les notifications, la priorité basse. Le reste du plugin n'a pas à
-changer (un test l'interdit). Il manque les réponses de Windows à ces questions, les dossiers où le jeu s'installe (`lol.py`), un
-`lancer.bat`, et quelqu'un pour l'essayer avec le vrai jeu.
+ouverts, les écrans et leur capture, l'autorisation d'enregistrement et sa page de réglages, les notifications, la priorité basse, le verrou
+qui garde une seule copie ouverte. Le reste du plugin n'a pas à changer (un test l'interdit).
 
-### Relier le plugin au site en un clic
+L'appli installable n'est donc préparée que pour Mac. Pour Windows, il manque, dans cet ordre :
 
-Aujourd'hui, le code se copie à la main. L'idée : un bouton sur le site ouvre l'appli locale avec un code à usage unique, et la personne
-confirme dans l'appli. Le site ne doit jamais pouvoir relier un ordinateur sans cette confirmation. Côté plugin, tout passe déjà par
-`Outbox.connect` (`sync.py`) ; il manque la création du code à usage unique sur le site et la page de confirmation.
+1. les réponses de Windows dans `systeme.py`, dont le verrou, écrit avec un module (`fcntl`) que Windows n'a pas ;
+2. les dossiers où le jeu s'installe (`lol.py`) ;
+3. l'enregistrement du lien `jungle-diff://` et un programme d'installation : la recette de `plugin/paquet/` ne fait que l'appli Mac ;
+4. un passage de `plugin/paquet/essai.py` sur une machine Windows de GitHub, où l'appli s'ouvre pour de vrai ;
+5. quelqu'un pour l'essayer avec le vrai jeu.
 
 ## Ce qui sera refusé
 

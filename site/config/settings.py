@@ -21,6 +21,10 @@ ALLOWED_HOSTS = env.hosts(JD_ENV)
 JD_TRUSTED_PROXIES = env.trusted_proxies(JD_ENV)
 JD_ADMIN = env.flag("JD_ADMIN")
 
+# ---- l'appli à installer (page /appli/)
+APP_GUIDE = "https://github.com/davidmottet/jungle-diff/blob/main/plugin/INSTALLER.md"
+JD_APP_URL = env.web_address("JD_APP_URL")                 # le fichier à télécharger ; vide : le bouton ouvre APP_GUIDE
+
 # ---- limites
 JD_MAX_GAMES = env.number("JD_MAX_GAMES", 1000, 1, 100_000)            # parties gardées par compte
 JD_MAX_BYTES = env.number("JD_MAX_MB", 500, 1, 100_000) * 1_000_000    # place par compte

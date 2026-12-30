@@ -198,12 +198,16 @@ class Refused(SiteTest):
     def test_old_and_new_plugins(self):
         """403 : le vieux plugin montre alors la phrase telle quelle, et garde ses parties « à renvoyer »."""
         self.refused(old_package(), status=403)
-        said = self.send(old_package()).json()["error"]
+        answer = self.send(old_package()).json()
+        said = answer["error"]
+        self.assertEqual(answer["code"], "plugin_old")          # la petite appli demande alors sa mise à jour
         self.assertIn("plus récente de l'appli", said)
         self.assertIn("Rien n'est perdu", said)
         self.assertLess(len(said), 200)
         self.refused(releve(format=3), status=403)
-        self.assertIn("mets le site à jour", self.send(releve(format=3)).json()["error"])
+        newer = self.send(releve(format=3)).json()
+        self.assertIn("mets le site à jour", newer["error"])
+        self.assertNotIn("code", newer)                         # ici, ce n'est pas l'appli qui est en retard
 
     def test_an_old_plugin_does_not_touch_the_game_already_there(self):
         game = self.stored()

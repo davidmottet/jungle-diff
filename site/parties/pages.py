@@ -8,6 +8,7 @@ import logging
 import math
 import secrets
 import zipfile
+from urllib.parse import urlencode
 
 from django import forms
 from django.conf import settings
@@ -23,7 +24,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_http_methods, require_POST, require_safe
 
-from . import api, errors, journal, limits
+from . import api, appairage, errors, journal, limits
 from .middleware import allowed_with_temporary_password
 from .models import Device, EventKind, Releve, User
 
@@ -50,6 +51,19 @@ def health(request):
 @require_safe
 def home(request):
     return render(request, "appli.html")
+
+
+def app_link(request) -> str:
+    """Le lien qui ouvre l'appli installée et lui donne l'adresse de ce site. Elle demande encore confirmation."""
+    return "jungle-diff://relier?" + urlencode({"site": appairage.site_address(request)})
+
+
+@require_safe
+def install(request):
+    return render(request, "installer.html", {
+        "link": app_link(request), "address": appairage.site_address(request),
+        "download": settings.JD_APP_URL or settings.APP_GUIDE, "direct": bool(settings.JD_APP_URL),
+        "guide": settings.APP_GUIDE})
 
 
 # ---------------------------------------------------------------- connexion
@@ -146,6 +160,7 @@ def login(request):
                     journal.note(request, EventKind.LOGIN, user)
                     limits.purge()
                     journal.purge()
+                    appairage.tidy()
                     request.session.clear_expired()
                     response = HttpResponseRedirect(next_page(request))
                     _remember(response, user)
@@ -245,7 +260,7 @@ def change_password(request):
     user = request.user
 
     def page(form, status=200):
-        return render(request, "mot-de-passe.html", {"password_form": form}, status=status) \
+        return render(request, "mot-de-passe.html", {"password_form": form, "next": next_page(request)}, status=status) \
             if user.must_change_password else _account(request, status, password=form)
     if request.method == "GET":
         return page(PasswordForm(user)) if user.must_change_password else redirect("/compte/")
@@ -264,7 +279,7 @@ def change_password(request):
     if not first:
         messages.success(request,
                          "Mot de passe changé. Les autres navigateurs connectés à ton compte ont été déconnectés.")
-    response = redirect("/" if first else "/compte/")
+    response = redirect(next_page(request) if first else "/compte/")     # là où menait le lien d'avant la connexion
     _remember(response, user)
     return response
 
@@ -367,27 +382,23 @@ class DeviceForm(forms.Form):
         attrs={"placeholder": "ex. Mac du salon", "autocomplete": "off"}))
 
 
-def _code(request, token: str) -> str:
-    host = request.get_host().replace("[::1]", "localhost")
-    return f"{request.scheme}://{host}#{token}"
-
-
 def devices(request):
     code, status = None, 200
+    appairage.tidy()
     form = DeviceForm(request.POST or None)
     if request.method == "POST":
         if form.is_valid():
             with transaction.atomic():
                 request.user.lock()
-                if request.user.devices.filter(revoked=None).count() >= settings.JD_MAX_DEVICES:
+                if not appairage.room(request.user):
                     form.add_error("name", f"Tu as déjà {settings.JD_MAX_DEVICES} appareils. Révoques-en un d'abord.")
                 else:
                     device, token = Device.issue(request.user, form.cleaned_data["name"])
                     journal.note(request, EventKind.DEVICE_NEW, request.user, device.name)
-                    code, form = _code(request, token), DeviceForm()
+                    code, form = appairage.connection_code(request, token), DeviceForm()
         status = 200 if code else 400
     return render(request, "appareils.html", {
-        "here": "appareils", "form": form, "code": code, "active": request.user.devices.filter(revoked=None),
+        "here": "appareils", "form": form, "code": code, "link": app_link(request), "active": request.user.devices.filter(revoked=None),
         "revoked": request.user.devices.exclude(revoked=None)[:20]}, status=status)
 
 

@@ -138,11 +138,20 @@ def until(test, timeout: float, what: str):
 
 
 def test_the_plugin_alone_starts_films_and_sends(alone):
-    """Ni analyse/, ni site/ : il démarre, filme le replay simulé, lit les images, et le relevé arrive sur le site."""
+    """Ni analyse/, ni site/ : il démarre, on le relie au site d'un accord, et tout le reste se fait sans un clic."""
     out = subprocess.run([sys.executable, "-c", "import jungledebrief.pont as p; print(p.present()); import analyse"],
                          cwd=alone["dir"], env=alone["env"], capture_output=True, text=True)
     assert out.stdout.strip() == "False" and "ModuleNotFoundError" in out.stderr
     site = FakeSite()
+    os.makedirs(alone["env"]["JUNGLEDEBRIEF_HOME"])
+    with open(os.path.join(alone["env"]["JUNGLEDEBRIEF_HOME"], "config.json"), "w") as f:
+        json.dump({"speed": 40}, f)
+    # le navigateur de cet essai : il note les pages qu'on lui demande d'ouvrir
+    pages, browser = os.path.join(alone["dir"], "pages.txt"), os.path.join(alone["dir"], "navigateur.sh")
+    with open(browser, "w") as f:
+        f.write('#!/bin/sh\nprintf "%%s\\n" "$1" >> "%s"\n' % pages)
+    os.chmod(browser, 0o755)
+    alone["env"]["BROWSER"] = browser + " %s"
     log = open(os.path.join(alone["dir"], "sortie.txt"), "w+")
     with FreePort() as port:
         base = "http://127.0.0.1:%d" % port
@@ -152,20 +161,25 @@ def test_the_plugin_alone_starts_films_and_sends(alone):
         def up():
             assert app.poll() is None, open(log.name).read()
             try:
-                return ask(base + "/api/state")
+                return ask(base + "/api/petite")
             except OSError:
                 return None
-        state = until(up, 30, "le démarrage")
-        assert state["analysis"] is False and state["demo"] is True
-        assert "accueil.js" in ask(base + "/") and "app.js" not in ask(base + "/")
-        assert ask(base + "/api/site/connect", {"code": site.code})["ok"]
-        assert ask(base + "/api/record/start", {"mode": "auto", "simulated": True, "speed": 40})["ok"]
-        done = until(lambda: next((s for s in ask(base + "/api/state")["sessions"] if s["status"] == "done"), None), 240,
-                     "la capture")
-        assert done["summary"]["champion"]
-        sid = done["id"]
-        ask(base + "/api/session/%s/send" % sid, {})
-        until(lambda: site.posts, 30, "l'envoi")
+
+        def screen(name, timeout):
+            until(lambda: up()["ecran"] == name, timeout, "l'écran « %s »" % name)
+        assert until(up, 30, "le démarrage")["ecran"] == "adresse"
+        assert "petite.js" in ask(base + "/") and "app.js" not in ask(base + "/")
+        assert ask(base + "/api/petite/adresse", {"texte": site.url})["ok"]
+        assert ask(base + "/api/petite")["code"] == site.asked[0]["code"]
+        site.decide("accepte")
+        screen("capture", 60)
+        screen("fini", 300)
+        assert ask(base + "/api/petite/voir", {})["ok"]
+        game = next(iter(site.games.values()))
+        until(lambda: site.url + "/#/d/" + game["id"] in open(pages).read().split(), 10, "la page du débrief")
+        assert site.url + "/relier/?code=" + site.asked[0]["code"] in open(pages).read().split()
+        sessions = os.path.join(alone["env"]["JUNGLEDEBRIEF_HOME"], "sessions")
+        (sid,) = os.listdir(sessions)
     finally:
         app.terminate()
         app.wait(20)
@@ -175,7 +189,7 @@ def test_the_plugin_alone_starts_films_and_sends(alone):
     body = gzip.compress(json.dumps(site.posts[0]).encode("utf-8"))
     a = run.analyse(reader.read(body))["analysis"]
     assert run.missing(a) == [] and a["teams"]["blue"]["first_clear"]["full"]
-    kept = os.listdir(os.path.join(alone["dir"], "donnees", "sessions", sid))
+    kept = os.listdir(os.path.join(sessions, sid))
     assert "positions.json" in kept and "analysis.json" not in kept
 
 

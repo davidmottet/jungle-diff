@@ -17,7 +17,7 @@ GAME = "/Applications/League of Legends.app/Contents/LoL/Game/LeagueofLegends.ap
 class World:
     """Un Mac simulé : un dossier de replays, un jeu qu'on ouvre et qu'on ferme, un écran, et l'appli au milieu."""
 
-    def __init__(self, install, monkeypatch):
+    def __init__(self, install, monkeypatch, full: bool = True):
         self.dir = install["replays"]
         self.install = install
         self.said: list = []                # notifications et phrases dites
@@ -36,7 +36,7 @@ class World:
         monkeypatch.setattr(recorder, "GAMES_EVERY_S", 0.1)
         fake_ddragon("16.24.1", names={"LeeSin": "Lee Sin"}, portraits=True)
         settings.save_config(dict(install["config"], me="Moi", speed=40.0, api_url="http://127.0.0.1:9"))
-        self.app = server.App()
+        self.app = server.App(full=full)
         self.app.start_background()
 
     # -- ce que fait la personne

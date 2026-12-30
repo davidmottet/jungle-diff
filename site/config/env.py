@@ -53,6 +53,14 @@ def number(name: str, default: int, low: int, high: int) -> int:
     return int(value)
 
 
+def web_address(name: str) -> str:
+    """Une adresse complète en https://, ou rien. Elle devient un lien dans une page : aucune autre forme n'est prise."""
+    value = _read(name)
+    if value and not re.fullmatch(r"https://[A-Za-z0-9.-]+(:\d{1,5})?/[^\s\"'<>\\]{0,500}", value):
+        raise ImproperlyConfigured(f"{name} doit être une adresse complète, qui commence par https://.")
+    return value
+
+
 def _strong(name: str, value: str, length: int, known: str) -> str:
     if not value:
         raise ImproperlyConfigured(f"{name} est obligatoire hors du mode local.")

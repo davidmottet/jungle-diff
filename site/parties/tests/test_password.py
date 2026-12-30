@@ -94,7 +94,7 @@ class TemporaryPassword(SiteTest):
                     )
                     self.assertIn("provisoire", r.json()["error"])
                 else:
-                    self.assertEqual((r.status_code, r["Location"]), (302, "/compte/mot-de-passe/"), path)
+                    self.assertEqual((r.status_code, r["Location"].split("?")[0]), (302, "/compte/mot-de-passe/"), path)
                 closed += 1
         self.assertGreaterEqual(closed, 30)
         self.assertFalse(self.new.devices.exists())
@@ -105,7 +105,8 @@ class TemporaryPassword(SiteTest):
         User.objects.filter(pk=self.new.pk).update(is_staff=True, is_superuser=True)
         for path in ("/admin/", "/admin/password_change/", f"/admin/parties/user/{self.new.pk}/password/"):
             for method in ("get", "post"):
-                self.assertEqual(getattr(self.client, method)(path)["Location"], "/compte/mot-de-passe/", path)
+                sent = getattr(self.client, method)(path)["Location"]
+                self.assertEqual(sent.split("?")[0], "/compte/mot-de-passe/", path)
 
     def test_no_upload_even_with_a_device(self):
         """Un compte remis en « provisoire » alors qu'un Mac y est déjà relié."""

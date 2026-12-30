@@ -38,6 +38,27 @@ ul.events li:first-child { border-top: 0; }
 ul.events li .small { margin-left: auto; }
 a.button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
 
+/* Relier un ordinateur : une question, un code à comparer, deux réponses */
+.one-thing h1 { overflow-wrap: anywhere; text-wrap: balance; }
+.pair-code { width: fit-content; max-width: 100%; margin: 18px auto; padding: 18px 16px 18px 22px; border-radius: 12px;
+  background: var(--wash); font: 700 34px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.12em; }
+.answers { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 14px; }
+.answers button { flex: 1 1 140px; min-height: 46px; font-size: 16px; }
+
+/* « Qui étais-tu ? », seule question d'une page */
+.who-ask { max-width: 1000px; margin: 0; }
+.who-ask > button.quiet, .who-ask p > button.quiet { padding-left: 0; text-decoration: underline; text-underline-offset: 3px; }
+.who-ask .cols { margin-bottom: 10px; }
+
+/* Installer l'appli : trois étapes */
+ol.big-steps { list-style: none; counter-reset: etape; margin: 0; padding: 0; display: grid; gap: 12px; }
+.big-steps > li { counter-increment: etape; position: relative; padding-left: 72px; }
+.big-steps > li::before { content: counter(etape); position: absolute; left: 20px; top: 18px; width: 34px; height: 34px;
+  border-radius: 50%; display: grid; place-items: center; background: var(--wash); font: 700 17px/1 var(--display); }
+.big-steps h2 { margin-bottom: 4px; }
+.big-steps .button { padding: 10px 18px; }
+.address { color: var(--text); overflow-wrap: anywhere; user-select: all; }
+
 /* Une analyse en route, ou ratée */
 .job-card h1 { margin: 10px 0 6px; }
 .job-card p { max-width: 62ch; }
@@ -66,5 +87,8 @@ a.button.primary { background: var(--accent); color: var(--on-accent); border-co
   .pager { justify-content: space-between; flex-wrap: nowrap; }
   .pager button { padding-inline: 10px; white-space: nowrap; }
   .code-line { flex-wrap: wrap; }
+  .who-ask .cols { grid-template-columns: minmax(0, 1fr); }
+  .big-steps > li { padding-left: 62px; }
+  .big-steps > li::before { left: 14px; top: 14px; }
   .code-line input { flex-basis: 100%; }
 }

@@ -275,10 +275,49 @@ class Device(models.Model):
         return hashlib.sha256(token.encode()).hexdigest()
 
     @classmethod
-    def issue(cls, user: User, name: str) -> tuple["Device", str]:
+    def issue(cls, user: User, name: str, token: str = "") -> tuple["Device", str]:
         """Crée un appareil et rend son jeton, qui ne pourra plus être retrouvé ensuite."""
-        token = "jd_" + secrets.token_urlsafe(32)
+        token = token or "jd_" + secrets.token_urlsafe(32)
         return cls.objects.create(user=user, name=name, token_hash=cls.fingerprint(token), prefix=token[:7]), token
+
+
+class PairingState(models.TextChoices):
+    WAITING = "waiting", "en attente"
+    REFUSED = "refused", "refusée"
+    GRANTED = "granted", "accordée"
+
+
+class Pairing(models.Model):
+    """Un ordinateur qui demande à être relié, le temps que quelqu'un réponde sur la page /relier/ (parties/appairage.py).
+
+    Ni la demande secrète, ni le code court, ni le jeton ne sont ici : seulement des empreintes. Une table à part, pour la
+    même raison que `Releve` : la version d'avant ne la connaît pas, et c'est donc la base qui efface ces lignes avec le
+    compte ou l'appareil (ON DELETE CASCADE, dans la migration).
+    """
+    secret_hash = models.CharField(max_length=64, primary_key=True)
+    code_hash = models.CharField(max_length=64)                # avec la clé du site : le code court, lui, se devinerait
+    name = models.CharField(max_length=40)                     # ce que l'appli dit d'elle : jamais vérifié
+    system = models.CharField(max_length=40, blank=True)
+    network = models.CharField(max_length=49, blank=True)      # réseau de l'appli, comme dans SecurityEvent
+    created = models.DateTimeField()
+    expires = models.DateTimeField()                           # au-delà, plus rien n'est possible, quel que soit l'état
+    state = models.CharField(max_length=7, choices=PairingState.choices, default=PairingState.WAITING)
+    user = models.ForeignKey(User, null=True, on_delete=models.CASCADE, related_name="pairings", db_constraint=False)
+    #: créé quand l'appli vient chercher son jeton, pas avant
+    device = models.OneToOneField(Device, null=True, on_delete=models.CASCADE, related_name="pairing", db_constraint=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["code_hash"], name="appairage_code_unique"),
+            models.CheckConstraint(condition=Q(secret_hash__regex=HEX64) & Q(code_hash__regex=HEX64),
+                                   name="appairage_empreintes"),
+            models.CheckConstraint(condition=Q(state__in=PairingState.values), name="appairage_etat"),
+            # Une réponse a toujours un auteur, et seul un accord donne un appareil.
+            models.CheckConstraint(condition=Q(state="waiting", user=None) | ~Q(state="waiting") & Q(user__isnull=False),
+                                   name="appairage_auteur"),
+            models.CheckConstraint(condition=Q(device=None) | Q(state="granted"), name="appairage_appareil"),
+        ]
+        indexes = [models.Index(fields=["expires"], name="appairage_menage")]
 
 
 class EventKind(models.TextChoices):
@@ -287,6 +326,10 @@ class EventKind(models.TextChoices):
     PASSWORD = "password", "Mot de passe changé"
     DEVICE_NEW = "device_new", "Code de connexion créé"
     DEVICE_OFF = "device_off", "Appareil révoqué"
+    PAIRED = "paired", "Ordinateur autorisé"
+    PAIR_REFUSED = "pair_refused", "Ordinateur refusé"
+    UNLINKED = "unlinked", "Ordinateur délié depuis l'appli"
+    UNUSED = "unused", "Ordinateur retiré, jamais utilisé"
     EXPORT = "export", "Données exportées"
     GAME_DELETED = "game_deleted", "Partie supprimée"
     GAME_REPLACED = "replaced", "Parties remplacées"

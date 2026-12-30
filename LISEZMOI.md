@@ -17,6 +17,18 @@ L'analyse se fait sur ton Mac si tu as pris le projet entier, comme expliqué ic
 - le site de données de Riot (Data Dragon), pour télécharger les portraits des champions et la liste des objets ;
 - ton propre site Jungle Diff, si tu en installes un et que tu le relies à l'appli. Sans ça, aucun débrief ne part (voir « Ton site »).
 
+## Deux façons de l'utiliser
+
+Tu veux juste filmer et envoyer, sans Terminal ? La petite appli s'installe aussi comme une appli normale :
+[plugin/INSTALLER.md](plugin/INSTALLER.md).
+
+- **La petite appli** (`bash ~/jungle-diff/lancer.sh`) filme et envoie, sans rien montrer de la partie : tout se lit sur ton site. Elle te guide
+  écran par écran, et elle est décrite dans [plugin/README.md](plugin/README.md#la-petite-appli).
+- **L'interface complète** (`bash ~/jungle-diff/lancer.sh --complet`) montre aussi les débriefs sur ton Mac, sans site. La suite de cette page parle
+  d'elle.
+
+Les deux se partagent les mêmes parties et les mêmes réglages, mais une seule s'ouvre à la fois.
+
 ## Lancer l'appli
 
 1. Ouvre l'application **Terminal** et récupère le programme, par exemple dans ton dossier personnel :
@@ -28,7 +40,7 @@ L'analyse se fait sur ton Mac si tu as pris le projet entier, comme expliqué ic
 2. Lance-le, en adaptant le chemin à l'endroit où tu as rangé le dossier :
 
    ```
-   bash ~/jungle-diff/lancer.sh
+   bash ~/jungle-diff/lancer.sh --complet
    ```
 
 3. Le premier lancement installe ce qu'il faut dans le dossier `jungle-diff/.venv` (une à deux minutes, avec Internet). Ensuite ton navigateur s'ouvre sur l'appli, à l'adresse `http://127.0.0.1:8765`.
@@ -36,7 +48,7 @@ L'analyse se fait sur ton Mac si tu as pris le projet entier, comme expliqué ic
 
 Il faut Python 3.9 ou plus récent. Si macOS propose d'installer les « outils de ligne de commande », accepte, attends la fin, puis relance la commande.
 
-Tu peux aussi double-cliquer sur `Lancer.command`. Au premier essai, macOS refuse en général d'ouvrir un fichier téléchargé : clic droit → Ouvrir, ou Réglages Système → Confidentialité et sécurité → « Ouvrir quand même ».
+Tu peux aussi double-cliquer sur `Lancer.command`, qui ouvre la petite appli. Au premier essai, macOS refuse en général d'ouvrir un fichier téléchargé : clic droit → Ouvrir, ou Réglages Système → Confidentialité et sécurité → « Ouvrir quand même ».
 
 ## Mettre à jour depuis une version précédente
 
@@ -220,14 +232,15 @@ Le débrief n'est jamais effacé avec elles. Sans images, l'analyse se relance t
 
 Tu peux héberger un site qui range tes débriefs et ton style de jeu, pour les relire ailleurs que sur ton Mac. Tout est dans le dossier `site/` ; l'installation est expliquée dans [site/README.md](site/README.md).
 
-Pour relier ton Mac :
+Pour relier ton Mac avec la petite appli, ouvre « Installer l'appli » sur ton site et suis les trois étapes. À la fin, l'appli et le site montrent le même code : clique sur « Autoriser », mais seulement si tu viens d'ouvrir l'appli toi-même. Avec l'interface complète :
 
-1. Sur le site, page « Appareils », crée un code de connexion.
+1. Sur le site, page « Appareils », ouvre « Utilise un code à copier », tout en bas, et crée un code de connexion.
 2. Dans l'appli, sur l'accueil, colle-le dans « Ton site ». L'appli te dit combien de parties tu as déjà.
 3. Clique sur « Tout envoyer » pour les mettre sur le site. Les suivantes partent toutes seules ; une case permet de couper cet envoi.
 
 Le site fait l'analyse lui-même. Une partie qui vient d'arriver porte « Analyse en cours », et son débrief s'affiche tout seul, d'ordinaire en quelques secondes. Le résumé court et la page « Style de jeu » y sont aussi.
 
+- **« Qui étais-tu ? »** : si l'appli ne l'a pas deviné, le site te le demande. Clique sur ton champion, le débrief se fait aussitôt.
 - **Tu n'étais pas ce joueur ?** Clique sur « Changer », en haut du débrief sur le site. Le débrief se refait de ton point de vue ; celui d'avant reste lisible en attendant.
 - **Après une mise à jour du site**, il refait ses analyses tout seul. Ton Mac n'a rien à renvoyer.
 
@@ -237,11 +250,12 @@ Le site fait l'analyse lui-même. Une partie qui vient d'arriver porte « Analys
 
 - Les parties déjà envoyées par une version d'avant la 0.7 restent lisibles sur le site. « Tout envoyer » les renvoie une fois dans la nouvelle forme : le site peut alors refaire leur analyse et te laisser changer de joueur.
 - Mets le site à jour avant l'appli. Un site à jour refuse les envois d'une appli d'avant la 0.7 : rien n'est perdu, les parties attendent sur ton Mac.
-- Tant que tu n'as pas dit qui tu étais dans une partie, elle ne part pas.
+- Tant que tu n'as pas dit qui tu étais dans une partie, l'interface complète ne l'envoie pas. La petite appli l'envoie : ça se choisit sur le site.
 - Une partie capturée deux fois ne compte qu'une fois : c'est le débrief le plus récent qui part.
 - Les parties simulées ne partent que vers un site ouvert sur ce Mac.
 - Si le site ne répond pas, l'appli réessaie plus tard, même après un redémarrage.
 - Supprimer un débrief sur le Mac ne le supprime pas du site, et l'inverse.
+- « Délier » (ou « Déconnecter ») retire aussi ce Mac du site, s'il répond. Sinon l'appli te le dit : retire-le sur la page « Appareils ».
 - Le code vaut un mot de passe. S'il a pu être vu, révoque-le sur le site et crées-en un autre.
 
 ## D'où viennent les chiffres
@@ -340,7 +354,7 @@ Attends-toi donc à des ratés. Le fichier de diagnostic sert à les corriger.
 - **« Je ne trouve pas le client League of Legends »** (option Chronologie du client) : le client doit être ouvert et connecté. C'est déjà le cas quand tu lances un replay.
 - **Un bandeau « … n'a pas pu être calculé à cause d'une erreur »** en haut d'un débrief : une des nouvelles parties de l'analyse (moments clés, or, tourelles, données de la partie) a rencontré un cas imprévu. Le reste du débrief est bon ; le détail de l'erreur est dans le fichier de diagnostic.
 - **« L'analyse a échoué »** après « Relancer l'analyse » : le message dit pourquoi, et le journal de la capture (dans le fichier de diagnostic) contient le détail.
-- **« Le site ne reconnaît plus ton code de connexion »** : il a été révoqué. Crées-en un autre sur le site, page « Appareils », et colle-le dans « Ton site ».
+- **« Le site ne reconnaît plus ton code de connexion »** : il a été révoqué. Relie l'appli à nouveau, ou crée un autre code sur la page « Appareils » du site et colle-le dans « Ton site ».
 - **Un débrief reste « Envoi raté »** : la raison est écrite à côté, avec un bouton pour réessayer.
 - **« Ce site attend une version plus récente de l'appli »** : quitte l'appli, mets-la à jour, relance-la, puis clique sur « Tout envoyer ». Les parties en attente partent.
 - **Sur le site, une partie reste « Analyse en cours » ou affiche « Analyse ratée »** : la partie est bien gardée. Ouvre-la, la raison y est écrite, avec un bouton « Réessayer ». Si rien n'avance, le service d'analyse est peut-être arrêté : [site/README.md](site/README.md#lanalyse-des-parties).
@@ -351,7 +365,7 @@ Dans tous les cas, le bouton **« Télécharger le fichier de diagnostic »** (o
 ## Essayer sans le jeu
 
 ```
-bash ~/jungle-diff/lancer.sh --demo
+bash ~/jungle-diff/lancer.sh --demo --complet
 ```
 
 League of Legends est remplacé par un replay simulé de 7 minutes. Deux cases permettent d'essayer les trois situations : « simuler les données du jeu pendant le replay » et « simuler la chronologie du client ». Tout ce qui s'affiche alors est marqué « partie simulée » : les champions et les résultats sont fictifs.
@@ -359,12 +373,12 @@ League of Legends est remplacé par un replay simulé de 7 minutes. Deux cases p
 ## Où sont les données, comment tout enlever
 
 - Captures et débriefs : `~/Library/Application Support/JungleDebrief/` (l'ancien nom de l'appli, gardé pour ne pas perdre les débriefs déjà faits). Une capture pèse de l'ordre de 100 Mo pour une partie de 30 minutes ; ces images sont effacées après quelques jours (voir « Les images, et combien de temps elles restent »). Les débriefs restent tant que tu ne les supprimes pas.
-- Le code de ton site est dans le même dossier, dans `site.json`, lisible par ton compte Mac seulement. « Déconnecter » l'efface du Mac ; pour qu'il ne serve plus nulle part, révoque-le sur le site.
+- Le code de ton site est dans le même dossier, dans `site.json`, lisible par ton compte Mac seulement. « Déconnecter » l'efface du Mac et demande au site de ne plus l'accepter. Si le site ne répond pas à ce moment-là, révoque-le sur sa page « Appareils ».
 - Pour désinstaller : supprime ce dossier et le dossier `jungle-diff`. Pour remettre le jeu comme avant, remplace `game.cfg` par sa copie `game.cfg.avant-jungledebrief` (ou enlève simplement la ligne `EnableReplayApi=1`).
 
 ## Pour les curieux
 
-- Options : `bash lancer.sh --port 9000`, `--no-browser`, `--demo`.
+- Options : `bash lancer.sh --port 9000`, `--no-browser`, `--demo`, `--complet`.
 - Tests : `.venv/bin/python -m pip install pytest` puis `.venv/bin/python -m pytest` (une vingtaine de minutes ; voir aussi [CONTRIBUTING.md](CONTRIBUTING.md)). Ils n'ont besoin ni du jeu ni d'Internet.
 - L'API de replay et les données du jeu pendant un replay sont celles que Riot documente pour ses outils (adresse locale `https://127.0.0.1:2999`). Les portraits et la liste des objets viennent de Data Dragon.
 - Règles de Riot à lire avant d'activer la chronologie du client : `https://developer.riotgames.com/league-client-apis.html` et `https://developer.riotgames.com/policies/general`.

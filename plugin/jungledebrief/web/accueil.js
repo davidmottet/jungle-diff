@@ -293,8 +293,9 @@ function renderHome() {
   const sendAllBtn = h("button", {class: "primary", text: "Tout envoyer", onclick: e => siteCall(e.target, "Je regarde…", "/api/site/send-all", {},
     r => (r.queued ? plural(r.queued, "partie part", "parties partent") + " vers le site." : r.no_me ? "Rien d'autre à envoyer." : "Le site est à jour, rien à envoyer.") + noMe(r))});
   const leaveBtn = h("button", {class: "quiet", text: "Déconnecter", onclick: e => {
-    if (!confirm("Déconnecter ce Mac du site ?\n\nLes parties déjà envoyées restent sur le site. Pour que ce code ne serve plus à personne, révoque-le aussi sur la page « Appareils » du site.")) return;
-    siteCall(e.target, "…", "/api/site/disconnect", {}, () => "Ce Mac n'est plus connecté au site.");
+    if (!confirm("Déconnecter ce Mac du site ?\n\nLes parties déjà envoyées restent sur le site.")) return;
+    siteCall(e.target, "…", "/api/site/disconnect", {}, r => "Ce Mac n'est plus connecté au site."
+      + (r.told ? "" : " Le site n'a pas confirmé : retire aussi ce Mac sur sa page « Appareils »."));
   }});
   // Envoie une demande à l'appli, puis dit en clair ce qui s'est passé.
   async function siteCall(btn, busy, path, body, done) {

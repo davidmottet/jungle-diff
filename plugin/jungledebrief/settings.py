@@ -24,6 +24,8 @@ DEFAULTS = {
     "frames_days": 7,      # les images filmées sont effacées après ce nombre de jours (1 à 60)
     "chain": False,        # mode « J'enchaîne » : un replay téléchargé puis lancé s'enregistre tout seul
     "site_ca": None,       # certificat d'autorité à accepter en plus (.pem), pour un site qui a le sien
+    "site_address": None,  # adresse de ton site, retenue quand tu la donnes à la petite appli
+    "old_offered": False,  # la petite appli a déjà proposé d'envoyer les parties faites avant elle
     "minimap_toggle_ok": False,   # constaté sur ce Mac : le jeu masque bien sa minimap quand l'appli le demande
 }
 

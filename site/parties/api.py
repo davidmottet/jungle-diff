@@ -8,6 +8,7 @@ import re
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, F, Max, Prefetch, Q
+from django.db.models.functions import Concat
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
@@ -43,17 +44,28 @@ def with_me(games):
 
 
 def with_state(games):
-    """Ces parties, avec dans `state` où en est leur analyse (vide : reçues avant la version 0.7, sans relevé)."""
-    return games.annotate(state=F("releve__state"))
+    """Ces parties, avec dans `state` où en est leur analyse (vide : reçues avant la version 0.7, sans relevé), et dans
+    `asked_me` le joueur désigné, même si l'analyse ne l'a pas encore pris en compte."""
+    return games.annotate(state=F("releve__state"), asked_me=Concat("releve__chosen", "releve__sent_me"))
 
 
-def row(game: Game, moments: dict) -> dict:
+def _candidates(games) -> dict:
+    """Pour les parties où personne n'est désigné : les joueurs parmi lesquels se choisir."""
+    unknown = [g.pk for g in games if not g.mine and g.state and not g.asked_me]
+    out: dict = {pk: [] for pk in unknown}
+    for p in PlayerStat.objects.filter(game__in=unknown).order_by("pk") if unknown else ():
+        out[p.game_id].append({"champion": p.champion, "champion_name": p.champion_name, "team": p.team, "role": p.role})
+    return out
+
+
+def row(game: Game, moments: dict, who: list | None = None) -> dict:
     me = game.mine[0] if game.mine else None
     return {"id": str(game.pk), "created": game.created.timestamp(), "received": game.received.timestamp(),
             "simulated": game.simulated, "length": game.length, "champion": me and me.champion,
             "champion_name": me and me.champion_name, "role": (me and me.role) or None, "win": game.win,
             "kills": me and me.kills, "deaths": me and me.deaths, "assists": me and me.assists,
-            "moments": moments, "app_version": game.app_version, "analysis": game.state or "alone"}
+            "moments": moments, "app_version": game.app_version, "analysis": game.state or "alone",
+            "who": who or None}
 
 
 def _filtered(request, games):
@@ -81,10 +93,11 @@ def games(request):
     rows = list(with_me(with_state(found).defer("payload", "digest").order_by("-created", "-id"))[(page - 1) * PAGE:page * PAGE])
     moments = {m.pop("game"): m for m in Moment.objects.filter(game__in=[g.pk for g in rows]).values("game").annotate(
         won=Count("pk", Q(verdict="good")), lost=Count("pk", Q(verdict="bad")))}
+    who = _candidates(rows)
     return JsonResponse({
-        "games": [row(g, moments.get(g.pk)) for g in rows], "total": total, "page": page, "pages": pages,
+        "games": [row(g, moments.get(g.pk), who.get(g.pk)) for g in rows], "total": total, "page": page, "pages": pages,
         "all": mine.count(), "pending": analyses.pending(request.user), "champions": list(champions),
-        "devices": request.user.devices.filter(revoked=None).count()})
+        "devices": request.user.devices.filter(revoked=None).exclude(last_used=None).count()})     # vraiment reliés
 
 
 @require_POST

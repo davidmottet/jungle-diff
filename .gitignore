@@ -3,5 +3,11 @@ __pycache__/
 .pytest_cache/
 .venv/
 .DS_Store
+# ce que laisse la fabrication de l'appli (plugin/paquet)
+/build/
+/dist/
+/traces/
+.venv-paquet/
+*.dmg
 .atelier-debriefs/
 base-essai*.jsonl.gz

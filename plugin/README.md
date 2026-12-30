@@ -8,18 +8,42 @@ du projet.
 
 ## Le lancer
 
+Pour l'installer comme une appli normale, sans Terminal : [INSTALLER.md](INSTALLER.md). Depuis le projet :
+
 ```sh
-bash lancer.sh            # ou, sans le jeu, avec une partie simulée : bash lancer.sh --demo
+bash lancer.sh            # ou, sans le jeu, avec un replay simulé : bash lancer.sh --demo
 ```
 
 Au premier lancement, le script installe quatre bibliothèques dans `.venv`, à côté de lui (voir `requirements.txt`). Il faut un Mac et Python 3.9
 ou plus récent. Tes parties sont rangées dans le dossier de données de l'appli, jamais ici.
 
-Sur l'accueil : « Préparation », « Ton site » (colle le code créé sur la page « Appareils » du site), puis « Démarrer la capture » ou
-« J'enchaîne ». Chaque partie envoyée a son lien « Ouvrir sur le site ».
+### La petite appli
 
-Si le dossier `analyse/` est à côté de `plugin/`, les débriefs se lisent aussi sur cet ordinateur, sans site. Un seul fichier fait ce lien :
-`jungledebrief/pont.py`.
+Elle montre une chose à la fois, et aucun résultat : ils sont sur ton site.
+
+1. **La première fois**, elle ouvre ton site. Les deux montrent le même code court : tu cliques sur « Autoriser », rien n'est à copier. Puis
+   macOS te demande si elle peut voir l'écran, et elle ajoute une ligne aux réglages du jeu (avec une copie de l'original).
+2. **Ensuite**, lance un replay. Elle le voit, te laisse quelques secondes pour dire non, le filme, l'envoie, et t'ouvre la bonne partie sur le
+   site. Une partie déjà envoyée est reconnue : elle le dit au lieu de recommencer.
+3. **S'il y a un problème**, un seul s'affiche, avec quoi faire. Si le site ne répond pas, la partie est gardée et repart toute seule.
+
+« Qui es-tu dans cette partie », le résumé court et le style de jeu se règlent sur le site. Les réglages de l'appli tiennent en quatre lignes :
+enchaîner les parties (éteint au départ), jours où les images sont gardées, ordinateur relié, fichier de diagnostic. Les parties filmées avant
+elle sont proposées une fois à l'envoi. Une seule copie de l'appli s'ouvre à la fois ; la deuxième montre la première.
+
+Aucune adresse de site n'est écrite dans ce dépôt. L'appli la connaît par un lien ouvert depuis le site
+(`jungle-diff://relier?site=https://…`, avec une confirmation), par `jungledebrief/data/fabrication.json` si le paquet a été fabriqué pour un
+site, ou parce que tu l'écris. Un code de connexion créé sur la page « Appareils » se colle au même endroit. Pour un essai :
+`JUNGLEDEBRIEF_SITE=http://localhost:8020 bash lancer.sh --demo`.
+
+### L'interface complète, pour le développement
+
+```sh
+bash lancer.sh --complet
+```
+
+L'ancien accueil : liste des captures, mode manuel, test de la capture, lecture du client, envoi partie par partie. Si le dossier `analyse/` est
+à côté de `plugin/`, les débriefs s'y lisent aussi, sans site. Un seul fichier fait ce lien : `jungledebrief/pont.py`.
 
 ## Le tester
 
@@ -40,8 +64,26 @@ bonne dizaine de minutes pour tout.
 | Lire le fichier du replay, le jeu, le client | `rofl.py`, `gameapi.py`, `lcu.py` |
 | Le relevé, et le retrait des pseudos | `releve.py` |
 | L'envoi au site | `sync.py` |
-| « J'enchaîne » | `session.py` |
-| Les pages de l'appli | `web/` |
+| La petite appli : quel écran, et ce qui avance tout seul | `guide.py` ; ses mots et ses dessins : `web/petite.js` |
+| Relier l'ordinateur au compte | `appairage.py` |
+| « J'enchaîne », et ce qui distingue un replay d'une vraie partie | `session.py` |
+| La vraie fenêtre de l'appli installée | `fenetre.py` |
+| Fabriquer l'appli installable | [`paquet/`](paquet/README.md) |
+| Le petit serveur local | `ecoute.py`, `server.py` |
+| L'interface complète | `web/accueil.js`, `web/base.js` |
 | Tout ce qui dépend du système | `systeme.py` |
+
+### Relier l'ordinateur : ce que le site doit répondre
+
+| Demande de l'appli | Réponse du site |
+|---|---|
+| `POST /api/v1/appairage/` `{"nom", "systeme", "version"}` | 201 `{"demande", "code", "page", "expire", "intervalle"}` |
+| `POST /api/v1/appairage/attente/` `{"demande"}` | 200 `{"etat"}` : `attente`, `refuse`, `expire`, ou `accepte` avec `code_connexion`. Si la réponse se perd, le même demandeur peut le reprendre pendant une minute |
+| `POST /api/v1/delier`, avec le jeton de cet ordinateur | 200 `{"ok": true}` : il est retiré du compte |
+
+Les deux premières sont en JSON simple, sans jeton. `code` est court et sans caractère ambigu (ni 0, O, 1, I, L), `page` est un chemin du site : l'appli
+refuse d'ouvrir une autre adresse. Une réponse 429 avec `Retry-After` la fait attendre. « Délier » efface d'abord le lien ici, puis laisse 5 secondes au site : s'il ne confirme pas,
+l'appli le dit. Quand le site ne lit plus ce que cette version envoie, il
+répond 426, ou une erreur dont le champ `code` vaut `plugin_old` : l'appli demande alors sa mise à jour et garde la partie.
 
 Un changement dans ce que contient le relevé se fait des deux côtés : lis d'abord les règles d'évolution dans `docs/RELEVE.md`.

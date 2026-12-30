@@ -13,13 +13,14 @@ import math
 import os
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import cv2
 import numpy as np
 
 from . import carte
 from .carte import STRUCTURES
+from .ecoute import LocalServer
 
 # ---------------------------------------------------------------------------
 # Partie scénarisée
@@ -719,7 +720,7 @@ class SimClientServer:
                     return self._send(200, {"accountId": 1000, "games": {"gameCount": 2, "games": [other, mine]}})
                 self._send(404, {"errorCode": "RESOURCE_NOT_FOUND"})
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd = LocalServer(("127.0.0.1", 0), Handler)
         self.port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
 
@@ -793,7 +794,7 @@ class SimApiServer:
                     return self._send(200, outer.render)
                 self._send(404, {"errorCode": "RESOURCE_NOT_FOUND"})
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd = LocalServer(("127.0.0.1", 0), Handler)
         scheme = "http"
         if tls:
             import ssl

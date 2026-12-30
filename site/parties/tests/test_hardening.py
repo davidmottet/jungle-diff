@@ -203,6 +203,14 @@ class Startup(SimpleTestCase):
         for value in ("", env.LOCAL_DB_PASSWORD, "password" * 5):
             self.refused(env.db_password, "lan", JD_DB_PASSWORD=value)
 
+    def test_the_download_address(self):
+        for value in ("http://exemple.org/appli.dmg", "javascript:alert(1)//", "https://exemple.org", "https://exemple.org/a b",
+                      'https://exemple.org/"onclick', "exemple.org/appli.dmg"):
+            self.refused(env.web_address, "JD_APP_URL", JD_APP_URL=value)
+        for value in ("", "https://exemple.org/", "https://exemple.org:8443/a/JungleDiff.dmg?v=1"):
+            with mock.patch.dict(os.environ, JD_APP_URL=value):
+                self.assertEqual(env.web_address("JD_APP_URL"), value)
+
     def test_hosts_and_proxy(self):
         for value in ("", "*", ".exemple.fr", "https://jeu.exemple.fr", "jeu.exemple.fr:443"):
             self.refused(env.hosts, "production", JD_HOSTS=value)

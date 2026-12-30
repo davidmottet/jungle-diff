@@ -6,11 +6,11 @@ import json
 import os
 import threading
 import time
-from http.server import ThreadingHTTPServer
 
 import pytest
 
 from jungledebrief import lol, server, settings
+from jungledebrief.ecoute import LocalServer
 
 
 @pytest.fixture
@@ -18,7 +18,7 @@ def running(fake_install, monkeypatch):
     monkeypatch.setattr(lol, "notify", lambda *a, **k: None)
     settings.save_config(fake_install["config"])
     app = server.App(demo=False)
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(app))
+    httpd = LocalServer(("127.0.0.1", 0), server.make_handler(app))
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     yield {"port": httpd.server_address[1], "app": app, "install": fake_install}

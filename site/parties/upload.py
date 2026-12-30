@@ -15,7 +15,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
-from . import analyses, errors, journal, limits, package
+from . import analyses, appairage, errors, journal, limits, package
 from .models import Device, EventKind, Game, Picture, Portrait, Releve, State
 
 log = logging.getLogger(__name__)
@@ -23,8 +23,8 @@ _BEARER = re.compile(r"Bearer (jd_[A-Za-z0-9_-]{43})")
 _BAD_CODE = "Code de connexion refusé : il est faux ou a été révoqué. Crée-en un autre sur le site."
 
 
-def _error(message: str, status: int, **headers) -> JsonResponse:
-    return JsonResponse({"ok": False, "error": message}, status=status,
+def _error(message: str, status: int, code: str = "", **headers) -> JsonResponse:
+    return JsonResponse({"ok": False, "error": message, **({"code": code} if code else {})}, status=status,
                         headers={k.replace("_", "-"): str(v) for k, v in headers.items()})
 
 
@@ -35,13 +35,15 @@ def _device(request) -> Device | None:
         return None
     device = Device.objects.select_related("user").filter(
         token_hash=Device.fingerprint(m.group(1)), revoked=None, user__is_active=True).first()
+    if device and device.last_used is None and appairage.too_late(device):
+        return None
     now = timezone.now()
     if device and (device.last_used is None or now - device.last_used > timedelta(minutes=1)):
         Device.objects.filter(pk=device.pk).update(last_used=now)
     return device
 
 
-def _with_device(view, methods):
+def _with_device(view, methods, temporary_password_ok: bool = False):
     """Vue ouverte sans session, mais fermée sans jeton valable."""
     def wrapped(request):
         if request.method not in methods:
@@ -49,7 +51,7 @@ def _with_device(view, methods):
         device = _device(request)
         if not device:
             return _error(_BAD_CODE, 401, WWW_Authenticate="Bearer")
-        if device.user.must_change_password:
+        if device.user.must_change_password and not temporary_password_ok:
             return errors.password_first()
         return view(request, device)
     return login_not_required(csrf_exempt(wrapped))
@@ -88,10 +90,19 @@ def _games(request, device: Device):
     try:
         game, created = store(request, device, package.read(body))
     except package.Refused as e:
-        return _error(e.message, e.status)
+        return _error(e.message, e.status, e.code)
     log.info("Partie reçue (%s, %d Ko).", "nouvelle" if created else "remplacée", len(body) // 1000)
     return JsonResponse({"ok": True, "id": str(game.pk), "url": f"/#/d/{game.pk}", "created": created},
                         status=201 if created else 200)
+
+
+@transaction.atomic
+def _unlink(request, device: Device):
+    """« Délier » dans l'appli : cet ordinateur se retire lui-même. Son jeton ne permet pas d'en retirer un autre."""
+    device.user.lock()                                     # un envoi en cours finit avant, ou sera refusé
+    if Device.objects.filter(pk=device.pk, revoked=None).update(revoked=timezone.now()):
+        journal.note(request, EventKind.UNLINKED, device.user, device.name)
+    return JsonResponse({"ok": True})
 
 
 @transaction.atomic
@@ -154,3 +165,4 @@ def _queue(game: Game, pack: package.Package) -> None:
 
 ping = _with_device(_ping, ("GET",))
 games = _with_device(_games, ("GET", "POST"))
+unlink = _with_device(_unlink, ("POST",), temporary_password_ok=True)

@@ -214,7 +214,10 @@ class Chain:
                 if type(e).__name__ != said:
                     said = type(e).__name__
                     print("  J'enchaîne : %s" % said, file=sys.stderr, flush=True)
-            quit_.wait(GAME_TICK_S if self.in_game else TICK_S)
+            quit_.wait(self._pause())
+
+    def _pause(self) -> float:
+        return GAME_TICK_S if self.in_game else TICK_S
 
     def tick(self) -> None:
         """Un coup d'œil : ce qui tourne, ce qui est arrivé dans le dossier, et ce qu'il y a à lancer."""
@@ -228,12 +231,7 @@ class Chain:
         with self._lock:
             if not self.on:
                 return
-            if seen["in_game"] and not self.in_game:
-                self.in_game = True
-                lol.set_background(True)
-            elif not seen["in_game"] and self.in_game:
-                self._leave_game(show=True)
-            if self.in_game:
+            if self._note_game(seen["in_game"]):
                 return
             self._scan()
             if not busy:
@@ -243,6 +241,15 @@ class Chain:
             chosen = None if busy else self._choose(playing, rivals)
         if chosen:
             self._launch(chosen)
+
+    def _note_game(self, playing: bool) -> bool:
+        """Une vraie partie commence, continue ou finit. Renvoie vrai tant qu'il y en a une : on ne fait rien d'autre."""
+        if playing and not self.in_game:
+            self.in_game = True
+            lol.set_background(True)
+        elif not playing and self.in_game:
+            self._leave_game(show=True)
+        return self.in_game
 
     def _leave_game(self, show: bool) -> None:
         """La partie est finie (ou le mode est coupé) : priorité normale, et ce qui attendait repart."""
