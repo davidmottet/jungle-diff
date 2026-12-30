@@ -16,7 +16,10 @@ ne sait pas.
 - [Les moments clés](#moments)
 - [Ta jungle : camps, ganks, trajets](#jungle)
 - [Tes camps, tes retours, les objectifs : comment on compte](#mesures)
+- [Quoi travailler : les sept étapes](#echelle)
 - [Ton avance : la prendre, la garder, la creuser](#avance)
+- [D'où vient mon niveau ?](#niveau)
+- [D'où viennent les conseils ?](#conseils)
 - [Or et objets](#or)
 - [Le résumé à lire entre deux parties](#bref)
 - [Le mode « J'enchaîne »](#enchaine)
@@ -387,6 +390,79 @@ Un allié tombe, et le jeu dit que l'autre jungler l'a tué ou a aidé. Si tu é
 
 Une partie de moins de 10 minutes, une icône trop peu vue, ou un mode de jeu plus rapide (repéré à l'heure du Baron ou des larves) : dans ces cas on se tait, et la page dit pourquoi.
 
+<a id="echelle"></a>
+
+## Quoi travailler : les sept étapes
+
+### Quelles sont ces sept étapes ?
+
+| Étape | À travailler | Tenue |
+| --- | --- | --- |
+| 1. Ton premier tour | L'autre jungler finit au moins 15 s avant toi, ou a fait six camps à 4:00 et pas toi | Six camps, au moins 10 s avant lui |
+| 2. Garder ta jungle en route | Au moins 15 % de monstres en moins, et tes camps attendent plus que les siens ou 2 temps creux | 15 % de monstres en plus, ou des camps qui attendent nettement moins |
+| 3. Choisir tes ganks | Au moins 3 passages sans élimination ou où tu meurs avant 14:00, et 60 % de tes passages | Au moins 3 passages, la moitié paye |
+| 4. Rester en vie | Au moins 2 morts de plus que l'autre jungler, et plus de 3 | 2 de moins, et moins de 6 |
+| 5. Transformer ton avance | Au moins 2 avantages rendus avec un fait précis à côté, ou ton plus haut fond de moitié | La moitié creusés, un tiers rendus au plus |
+| 6. Être là pour l'objectif | 2 objectifs perdus alors que tu étais loin, en retard, ou que tu attendais de réapparaître | En place pour deux objectifs sur trois, et autant de pris que de perdus |
+| 7. Suivre l'autre jungler | 2 fois, il arrive après ton départ et un allié tombe, avant 14:00 | Au moins 3 passages, et il ne passe jamais derrière |
+
+Entre les deux, l'étape est à égalité. Si la mesure manque, la page dit pourquoi au lieu de deviner.
+
+### Pourquoi cet ordre ?
+
+C'est notre choix, pas une vérité mesurée. Une avance vient d'un tour propre et de ganks choisis : sans eux, il n'y a rien à transformer. Tes morts passent avant l'avance, parce qu'elles sont la première façon de tout rendre. L'objectif vient après : la première façon d'encaisser, ce sont tes camps et une tourelle.
+
+Les conseils de plusieurs coachs vont dans ce sens (voir « D'où viennent les conseils ? »). Aucun ne prouve où chacun bloque.
+
+### Pourquoi un seul axe ?
+
+Parce qu'on ne travaille bien qu'une chose à la fois. L'étape la plus basse à travailler passe devant ; la suivante est seulement citée.
+
+Une étape plus haute prend la place si l'écart y est flagrant : au moins 2 fois son seuil, 1,5 fois plus que l'autre, et au moins 2 moments datés. Le premier tour, lui, garde toujours sa place.
+
+Gagner ou perdre ne change rien à ce choix. Et une mort ne compte que dans une étape.
+
+### Pourquoi « à égalité » n'est pas un compliment ?
+
+Faire jeu égal avec l'autre jungler, ça tient ton rang, ça ne le fait pas monter. Pour monter, il faut prendre une avance, l'encaisser, puis recommencer. À égalité partout, la page donne donc quand même un axe, avec le conseil du niveau au-dessus.
+
+### Un même problème donne-t-il toujours le même conseil ?
+
+Non. Pour un dragon perdu, le conseil change selon que tu attendais de réapparaître, que tu étais loin, en retard, en moins grand nombre, ou en place.
+
+Une raison n'est donnée que si un fait daté la montre. Sinon la page garde le constat, et le conseil est écrit « À essayer ».
+
+### Comment l'axe change-t-il d'une partie à l'autre ?
+
+- Une étape devient ton travail en cours si elle est à travailler au moins 2 fois et dans 40 % des parties où elle se mesure, sur les 10 dernières.
+- Tenue 3 fois de suite : acquise, on passe à la suivante.
+- 6 parties sans y arriver : on garde l'étape, on change de conseil.
+- Pas mesurable 3 fois de suite : on change d'étape.
+
+Tout est recalculé à partir de tes parties, dans l'ordre. En supprimer une peut donc changer la suite.
+
+### La partie est perdue, est-ce ma faute ?
+
+La page ne répond pas à cette question, et elle ne désigne personne. Elle dit où la partie se perd, si toi tu es devant, à égalité ou derrière l'autre jungler (500 po à 14:00, 5 % de l'or à la fin), puis ce qui dépend de toi.
+
+Après 3 défaites de suite, elle regarde aussi si tu tiens tête à l'autre jungler, pour ne pas confondre une série et ton niveau.
+
+### Pourquoi rien sur la vision ?
+
+Le replay ne montre pas où sont posées les balises. On montre seulement combien de balises de contrôle tu as achetées, quand un objectif part alors que tu étais en place.
+
+### Pourquoi l'autre jungler est-il parfois absent ?
+
+Son icône doit être vue au moins 50 % du temps avant 14:00. En dessous, on ne dit rien de son trajet, et rien de son premier tour.
+
+### Que veut dire « environ » ?
+
+Le chiffre vient des positions filmées sur la minimap. Il est juste à quelques secondes près, pas à la seconde. C'est pour ça que moins de 10 s d'écart au premier tour compte comme la même vitesse.
+
+### Pourquoi jamais pendant une partie ?
+
+Parce que ce serait jouer à ta place. L'appli se tait pendant que tu joues : tout se lit après.
+
 <a id="avance"></a>
 
 ## Ton avance : la prendre, la garder, la creuser
@@ -423,6 +499,66 @@ Pas forcément. L'écart d'or bouge aussi tout seul d'une minute à l'autre. C'e
 ### Et si l'avance fond sans que tu meures ?
 
 On part de ton plus haut (au moins 500 po) et on va jusqu'au moment où la moitié est partie. On compare alors tes monstres et les siens : sous 75 % des siens, avec au moins 12 de moins, ce sont les camps qui manquent.
+
+### Quand « Transformer ton avance » est-elle l'étape à travailler ?
+
+- Au moins 2 avantages rendus avec un fait précis à côté, et au moins la moitié de tes avantages.
+- Ou bien ton plus haut (au moins 500 po) fond de moitié, avec un fait précis à côté.
+
+Un avantage pris quand tu es derrière d'au moins 500 po, à 14:00 et encore à la fin, ne compte pas : l'écart grandit tout seul, et ce n'est pas une avance à toi que tu rends. La page dit alors que le premier travail est de rester au contact.
+
+Si l'autre jungler est passé derrière toi, c'est compté dans « Suivre l'autre jungler », pas ici.
+
+### Et si tu es devant alors que ton équipe ne l'est pas ?
+
+La page le dit, avec l'heure : c'est toi qui donnes le rythme. Ce n'est pas un reproche fait à ton équipe, c'est le moment où ce que tu choisis pèse le plus.
+
+<a id="niveau"></a>
+
+## D'où vient mon niveau ?
+
+### Comment le niveau d'un conseil est-il choisi ?
+
+D'abord d'après tes parties, étape par étape, s'il y en a au moins 5 où elle se mesure sur les 10 dernières :
+
+- à travailler dans plus de 50 % d'entre elles : le conseil le plus simple ;
+- dans un tiers au moins : le conseil du milieu ;
+- moins souvent : le conseil le plus poussé.
+
+Sinon, d'après le rang que tu as choisi sur le site, si tu en as choisi un. Sinon, le plus simple.
+
+### Mon rang change-t-il ce qu'on me reproche ?
+
+Non. Il ne change que la façon de dire le conseil, jamais les seuils ni l'axe. Il n'est pas deviné non plus : le replay ne le donne pas.
+
+### Pourquoi il n'y a pas de moyenne de mon rang ?
+
+Parce que nous n'en avons aucune de sûre. Les chiffres trouvés changent selon la source, le champion et la façon de compter. Tu es donc comparé à l'autre jungler de ta partie, et à toi-même.
+
+### Pourquoi le site ne connaît pas mon pseudo ?
+
+Il n'en a pas besoin : l'appli lui envoie les champions et les mesures, jamais les pseudos. C'est aussi pour ça que ton rang se choisit à la main.
+
+<a id="conseils"></a>
+
+## D'où viennent les conseils ?
+
+### Sur quoi s'appuient-ils ?
+
+Sur ce que disent des coachs et des guides connus. Ce sont leurs avis : rien ici n'est mesuré sur toi, et les seuils de cette page sont les nôtres.
+
+| Source | Ce qu'elle dit | Ce que nous en faisons |
+| --- | --- | --- |
+| Wiki officiel de League of Legends | Les heures d'apparition et de retour des camps et des objectifs | Savoir quand un camp t'attend, et l'heure du prochain dragon |
+| Fogbreak | Un ordre d'étapes selon le rang : le tour de jungle, puis les objectifs, puis l'autre jungler | L'ordre de nos sept étapes |
+| PerryJG et Fogbreak | Un objectif se prépare environ une minute avant | Regarder où tu es avant la prise |
+| Rift Kingdom | Suivre l'autre jungler, savoir où il va | L'étape « Suivre l'autre jungler » |
+| eXyu | Régler d'abord son tour, puis arrêter de trop ganker | Le premier tour et les camps avant les ganks |
+| MrBridge | Le farm et la vision d'abord, puis moins mourir et jouer les dragons | Les camps et les morts avant les objectifs |
+
+### Pourquoi aucun chiffre de ces sources ?
+
+Parce que nous ne pouvons pas vérifier comment ils ont été comptés. Leurs idées servent à écrire les conseils, pas à te noter.
 
 <a id="or"></a>
 
