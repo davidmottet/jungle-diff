@@ -73,7 +73,7 @@ class Reading(SiteTest):
         data = self.client.get("/api/games").json()
         axis = {g["id"]: g["axis"] for g in data["games"]}
         self.assertEqual(axis[str(game.pk)], {"id": "clear", "name": "Ton premier tour"})
-        self.assertIn("12 avantages pris", data["trend"]["text"])
+        self.assertIn(" 12 gardés", data["trend"]["text"])                   # la partie du départ en a un, sans suite visible
         few = self.client.get("/api/games?win=1").json()
         self.assertEqual(few["trend"], data["trend"])
         self.assertTrue(all(g["axis"] == axis[g["id"]] for g in few["games"]))
