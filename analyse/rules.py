@@ -336,7 +336,8 @@ def _tale() -> dict:
                 "Le point à travailler, montré sur la carte si aucun autre écran ne le montre déjà.",
                 "L'objectif le plus lourd et ton meilleur moment.",
                 "Ce que tu gardes, ce que tu travailles, et quoi faire la prochaine fois."]},
-            "Deux écrans ne montrent jamais la même action : à moins de %s s d'un avantage déjà raconté, on passe." % _n(R.SAME_TIME)]},
+            "Deux écrans ne montrent jamais la même action : à moins de %s s d'un avantage déjà raconté, on passe. "
+            "Un avantage rendu par une mort que la chute de ton avance raconte déjà n'a pas son écran." % _n(R.SAME_TIME)]},
         {"q": "D'où viennent les images ?", "a": [
             "C'est le fond de la minimap filmée dans ton replay, assombri pour que les trajets ressortent. Par-dessus : les portraits "
             "à leur place, le chemin qui mène à l'action, ce qui suit en pointillé, et tes camps numérotés avec leur heure.",

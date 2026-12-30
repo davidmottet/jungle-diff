@@ -31,6 +31,10 @@ def _cap(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
+def _death(r: dict) -> dict | None:
+    return next((x for x in r["left"] if x["kind"] == "death"), None)
+
+
 class _Story:
     def __init__(self, a: dict, digest: dict, axes: dict | None) -> None:
         self.d, self.axes = digest, axes or {}
@@ -92,7 +96,9 @@ class _Story:
 
     def advantages(self) -> None:
         told = any(s["id"] == "tour" for s in self.slides)
-        rows = [r for r in self.adv["list"] if r["verdict"] != "inconnu" and not (told and r["from"] == "clear")]
+        fall = self.adv.get("descent") if self.adv["peak"] else None
+        rows = [r for r in self.adv["list"] if r["verdict"] != "inconnu" and not (told and r["from"] == "clear")
+                and not self.later(r, fall)]
         if not rows:
             return
         size = lambda r: (_SIZE.get(r["from"], 0), r["delta"] or 0)                                            # noqa: E731
@@ -105,16 +111,23 @@ class _Story:
                 self.add("avantage%d" % r["id"], _TONE.get(r["verdict"], "even"), fmt_time(r["t1"]), _cap(r["label"]) + ".",
                          self.after(r), "carte", "a%d" % r["id"], at=r["t1"], weight=abs(r["delta"] or 0))
 
+    def later(self, r: dict, fall: dict | None) -> bool:
+        """Rendu par une mort que la chute de ton avance raconte déjà, ou arrivée après l'avantage suivant : une mort, un seul écran."""
+        dead = _death(r)
+        if r["verdict"] != "rendu" or r["cause"] not in ("mort", "mort_or") or not dead:
+            return False
+        return bool(fall and fall["t0"] <= dead["t"] <= fall["t1"]) or any(r["t1"] < x["t1"] <= dead["t"] for x in self.adv["list"])
+
     def after(self, r: dict) -> str:
         """Ce que l'avantage est devenu, en une phrase ou deux."""
+        dead, cause, fell = _death(r), r["cause"], "Tu tombes dans l'action. " if r.get("costly") else ""
         if r["verdict"] != "rendu":
             took = [x["text"] for x in r["took"] if x["kind"] != "kill"][:2] or [x["text"] for x in r["took"]][:1]
             end = "cet avantage est creusé." if r["verdict"] == "creuse" else "tu gardes cet avantage."
-            return "%s : %s" % (_cap(_join([t.split(", environ")[0] for t in took])), end) if took else _cap(end)
-        dead = next((x for x in r["left"] if x["kind"] == "death"), None)
-        cause = r["cause"]
+            fell = "À %s, tu meurs. " % fmt_time(dead["t"]) if dead else fell    # une mort ne se tait pas, même quand l'avantage tient
+            return fell + ("%s : %s" % (_cap(_join([t.split(", environ")[0] for t in took])), end) if took else _cap(end))
         if cause in ("mort", "mort_or") and dead:
-            return "À %s, %s : cet avantage est rendu." % (fmt_time(dead["t"]), dead["text"])
+            return "%sÀ %s, %s : cet avantage est rendu." % (fell, fmt_time(dead["t"]), dead["text"])
         waits = r["camps"]["up"]
         said = {"rien_pris": "Ni objectif ni tourelle derrière", "ganks_sans": "Ensuite, des ganks sans élimination",
                 "camps": "Pendant ce temps, %d de tes camps attendent" % waits if waits >= 2 else "Moins de monstres que %s ensuite" % self.foe,

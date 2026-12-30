@@ -86,6 +86,38 @@ def test_the_point_to_work_on_is_shown_on_the_map(games):
     assert not [i for row in ids for i in row if i == "travail"]
 
 
+def _row(i, t, verdict="rendu", dead=None, costly=False, cause="mort"):
+    return {"id": i, "t0": t, "t1": t, "from": "kill", "label": "élimination en haut", "where": "top", "gold0": 0, "gold1": 0,
+            "delta": -500 if verdict == "rendu" else 100, "until": t + 180, "costly": costly, "verdict": verdict,
+            "cause": cause if verdict == "rendu" else None, "causes": [], "took": [{"t": t + 60, "kind": "camp", "text": "3 camps"}],
+            "left": [{"t": dead, "kind": "death", "text": "tu meurs"}] if dead else [], "camps": {"done": 0, "up": 0}}
+
+
+def _told(games, rows, descent=None):
+    a, d = copy.deepcopy(games[0])
+    adv = a["advantage"]["teams"][a["me"]["team"]]
+    adv.update(list=rows, descent=descent, peak={"t": 590, "gold": 900, "team_gold": 0, "team_state": "devant", "carry": False} if descent else None)
+    a["scenes"]["list"] = []
+    return {s["id"]: s for s in recit.build(a, d, None)["slides"]}
+
+
+def test_one_death_is_told_on_one_slide(games):
+    fall = {"t0": 590, "t1": 780, "gold0": 900, "gold1": 10, "cause": "mort", "cs": None, "deaths": 1}
+    assert "avantage0" not in _told(games, [_row(0, 600, dead=700)], fall)              # la chute le dit déjà
+    assert "avantage0" in _told(games, [_row(0, 600, dead=700)])
+    assert "avantage0" in _told(games, [_row(0, 800, dead=900)], fall)                  # une autre mort
+    both = _told(games, [_row(0, 600, dead=750), _row(1, 720, "creuse")])               # l'avantage suivant était déjà pris
+    assert "avantage0" not in both and "avantage1" in both
+
+
+def test_a_death_is_never_left_out(games):
+    say = lambda *a, **k: _told(games, [_row(0, 600, *a, **k)])["avantage0"]["text"]                       # noqa: E731
+    assert say("garde", dead=615) == "À 10:15, tu meurs. 3 camps : tu gardes cet avantage."
+    assert say("garde", costly=True) == "Tu tombes dans l'action. 3 camps : tu gardes cet avantage."
+    assert say(dead=700, costly=True) == "Tu tombes dans l'action. À 11:40, tu meurs : cet avantage est rendu."
+    assert say(dead=700) == "À 11:40, tu meurs : cet avantage est rendu." and say("creuse") == "3 camps : cet avantage est creusé."
+
+
 @pytest.mark.parametrize("left, said", ((400, "l'avance fond de moitié"), (300, "presque toute l'avance s'en va"), (14, "l'avance disparaît"),
                                         (-200, "l'avance disparaît")))
 def test_the_lost_lead_is_told_at_its_real_size(games, left, said):

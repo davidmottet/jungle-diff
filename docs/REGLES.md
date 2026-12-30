@@ -348,7 +348,7 @@ Le fil d'une partie en 10 écrans au plus, dans l'ordre du temps : un avantage, 
 - L'objectif le plus lourd et ton meilleur moment.
 - Ce que tu gardes, ce que tu travailles, et quoi faire la prochaine fois.
 
-Deux écrans ne montrent jamais la même action : à moins de 45 s d'un avantage déjà raconté, on passe.
+Deux écrans ne montrent jamais la même action : à moins de 45 s d'un avantage déjà raconté, on passe. Un avantage rendu par une mort que la chute de ton avance raconte déjà n'a pas son écran.
 
 ### D'où viennent les images ?
 
