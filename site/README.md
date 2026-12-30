@@ -369,6 +369,7 @@ Ces tests n'ont besoin que des dossiers `site/` et `analyse/`. Ceux de l'analyse
 | Ce que lisent les pages | `parties/api.py` |
 | Les tables | `parties/models.py`, `parties/tables.py` |
 | Les pages de comptes et d'appareils | `parties/templates/`, `static/` |
+| Le logo, le menu et le pied de page | `parties/templates/base.html` et `logo.html`, `static/menu.js` |
 | Les pages du débrief | `../analyse/web/` |
 | Les réglages, le numéro de version du site | `config/` |
 

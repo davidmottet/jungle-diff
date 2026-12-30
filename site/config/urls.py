@@ -9,6 +9,7 @@ urlpatterns = [
     path("connexion/", pages.login),
     path("deconnexion/", pages.logout),
     path("compte/", pages.account),
+    path("compte/jeu/", pages.play_settings),
     path("compte/mot-de-passe/", pages.change_password),
     path("compte/export/", pages.export),
     path("compte/supprimer/", pages.delete_account),

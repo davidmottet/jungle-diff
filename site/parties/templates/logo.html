@@ -1,0 +1,8 @@
+{# Le logo suit le rôle : « jungle diff » aujourd'hui, « mid diff » ou « top diff » le jour où le site saura lire ces rôles. #}
+<span class="logo"><svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true" focusable="false">
+{% if role == "TOP" %}<path fill="#ffe07a" d="M3 3H23L17 9H9V17L3 23Z"/><path fill="#8fd0ad" d="M23 9V23H9L15 17H17V15Z"/>
+{% elif role == "MIDDLE" %}<path fill="#ffe07a" d="M3 23L20 3H23V6L6 23Z"/><path fill="#8fd0ad" d="M3 3H13L9 8H8V13L3 18ZM23 23H13L17 18H18V13L23 8Z"/>
+{% elif role == "BOTTOM" %}<path fill="#ffe07a" d="M23 23H3L9 17H17V9L23 3Z"/><path fill="#8fd0ad" d="M3 17V3H17L11 9H9V11Z"/>
+{% elif role == "UTILITY" %}<path fill="#ffe07a" d="M13 25L8 12L13 7L18 12Z"/><path fill="#8fd0ad" d="M1 7H9L11 10L7 16ZM25 7H17L15 10L19 16Z"/>
+{% else %}<path fill="#ffe07a" d="M13 1C22 5 25 12 22 19C20 24 16 25 13 25Z"/><path fill="#8fd0ad" d="M13 1C4 5 1 12 4 19C6 24 10 25 13 25Z"/><path fill="none" stroke="#123626" stroke-width="1.6" stroke-linecap="round" d="M13 3V25M13 12L8 9M13 18L7 15M13 14L18 11M13 20L19 17"/>
+{% endif %}</svg>{{ word|default:"jungle" }}<span class="logo-diff">diff</span></span>
