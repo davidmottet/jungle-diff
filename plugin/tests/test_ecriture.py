@@ -118,6 +118,34 @@ def test_nothing_leaves_if_a_name_is_still_there():
         releve.pack(doc, releve.names_of(d, None))
 
 
+TOWER = "Turret_TChaos_L0_P3_511845594_0_1073742040"           # la forme des noms dans une vraie partie
+
+
+def tower_kills_then_falls(d, tower, **player) -> None:
+    """Une tourelle tue un champion, puis un joueur la détruit."""
+    told = {"allPlayers": [{"summonerName": "Rival Caché", "championName": "Zed", "team": "CHAOS", **player}], "events": {"Events": [
+        {"EventName": "ChampionKill", "EventTime": 1.0, "KillerName": tower, "VictimName": "Rival Caché", "Assisters": [tower]},
+        {"EventName": "TurretKilled", "EventTime": 2.0, "KillerName": "Rival Caché", "TurretKilled": tower, "Assisters": []}]}}
+    with open(os.path.join(d, "live_final.json"), "w", encoding="utf-8") as f:
+        json.dump(told, f)
+
+
+def test_a_tower_that_kills_then_falls_does_not_block_the_game():
+    d = add_game(SID)
+    tower_kills_then_falls(d, TOWER)
+    assert TOWER not in releve.names_of(d, None) and "Rival Caché" in releve.names_of(d, None)
+    doc, text = write(d)
+    kill, fall = doc["live"]["events"]
+    assert kill["killer"] is None and fall["target"] == TOWER and "Rival" not in text
+
+
+def test_a_player_named_like_a_tower_is_still_protected():
+    d = add_game(SID)
+    tower_kills_then_falls(d, "Turret_Bob", summonerName="Turret_Bob")
+    with pytest.raises(releve.ReleveError, match="rien n'a été envoyé"):
+        write(d)
+
+
 def test_a_name_made_of_digits_does_not_block_the_game():
     doc = {"players": [], "items": None, "tracks": {"gold": 12345}}
     assert releve.pack(doc, {"12345"})
