@@ -161,6 +161,8 @@ class Releve(models.Model):
     tries = models.PositiveSmallIntegerField(default=0)
     version = models.CharField(max_length=20, blank=True)      # l'analyse du dernier essai, réussi ou non
     error = models.CharField(max_length=10, blank=True)        # clé de analyses.ERRORS
+    #: vient d'arriver de l'appli : la fin de cette analyse se dit sur les téléphones du compte (parties/notifications.py)
+    announce = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         constraints = [
@@ -326,6 +328,49 @@ class Pairing(models.Model):
         indexes = [models.Index(fields=["expires"], name="appairage_menage")]
 
 
+class PushTarget(models.Model):
+    """Un téléphone ou un navigateur qui veut savoir quand une partie est analysée (parties/notifications.py).
+
+    L'adresse est donnée par le navigateur, chez Apple, Google, Mozilla ou Microsoft : `webpush.py` refuse les autres. Deux tables à
+    part, effacées par la base avec le compte ou la partie, pour la même raison que `Releve`.
+    """
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="push_targets", db_constraint=False)
+    endpoint = models.CharField(max_length=1000)
+    endpoint_hash = models.CharField(max_length=64)
+    p256dh = models.BinaryField()                              # la clé publique du navigateur, et le secret partagé avec lui :
+    auth = models.BinaryField()                                # le message est chiffré pour lui seul
+    name = models.CharField(max_length=40)
+    site = models.CharField(max_length=300)                    # l'adresse du site vue par ce navigateur : un appui y mène
+    created = models.DateTimeField()
+    last_ok = models.DateTimeField(null=True)
+    error = models.CharField(max_length=10, blank=True)        # clé de notifications.ERRORS ; vide : le dernier envoi est passé
+
+    class Meta:
+        ordering = ["created", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["endpoint_hash"], name="notif_adresse_unique"),
+            models.CheckConstraint(condition=Q(endpoint_hash__regex=HEX64), name="notif_empreinte"),
+            models.CheckConstraint(condition=Q(endpoint__startswith="https://"), name="notif_https"),
+        ]
+
+
+class PushNote(models.Model):
+    """Une notification à envoyer à un téléphone : c'est la file d'attente du service `jungle-notifs`. Effacée une fois partie."""
+    target = models.ForeignKey(PushTarget, on_delete=models.CASCADE, related_name="notes", db_index=False, db_constraint=False)
+    #: nul : un essai demandé depuis la page « Compte »
+    game = models.ForeignKey(Game, null=True, on_delete=models.CASCADE, related_name="+", db_constraint=False)
+    created = models.DateTimeField()
+    after = models.DateTimeField()                             # pas avant : repoussé à chaque essai
+    tries = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["target", "game"], name="notif_une_par_partie"),
+            models.UniqueConstraint(fields=["target"], condition=Q(game=None), name="notif_un_seul_essai"),
+        ]
+        indexes = [models.Index(fields=["after"], name="notif_file")]
+
+
 class EventKind(models.TextChoices):
     LOGIN = "login", "Connexion"
     LOGIN_FAILED = "login_failed", "Connexion refusée"
@@ -339,6 +384,8 @@ class EventKind(models.TextChoices):
     EXPORT = "export", "Données exportées"
     GAME_DELETED = "game_deleted", "Partie supprimée"
     GAME_REPLACED = "replaced", "Parties remplacées"
+    PUSH_ON = "push_on", "Notifications activées"
+    PUSH_OFF = "push_off", "Notifications coupées"
 
 
 class SecurityEvent(models.Model):

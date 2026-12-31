@@ -53,6 +53,14 @@ def number(name: str, default: int, low: int, high: int) -> int:
     return int(value)
 
 
+def contact(name: str) -> str:
+    """Un « mailto: » ou une adresse en https, ou vide."""
+    value = _read(name)
+    if value and not re.fullmatch(r"(mailto:[\w.+-]+@[\w-]+(\.[\w-]+)+|https://[a-zA-Z0-9.-]+(/[!-~]*)?)", value, re.ASCII):
+        raise ImproperlyConfigured(f"{name} : donne « mailto:nom@exemple.org » ou une adresse en https://.")
+    return value
+
+
 def web_address(name: str) -> str:
     """Une adresse complète en https://, ou rien. Elle devient un lien dans une page : aucune autre forme n'est prise."""
     value = _read(name)

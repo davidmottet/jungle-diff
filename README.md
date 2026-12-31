@@ -96,6 +96,7 @@ flowchart LR
 | pages du débrief | Les mêmes sur le site et sur le Mac, sans bibliothèque externe | `analyse/web/` |
 | **Site** | Comptes, appareils, parties, limites | `site/` (Django 5.2, PostgreSQL 17, Docker) |
 | service d'analyse | Fait le débrief des parties reçues, à part des pages | `site/parties/analyses.py`, `calcul.py` |
+| notifications | Prévient ton téléphone quand une partie est analysée | `site/parties/notifications.py`, `webpush.py` |
 
 Le plugin et l'analyse ne se connaissent que par [le relevé](docs/RELEVE.md), un format décrit champ par champ. Les tables du site sont décrites
 dans [site/README.md](site/README.md#la-base-de-données).

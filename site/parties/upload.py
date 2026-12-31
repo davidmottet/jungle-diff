@@ -157,7 +157,7 @@ def _queue(game: Game, pack: package.Package) -> None:
         job.chosen = ""
     job.data, job.size, job.plugin, job.sent_me = pack.data, len(pack.data), pack.releve["plugin"], me
     job.state, job.ticket, job.background, job.asked = State.WAITING, job.ticket + 1, False, timezone.now()
-    job.started, job.tries, job.error = None, 0, ""
+    job.started, job.tries, job.error, job.announce = None, 0, "", True
     job.save()
     if not game.computed_version:                          # jamais analysée : la liste montre au moins ses chiffres de fin
         analyses.put_stand_in(game, job)

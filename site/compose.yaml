@@ -28,6 +28,7 @@ services:
       db: {condition: service_healthy}
       migrate: {condition: service_completed_successfully}
       jungle-analyse: {condition: service_started}         # le site marche sans ; ainsi, demander l'un démarre aussi l'autre
+      jungle-notifs: {condition: service_started}          # de même
     networks: [web, base]
     init: true
     read_only: true
@@ -64,6 +65,36 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 512m
+    cpus: 1
+    cpu_shares: 512
+    pids_limit: 32
+    restart: unless-stopped
+    logging: *logs
+
+  # Envoie les notifications aux téléphones, une par une. Le seul service à sortir sur Internet : vers Apple, Google, Mozilla et
+  # Microsoft, et seulement si quelqu'un a activé les notifications. Personne ne peut l'appeler.
+  jungle-notifs:
+    build: *build
+    image: ${JD_IMAGE:-jungle-diff-site}
+    command: [/venv/bin/python, manage.py, prevenir]
+    environment:
+      JD_ENV: local
+      JD_DB_HOST: jungle-diff-db
+      JD_DB_USER: jungle_app
+      JD_DB_PASSWORD: ${JD_DB_PASSWORD:-jungle-local}
+      JD_SECRET_KEY: ${JD_SECRET_KEY:-}
+      JD_PUSH_CONTACT: ${JD_PUSH_CONTACT:-}
+    depends_on:
+      db: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+    networks: [base, sortie]
+    healthcheck: {test: [CMD, /venv/bin/python, scripts/healthcheck.py, notifs], start_period: 60s, start_interval: 1s}
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
     cpus: 1
     cpu_shares: 512
     pids_limit: 32
@@ -180,6 +211,7 @@ services:
 networks:
   web:
   base: {internal: true}
+  sortie:
   tests: {internal: true}
 
 volumes:

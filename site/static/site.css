@@ -153,3 +153,14 @@ ol.big-steps { list-style: none; counter-reset: etape; margin: 0; padding: 0; di
   .site-home .session > .row { position: relative; z-index: 1; justify-self: start; }
   .site-home .session .quiet { min-height: 44px; min-width: 44px; }
 }
+
+/* La carte « Notifications » de la page Compte */
+#notifications { scroll-margin-top: 80px; }
+.push-now { margin: 14px 0; }
+.push-now:empty { margin: 0; }
+.push-now p { margin: 0 0 8px; }
+.push-go { min-height: 48px; padding: 10px 20px; font-size: 16px; }
+.push-on { font-weight: 650; color: var(--good); }
+.push-steps { margin: 0; padding-left: 1.4em; display: grid; gap: 8px; }
+.push-acts { display: flex; gap: 8px; flex: none; }
+.push-acts button { min-height: 44px; }

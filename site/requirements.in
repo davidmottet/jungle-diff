@@ -4,3 +4,4 @@ psycopg[binary]>=3.3,<4
 gunicorn>=27,<28
 whitenoise>=6.12,<7
 argon2-cffi>=25.1,<26
+cryptography>=51,<52          # les notifications : clé du site et message chiffré pour le téléphone (parties/webpush.py)

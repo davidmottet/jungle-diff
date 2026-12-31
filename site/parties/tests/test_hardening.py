@@ -211,6 +211,14 @@ class Startup(SimpleTestCase):
             with mock.patch.dict(os.environ, JD_APP_URL=value):
                 self.assertEqual(env.web_address("JD_APP_URL"), value)
 
+    def test_the_contact_of_the_notifications(self):
+        for value in ("", "mailto:moi@exemple.org", "https://exemple.org/contact"):
+            with mock.patch.dict(os.environ, {"JD_PUSH_CONTACT": value}):
+                self.assertEqual(env.contact("JD_PUSH_CONTACT"), value)
+        for value in ("moi@exemple.org", "mailto:moi@localhost", "http://exemple.org", "mailto:a b@exemple.org"):
+            with mock.patch.dict(os.environ, {"JD_PUSH_CONTACT": value}), self.assertRaises(ImproperlyConfigured):
+                env.contact("JD_PUSH_CONTACT")
+
     def test_hosts_and_proxy(self):
         for value in ("", "*", ".exemple.fr", "https://jeu.exemple.fr", "jeu.exemple.fr:443"):
             self.refused(env.hosts, "production", JD_HOSTS=value)
