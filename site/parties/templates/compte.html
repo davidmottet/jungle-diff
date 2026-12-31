@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load static %}
 {% block title %}Ton compte · Jungle Diff{% endblock %}
 {% block content %}<h1>Ton compte</h1>
 <section class="card">
@@ -17,6 +17,23 @@
   <h3>Qui tu joues</h3>
   <p class="small muted">C'est l'appli qui te reconnaît dans une partie. Ton pseudo ne quitte pas ton ordinateur : le site ne
   l'a pas. Si l'appli ne te trouve pas, le site te demande une fois quel champion tu jouais.</p>
+</section>
+<section class="card" id="notifications" data-key="{{ push_key }}">
+  <h2>Notifications</h2>
+  <p>Ton téléphone te prévient quand une partie que tu as envoyée est analysée, avec le résultat. Un appui ouvre son résumé.</p>
+  <div class="push-now" id="push-now" aria-live="polite"><noscript><p class="muted">Il faut JavaScript pour les activer.</p></noscript></div>
+{% if push_targets %}  <h3>Appareils prévenus</h3>
+  <ul class="devices">
+{% for t in push_targets %}    <li><div><strong>{{ t.name }}</strong>
+      <div class="small muted">Activé le {{ t.created|date:"d/m/Y" }}{% if t.last_ok %} · dernier envoi le {{ t.last_ok|date:"d/m/Y à H:i" }}{% endif %}</div>
+{% if t.error %}      <p class="field-error">{{ t.error }}</p>
+{% endif %}    </div>
+    <div class="push-acts">
+      <form method="post" action="/compte/notifications/{{ t.pk }}/essai/">{% csrf_token %}<button aria-label="Envoyer un essai vers {{ t.name }}">Essai</button></form>
+      <form method="post" action="/compte/notifications/{{ t.pk }}/retirer/">{% csrf_token %}<button class="danger" aria-label="Ne plus prévenir {{ t.name }}">Retirer</button></form>
+    </div></li>
+{% endfor %}  </ul>
+{% endif %}  <p class="small muted">Le message passe par le service de ton navigateur (Apple, Google, Mozilla ou Microsoft), chiffré : lui ne peut pas le lire.</p>
 </section>
 <section class="card">
   <h2>{{ user.get_username }}</h2>
@@ -68,3 +85,5 @@
     <button class="danger">Supprimer mon compte</button>
   </form>
 </section>{% endblock %}
+{% block scripts %}{{ block.super }}
+<script src="{% static 'notifs.js' %}"></script>{% endblock %}

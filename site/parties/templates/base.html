@@ -6,6 +6,8 @@
 <meta name="color-scheme" content="light dark">
 <title>{% block title %}Jungle Diff{% endblock %}</title>
 <link rel="icon" href="{% static 'site-icon.svg' %}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{% static 'icone-180.png' %}">
+<link rel="manifest" href="/app.webmanifest">
 <link rel="stylesheet" href="{% static 'style.css' %}">
 {% block styles %}{% endblock %}<link rel="stylesheet" href="{% static 'site.css' %}">
 {% block head %}{% endblock %}</head>
@@ -16,6 +18,7 @@
     <summary><span class="user-name">{{ user.get_username }}</span><span class="avatar" aria-hidden="true">{{ user.get_username|first|upper }}</span></summary>
     <nav class="user-links" aria-label="Ton menu">
 {% if not user.must_change_password %}      <a href="/compte/"{% if here == "compte" %} aria-current="page"{% endif %}>Compte</a>
+      <a href="/compte/#notifications">Notifications</a>
       <a href="/appareils/"{% if here == "appareils" %} aria-current="page"{% endif %}>Appareils</a>
       <a class="top-link" href="/#/style">Style de jeu</a>
       <a class="top-link" href="/#/regles">Règles et FAQ</a>

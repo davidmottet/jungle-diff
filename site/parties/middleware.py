@@ -14,8 +14,9 @@ from . import errors
 _FORWARDED = ("HTTP_X_FORWARDED_FOR", "HTTP_X_FORWARDED_PROTO", "HTTP_X_FORWARDED_HOST", "HTTP_X_FORWARDED_PORT",
               "HTTP_X_REAL_IP", "HTTP_FORWARDED")
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
-       "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-TRUSTED_TYPES = "; require-trusted-types-for 'script'; trusted-types 'none'"
+       "worker-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+#: une seule règle existe, « notifications » (static/notifs.js) : elle ne sait donner que l'adresse /sw.js
+TRUSTED_TYPES = "; require-trusted-types-for 'script'; trusted-types notifications"
 PERMISSIONS = ", ".join(f"{name}=()" for name in (
     "accelerometer", "autoplay", "camera", "display-capture", "encrypted-media", "fullscreen",
     "geolocation", "gyroscope", "hid", "magnetometer", "microphone", "midi", "payment", "picture-in-picture",

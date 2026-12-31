@@ -23,7 +23,7 @@ from django.utils import timezone
 import analyse
 from analyse import releve as reader, run
 
-from . import tables
+from . import notifications, tables
 from .models import Game, Releve, State
 
 log = logging.getLogger(__name__)
@@ -173,6 +173,7 @@ def claim(last_user: int | None = None) -> Releve | None:
         return None
     if job.tries >= MAX_TRIES:
         job.state, job.error, job.version = State.FAILED, "memory", version()
+        notifications.announce(job)
     else:
         job.state, job.started, job.tries = State.RUNNING, now, job.tries + 1
     job.save(update_fields=["state", "error", "version", "started", "tries"])
@@ -202,7 +203,9 @@ def work(job: Releve) -> bool:
     except Exception as e:                      # l'enregistrement a échoué : le type suffit, le message citerait la partie
         code, detail = "failed", type(e).__name__
     log.error("Partie %s : analyse en échec (%s%s).", job.pk, code, detail and " ; " + detail)
-    _mine(job).update(state=State.FAILED, error=code, version=version())
+    with transaction.atomic():
+        if _mine(job).update(state=State.FAILED, error=code, version=version()):
+            notifications.announce(job)
     return False
 
 
@@ -221,6 +224,7 @@ def _keep(job: Releve, docs: dict) -> bool:
     if old and (old.get("me") or {}).get("champion") == (new.get("me") or {}).get("champion") \
             and set(run.missing(new)) - set(run.missing(old)):
         _mine(job).update(state=State.FAILED, error="partial", version=version())
+        notifications.announce(job)
         log.error("Partie %s : analyse incomplète (%s), la précédente reste.", job.pk, ", ".join(run.missing(new)))
         return False
     game.payload = pack(docs)
@@ -230,6 +234,7 @@ def _keep(job: Releve, docs: dict) -> bool:
     game.save(update_fields=["payload", "size", "length", "win"])
     tables.fill(game, meta, new, version())
     _mine(job).update(state=State.DONE, error="", version=version())
+    notifications.announce(job)
     return True
 
 

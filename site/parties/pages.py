@@ -18,13 +18,14 @@ from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.password_validation import validate_password
 from django.core import signing
 from django.db import connection, transaction
-from django.http import HttpResponse, HttpResponseRedirect, StreamingHttpResponse
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_http_methods, require_POST, require_safe
 
-from . import api, appairage, errors, journal, limits
+from . import api, appairage, errors, journal, limits, notifications, webpush
 from .middleware import allowed_with_temporary_password
 from .models import RANKS, Device, EventKind, Releve, User
 
@@ -46,6 +47,28 @@ def health(request):
     with connection.cursor() as cur:
         cur.execute("SELECT 1")
     return HttpResponse("ok\n", content_type="text/plain; charset=utf-8")
+
+
+@allowed_with_temporary_password
+@login_not_required
+@require_safe
+def service_worker(request):
+    """Le script qui reçoit les notifications. À la racine, pour valoir sur tout le site ; il ne garde aucune page."""
+    return HttpResponse((settings.BASE_DIR / "static" / "sw.js").read_bytes(), content_type="text/javascript; charset=utf-8")
+
+
+@allowed_with_temporary_password
+@login_not_required
+@require_safe
+def manifest(request):
+    """Ce qui permet d'ajouter le site à l'écran d'accueil d'un téléphone. Un iPhone ne notifie que dans ce cas."""
+    icon = lambda name, size, purpose: {"src": static(name), "sizes": f"{size}x{size}", "type": "image/png",      # noqa: E731
+                                        "purpose": purpose}
+    return JsonResponse({
+        "id": "/", "name": "Jungle Diff", "short_name": "Jungle Diff", "lang": "fr", "start_url": "/", "scope": "/",
+        "display": "standalone", "background_color": "#1d5c46", "theme_color": "#1d5c46",
+        "icons": [icon("icone-192.png", 192, "any"), icon("icone-512.png", 512, "any"), icon("icone-512.png", 512, "maskable")],
+    }, content_type="application/manifest+json")
 
 
 @require_safe
@@ -179,6 +202,7 @@ def login(request):
 @login_not_required
 @require_POST
 def logout(request):
+    notifications.forget_this_browser(request)
     auth.logout(request)
     response = redirect("/connexion/")
     response["Clear-Site-Data"] = '"cache"'            # le fond de carte et les portraits gardés par le navigateur
@@ -242,6 +266,7 @@ def _account(request, status: int = 200, password=None, delete=None, play=None):
         "play_form": play or PlayForm(initial={"rank": request.user.rank}, prefix="jeu"), "roles": ROLE_LOGOS,
         "password_form": password or PasswordForm(request.user), "delete_form": delete or DeleteForm(prefix="fin"),
         "games": usage["games"], "max_games": settings.JD_MAX_GAMES,
+        "push_key": webpush.public_key(), "push_targets": notifications.shown(request.user),
         "events": journal.recent(request.user), "refused": journal.refused(request.user),
         "keep_days": journal.KEEP_DAYS,
         "megabytes": math.ceil(usage["bytes"] / 1e6), "max_megabytes": settings.JD_MAX_BYTES // 1_000_000,
@@ -296,6 +321,7 @@ def change_password(request):
     user.set_password(form.cleaned_data["new_password"])
     user.must_change_password = False
     user.save(update_fields=["password", "must_change_password"])
+    notifications.keep_only_this_browser(request)
     auth.update_session_auth_hash(request, user)           # garde cette session ; toutes les autres tombent
     journal.note(request, EventKind.PASSWORD, user)
     if not first:
@@ -361,6 +387,7 @@ def _archive(user):
             "appareils": [{"nom": d.name, "debut_du_jeton": d.prefix, "cree": d.created.isoformat(),
                            "dernier_envoi": d.last_used and d.last_used.isoformat(),
                            "revoque": d.revoked and d.revoked.isoformat()} for d in user.devices.all()],
+            "notifications": [{"nom": t.name, "cree": t.created.isoformat()} for t in user.push_targets.all()],
             "journal": [{"quand": e.at.isoformat(), "quoi": e.get_kind_display(), "reseau": e.network,
                          "detail": e.detail} for e in user.events.order_by("-at", "-id")]})
         for pk in list(user.games.order_by("created").values_list("pk", flat=True)):

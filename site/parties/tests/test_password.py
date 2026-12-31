@@ -77,7 +77,7 @@ class TemporaryPassword(SiteTest):
 
     def test_every_route_leads_to_the_change(self):
         """Toutes les adresses du site, une par une : une nouvelle vue oubliée ici ferait échouer ce test."""
-        allowed = {"connexion/", "deconnexion/", "compte/mot-de-passe/", "sante/"}
+        allowed = {"connexion/", "deconnexion/", "compte/mot-de-passe/", "sante/", "sw.js", "app.webmanifest"}
         closed = 0
         for entry in get_resolver().url_patterns:
             route = str(entry.pattern)

@@ -120,6 +120,7 @@ Mesuré avec deux processus, sur des parties fabriquées :
 | Site | 105 Mo | 130 Mo | 290 Mo, avec huit connexions en même temps | 512 Mo |
 | Service d'analyse | 45 Mo | 50 Mo | 190 Mo, sur un relevé fait pour le gêner | 384 Mo |
 | Base | 75 Mo | 100 Mo | | 256 Mo |
+| Notifications | 80 Mo | | | 256 Mo |
 
 Chacun a droit à un cœur. Quand le processeur est saturé, les autres services passent d'abord. Tout se règle dans `.env`. Compte environ
 200 Mo de plus par processus ajouté avec `JD_WORKERS`. Dans la base, une partie prend environ 270 Ko.
@@ -144,6 +145,29 @@ docker compose exec jungle-web /venv/bin/python manage.py reanalyser --tout     
 
 Les parties reçues avant la version 0.7 n'ont pas de relevé. Elles restent lisibles, avec leur débrief d'origine. Pour que le site puisse
 refaire leur analyse, clique sur « Tout envoyer » dans l'appli à jour.
+
+## Les notifications
+
+Ton téléphone peut te prévenir quand une partie envoyée est analysée : résultat, score, et quoi travailler. Un appui ouvre son résumé.
+
+Ça s'active dans « Compte », sur chaque appareil. **Sur iPhone et iPad (iOS 16.4 ou plus récent), il faut d'abord ajouter le site à l'écran
+d'accueil** : dans Safari, Partager, puis « Sur l'écran d'accueil ». Ouvre ensuite le site avec son icône, connecte-toi et active les
+notifications. Le bouton « Essai » en envoie une tout de suite.
+
+- **Quand ?** Seulement pour une partie qui vient d'arriver de l'appli, même si son analyse a raté. Une analyse refaite ne prévient personne.
+  Plusieurs parties envoyées d'un coup donnent une seule notification.
+- **Par où ?** Un service à part, `jungle-notifs`, les remet au service du navigateur : Apple, Google, Mozilla ou Microsoft. C'est le seul
+  à sortir sur Internet, et il ne contacte que ces quatre-là. Si personne n'active les notifications, il n'envoie rien.
+- **Que voient-ils ?** Le message est chiffré pour ton téléphone. Restent visibles l'heure, la taille, l'adresse Internet de ton serveur et un
+  contact neutre (`JD_PUSH_CONTACT` pour le changer).
+- **Il faut du HTTPS avec un certificat que le téléphone reconnaît.** La notification arrive partout, mais l'ouvrir demande que le site soit
+  joignable : s'il n'est accessible que chez toi ou par VPN, l'appui ne mène à rien ailleurs.
+- **Les arrêter ?** « Retirer » dans « Compte », ou se déconnecter sur l'appareil. Changer de mot de passe retire tous les autres.
+- **`JD_SECRET_KEY` a changé ?** La clé des notifications en vient : retire chaque appareil, puis réactive-le.
+
+```sh
+docker compose logs jungle-notifs                                                   # ce qu'il fait, sans aucun nom
+```
 
 ## Les comptes
 
@@ -235,6 +259,14 @@ l'ancienne version ne démarre pas, remets la copie faite juste avant avec `scri
 Sur ta machine, sans `.env`, c'est `git pull` puis `docker compose up -d --build --remove-orphans`.
 Chaque mise à jour laisse d'anciennes images : `docker image prune -f` les efface.
 
+### Passer à la version 0.10
+
+`scripts/update.sh` suffit : il n'y a rien à ajouter dans `.env`. Un service de plus apparaît, `jungle-notifs`, sur un réseau à lui qui sort
+vers Internet. Aucune partie n'est réanalysée, et l'appli du Mac n'a pas besoin d'être mise à jour.
+
+Deux tables s'ajoutent, `parties_pushtarget` et `parties_pushnote`, et une colonne, `announce`, dans `parties_releve`. **Revenir à la 0.9.1**
+marche avec `scripts/update.sh VERSION` : elle les ignore, et les notifications s'arrêtent.
+
 ### Passer à la version 0.9
 
 `scripts/update.sh` suffit : il n'y a rien à ajouter dans `.env`. Les règles ont changé : toutes les parties sont réanalysées pendant que
@@ -283,6 +315,8 @@ sont tirées dans la même transaction : si un calcul échoue, rien n'est enregi
 | `parties_moment` | Les moments clés : heure, genre, gagné ou perdu, où tu étais, poids |
 | `parties_picture` | Les fonds de carte et les portraits, rangés une seule fois par compte |
 | `parties_portrait` | Quel portrait va avec quel champion dans une partie |
+| `parties_pushtarget` | Les appareils à prévenir : adresse donnée par le navigateur, clés pour chiffrer, nom, dernier envoi |
+| `parties_pushnote` | Les notifications qui attendent de partir. Effacées une fois envoyées, ou après 12 heures |
 | `parties_securityevent` | L'activité du compte : connexions, mot de passe, appareils, parties remplacées, export. Effacée après 90 jours |
 | `parties_throttle` | Les compteurs qui limitent les essais et les envois |
 | `django_session` | Les navigateurs connectés |
@@ -297,7 +331,7 @@ Trois rôles, avec des droits différents :
 |---|---|---|
 | `postgres` | Personne à distance | Administrer. Il n'a pas de mot de passe : il n'existe que depuis l'intérieur du conteneur de la base |
 | `jungle_owner` | `migrate`, sauvegardes | Créer et modifier les tables. Mot de passe : `JD_DB_OWNER_PASSWORD` |
-| `jungle_app` | Le site et le service d'analyse | Lire et écrire des lignes, rien d'autre. Mot de passe : `JD_DB_PASSWORD` |
+| `jungle_app` | Le site, le service d'analyse et celui des notifications | Lire et écrire des lignes, rien d'autre. Mot de passe : `JD_DB_PASSWORD` |
 
 Le conteneur du site ne reçoit pas le mot de passe de `jungle_owner`. Pour changer un mot de passe plus tard, change-le dans `.env`,
 puis lance ces trois commandes. Elles remettent aussi les réglages d'origine des deux rôles, à faire si quelqu'un a pu agir à
@@ -332,6 +366,8 @@ Protégé :
 - L'analyse d'une partie se fait dans un processus à part, sans accès à la base, avec un temps et une mémoire limités.
 - Le site tourne sans droits d'administration, sur un disque en lecture seule. La base n'a pas accès à Internet.
 - Le site ne peut ni créer, ni modifier, ni supprimer une table, ni lire les mots de passe de la base.
+- Une notification est chiffrée pour l'appareil qui l'a demandée. Le site ne contacte que les adresses de quatre services connus : une
+  adresse inventée est refusée.
 - La page « Compte » montre les 20 derniers événements (connexions, appareils, parties remplacées) et, à part, le nombre
   d'essais refusés. Seul le réseau est noté, pas l'adresse complète.
 
@@ -374,6 +410,7 @@ Ces tests n'ont besoin que des dossiers `site/` et `analyse/`. Ceux de l'analyse
 |---|---|
 | Recevoir et contrôler une partie envoyée | `parties/package.py`, `parties/upload.py` |
 | La file d'attente et le service d'analyse | `parties/analyses.py`, `parties/calcul.py` |
+| Les notifications : la file et les textes, l'envoi chiffré, le téléphone | `parties/notifications.py`, `parties/webpush.py`, `static/notifs.js` et `sw.js` |
 | Ce que lisent les pages | `parties/api.py` |
 | Les tables | `parties/models.py`, `parties/tables.py` |
 | Les pages de comptes et d'appareils | `parties/templates/`, `static/` |

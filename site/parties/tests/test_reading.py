@@ -135,7 +135,7 @@ class Isolation(SiteTest):
 
     def test_every_route_is_closed_without_login(self):
         public = {"connexion/", "deconnexion/", "sante/", "api/v1/ping", "api/v1/games", "api/v1/delier",
-                  "api/v1/appairage/", "api/v1/appairage/attente/"}
+                  "api/v1/appairage/", "api/v1/appairage/attente/", "sw.js", "app.webmanifest"}     # ces deux-là : sans rien d'un compte
         seen = 0
         for entry in get_resolver().url_patterns:
             self.assertIsInstance(entry, URLPattern)

@@ -25,6 +25,10 @@ JD_ADMIN = env.flag("JD_ADMIN")
 APP_GUIDE = "https://github.com/davidmottet/jungle-diff/blob/main/plugin/INSTALLER.md"
 JD_APP_URL = env.web_address("JD_APP_URL")                 # le fichier à télécharger ; vide : le bouton ouvre APP_GUIDE
 
+# ---- notifications
+#: la norme veut un contact dans chaque envoi, au cas où le site en abuserait. Par défaut, un contact neutre : il ne dit rien de toi
+JD_PUSH_CONTACT = env.contact("JD_PUSH_CONTACT") or "mailto:contact@example.com"
+
 # ---- limites
 JD_MAX_GAMES = env.number("JD_MAX_GAMES", 1000, 1, 100_000)            # parties gardées par compte
 JD_MAX_BYTES = env.number("JD_MAX_MB", 500, 1, 100_000) * 1_000_000    # place par compte

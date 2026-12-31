@@ -2,7 +2,7 @@
 from django.conf import settings
 from django.urls import path
 
-from parties import api, appairage, pages, upload
+from parties import api, appairage, notifications, pages, upload
 
 urlpatterns = [
     path("", pages.home),
@@ -13,11 +13,15 @@ urlpatterns = [
     path("compte/mot-de-passe/", pages.change_password),
     path("compte/export/", pages.export),
     path("compte/supprimer/", pages.delete_account),
+    path("compte/notifications/<int:pk>/essai/", notifications.test),
+    path("compte/notifications/<int:pk>/retirer/", notifications.remove),
     path("appareils/", pages.devices),
     path("appareils/<int:pk>/revoquer/", pages.revoke_device),
     path("appli/", pages.install),
     path("relier/", appairage.link_page),
     path("sante/", pages.health),
+    path("sw.js", pages.service_worker),
+    path("app.webmanifest", pages.manifest),
 
     path("api/version", api.version),
     path("api/rules", api.rules_page),
@@ -31,6 +35,9 @@ urlpatterns = [
     path("api/brief/<uuid:pk>", api.brief_page),
     path("api/session/<uuid:pk>/map.jpg", api.game_map),
     path("api/session/<uuid:pk>/portrait/<str:champion>.png", api.portrait),
+
+    path("api/notifications", notifications.subscribe),
+    path("api/notifications/connu", notifications.known),
 
     path("api/v1/ping", upload.ping),
     path("api/v1/games", upload.games),
