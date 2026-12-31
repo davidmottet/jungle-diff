@@ -502,12 +502,19 @@ def _is_player(obj: dict) -> bool:
 
 
 def collect_names(*docs) -> set[str]:
-    """Tous les pseudos cités dans ces fichiers, d'après les champs qui servent à ça."""
+    """Tous les pseudos cités dans ces fichiers, d'après les champs qui servent à ça.
+
+    Une tourelle qui tue un champion est écrite comme un joueur, dans « KillerName ». Son nom part aussi dans le relevé quand elle tombe :
+    le prendre pour un pseudo bloquerait la partie. Dans les événements seulement : le même nom dans la liste des joueurs reste un pseudo."""
     out: set[str] = set()
 
     def add(value) -> None:
         if isinstance(value, str) and value.strip():
             out.add(_nfc(value.strip()))
+
+    def add_actor(value) -> None:
+        if not _word(value, TARGET_RE):
+            add(value)
 
     def walk(obj) -> None:
         if isinstance(obj, dict):
@@ -518,12 +525,14 @@ def collect_names(*docs) -> set[str]:
                     add("%s#%s" % (flat[name].strip(), flat[tag].strip()))
             for k, v in obj.items():
                 key = _flat(k)
-                if key in ("riotid", "riotidgamename", "gamename", "summonername", "playername", "killername",
-                           "victimname", "recipient", "acer", "pseudo", "nickname", "me") or (key == "name" and player):
+                if key in ("riotid", "riotidgamename", "gamename", "summonername", "playername", "pseudo", "nickname",
+                           "me") or (key == "name" and player):
                     add(v)
+                elif key in ("killername", "victimname", "recipient", "acer"):
+                    add_actor(v)
                 elif key == "assisters" and isinstance(v, list):
                     for n in v:
-                        add(n)
+                        add_actor(n)
                 walk(v)
         elif isinstance(obj, list):
             for v in obj:
