@@ -26,7 +26,8 @@ class World:
         self.api = None
         self.shown = None
         self.picks_after = 0.2              # la personne choisit son champion dans le replay quand on le lui demande
-        monkeypatch.setattr(lol, "notify", lambda *a, **k: self.said.append(a))
+        self.asked_you = 0                  # « Choisis ton champion » : dit au début de chaque capture, compté à part
+        monkeypatch.setattr(lol, "notify", self._notified)
         monkeypatch.setattr(lol, "games", lambda: list(self.procs))
         monkeypatch.setattr(lol, "set_background", lambda on: self.priority.append(on) or True)
         monkeypatch.setattr(screen, "open_capturer", lambda: self.shown)
@@ -39,6 +40,12 @@ class World:
         settings.save_config(dict(install["config"], me="Moi", speed=40.0, api_url="http://127.0.0.1:9"))
         self.app = server.App(full=full)
         self.app.start_background()
+
+    def _notified(self, *a, **_k) -> None:
+        if a[1].startswith("Choisis ton champion"):
+            self.asked_you += 1
+        else:
+            self.said.append(a)
 
     # -- ce que fait la personne
     def download(self, number: int, length: float = 420.0, age: float = 0.0) -> str:

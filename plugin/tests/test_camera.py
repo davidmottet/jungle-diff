@@ -135,7 +135,7 @@ def test_it_waits_for_your_choice_then_speeds_up(monkeypatch, app_home):
     seen: list = []
     rec, api, g = capture(monkeypatch, {}, picks_after=1.5, act=lambda r, a: seen.append((r.status(), a.clock.state())))
     status, clock = seen[0]
-    assert status["state"] == "choosing" and 0 < status["choose_s"] <= recorder.CHOOSE_S and status["champion"]
+    assert status["state"] == "choosing" and 0 < status["choose_s"] <= recorder.CHOOSE_S
     assert not clock["paused"] and clock["speed"] == 1.0 and clock["time"] < 5     # au début, à vitesse normale
     assert rec.status()["state"] == "done", rec.status()["log"][-10:]
     told = _meta(rec)["camera"]

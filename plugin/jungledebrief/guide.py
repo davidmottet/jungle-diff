@@ -298,7 +298,7 @@ class Guide(session.Chain):
             return "autre_image" if st["hint"] == "minimap_other" else "minimap", {}
         name = FILMING.get(st["state"], "prepare")
         if name == "choisir":
-            return name, {"champion": st["champion"], "dans": None if st["choose_s"] is None else round(st["choose_s"])}
+            return name, {"dans": None if st["choose_s"] is None else round(st["choose_s"])}
         more["a_lire"] = len(self._reading())
         if name == "capture" and eta is not None:       # ce que tu attends, c'est de pouvoir ouvrir le replay suivant
             images = (st["length"] or 0.0) / (st["sample_dt"] or 1.0)

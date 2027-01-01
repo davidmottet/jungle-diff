@@ -122,7 +122,7 @@ const SCREENS = {
   // --- filmer
   prepare: () => ({art: "joueurs", title: "Je prépare le replay", text: "Laisse-le visible à l'écran. La minimap clignote une fois, c'est normal.",
     wait: "Encore quelques secondes", link: {words: "Arrêter", go: askStop}}),
-  choisir: d => ({art: "joueurs", title: "Choisis ton champion dans le replay", strong: d.champion,
+  choisir: () => ({art: "joueurs", title: "Choisis ton champion dans le replay",
     text: "En bas à gauche du replay, ouvre la liste de la caméra et choisis-le. Elle te suivra, et je passe en accéléré.",
     live: x => known(x.dans) ? `Sinon, je continue sans te suivre dans ${plural(x.dans, "seconde", "secondes")}` : "",
     button: ask("Filmer sans me suivre", "sans_suivre"), link: {words: "Arrêter", go: askStop}}),

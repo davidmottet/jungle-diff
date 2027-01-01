@@ -213,7 +213,6 @@ class Recorder:
                 # « idle » avec un fil vivant : la capture vient d'être demandée, elle démarre.
                 "running": self.state not in ("done", "error", "cancelled") and (self.state != "idle" or self.alive()),
                 "log": list(self._log_lines)[-40:], "reading": self.reading,
-                "champion": (self._me or {}).get("champion"),
                 "choose_s": None if self._choose_until is None else max(0.0, round(self._choose_until - time.monotonic(), 1)),
                 "chain": self.chain, "interrupted": self.interrupted, "too_short": self.too_short,
                 "sample_dt": self.sample_dt, "pace": self._measured_pace(),
@@ -542,14 +541,15 @@ class Recorder:
                     "Choisis ton champion dans le replay.")
         return True
 
-    def _choice_over(self) -> bool:
-        """As-tu choisi, ou n'attend-on plus ?"""
+    def _choice_over(self, speed: float) -> bool:
+        """As-tu choisi, ou n'attend-on plus ? Si oui, le replay passe à cette vitesse."""
         try:
             picked = self._follow.picked()
+            if not picked and not self._alone.is_set() and time.monotonic() < self._choose_until:
+                return False
+            self.api.set_playback(speed=float(speed), paused=False)
         except ApiError:
             return False                        # la boucle de capture s'occupe d'un jeu qui ne répond plus
-        if not picked and not self._alone.is_set() and time.monotonic() < self._choose_until:
-            return False
         self._log("Champion choisi dans le replay : la caméra le suit." if picked
                   else "Champion non choisi dans le replay : je filme sans le suivre.")
         self._choose_until = None
@@ -958,19 +958,19 @@ class Recorder:
                         bad_checks += 1
                     if bad_checks >= 2:
                         self._wait_visible(self._verified_rows, verified_time, speed)
-                        if follow and (choosing or follow.chosen) and not self._finish.is_set():
-                            choosing, speed = self._ask_choice(), 1.0       # ce retour en arrière a effacé ton choix
-                            self.api.set_playback(speed=speed, paused=False)
+                        if follow and (choosing or follow.chosen) and not (self._finish.is_set() or self.interrupted):
+                            choosing = self._ask_choice()       # ce retour en arrière a effacé ton choix
+                            speed = 1.0 if choosing else full
+                            self.api.set_playback(speed=float(speed), paused=False)
                             recent.clear()
                         bad_checks, last_saved = 0, verified_time
                         moved_t, moved_wall = -1.0, time.monotonic()
                         continue
                 self._poll_live(t)
             if choosing:
-                if self._choice_over():
+                if self._choice_over(full):
                     choosing, speed = False, full
                     recent.clear()
-                    self.api.set_playback(speed=float(speed), paused=False)
             elif follow:
                 follow.tick(t)
             if end_time and t >= end_time - 0.4:

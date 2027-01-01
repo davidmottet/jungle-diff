@@ -231,7 +231,7 @@ def test_you_choose_your_champion_or_not(small, site):      # noqa: F811
     w.ready_to_film(site)
     w.watch(w.download(NUMBER, 180.0), 180.0)
     view = w.see("choisir", 30)
-    assert view["champion"] and 0 < view["dans"] <= recorder.CHOOSE_S and "Moi" not in json.dumps(view)
+    assert w.asked_you == 1 and 0 < view["dans"] <= recorder.CHOOSE_S and "Moi" not in json.dumps(view)
     time.sleep(0.5)
     assert w.view()["ecran"] == "choisir" and w.api.clock.state()["speed"] == 1.0      # il t'attend, sans accélérer
     assert w.do("sans_suivre")["ok"]
@@ -343,7 +343,8 @@ def test_waiting_for_a_click_then_back_to_the_start(small, site, monkeypatch):  
     w.until(lambda: w.app.recorder and w.app.recorder.state == "processing", 90)
     state = w.api.clock.state()
     assert state["paused"] is True and state["time"] == 0.0 and state["speed"] == 1.0
-    assert w.api.render["selectionName"] == "Moi" and w.api.render["cameraAttached"] is True      # la caméra est restée sur toi
+    told = settings.read_json(os.path.join(w.app.recorder.session_dir, "meta.json"))["camera"]
+    assert told["follows"] is True and w.asked_you == 1                        # la caméra est restée sur toi pendant la capture
 
 
 # --------------------------------------------------------------------------- chaque problème
