@@ -42,9 +42,9 @@ class _Story:
         self.d, self.axes = digest, axes or {}
         self.team = a["me"]["team"]
         row = lambda key: (((a.get(key) or {}).get("teams") or {}).get(self.team)) or {}                      # noqa: E731
-        self.m, self.adv = row("measures"), row("advantage")
+        self.m, self.adv, self.inv = row("measures"), row("advantage"), row("invasions")
         if self.m.get("who") != a["me"]["champion"]:           # tu ne tenais pas la jungle : ces mesures parlent d'un autre
-            self.m, self.adv = {}, {}
+            self.m, self.adv, self.inv = {}, {}, {}
         self.moments = (a.get("story") or {}).get("moments") or []
         self.length = a["length"]
         self.foe = digest.get("rival_name") or "l'autre jungler"
@@ -186,6 +186,17 @@ class _Story:
             if self.add("travail", "bad", fmt_time(e["t"]), _cap(title).rstrip(".") + ".", text, "carte", e["scene"], at=e["t"]):
                 return
 
+    def his_camps(self) -> None:
+        """L'autre jungler meurt : tu vas chez lui, ou pas. Un seul écran, et d'abord ce qui est réussi."""
+        rows = [r for r in self.inv["list"] if r["case"] in ("pris", "laisse")]
+        for r in sorted(rows, key=lambda r: (r["case"] != "pris", -len(r["taken"] or r["near"]), r["t"])):
+            good = r["case"] == "pris"
+            text = "Tu prends %s chez lui avant son retour." % _pl(len(r["taken"]), "camp", "camps") if good else \
+                "Au moins un de ses camps est sans doute à ta portée. Tu n'y vas pas."
+            if self.add("chez_lui", "good" if good else "bad", fmt_time(r["t"]), "%s meurt." % _cap(self.foe), text, "carte",
+                        "v%d" % r["id"], at=r["t"]):
+                return
+
     def objective(self) -> None:
         rows = list(enumerate(self.m["objectives"]))
         if not rows or ((self.axes.get("main") or {}).get("id") == "objectif" and any(s["id"] == "travail" for s in self.slides)):
@@ -232,9 +243,9 @@ class _Story:
         return ends.get(s["id"], 2), s["at"] or 0.0
 
     def cut(self) -> None:
-        """Trop long : l'objectif part d'abord, puis le meilleur moment s'il reste un autre bon écran, puis les petits avantages."""
+        """Trop long : ses camps puis l'objectif partent d'abord, puis le meilleur moment s'il reste un autre bon écran, puis les petits avantages."""
         drop = lambda s: self.slides.remove(s)                                                                 # noqa: E731
-        for sid in ("objectif", "moment"):
+        for sid in ("chez_lui", "objectif", "moment"):
             s = next((s for s in self.slides if s["id"] == sid), None)
             others = [x for x in self.slides if x is not s and x["tone"] == "good"]
             if len(self.slides) > MOST and s and (s["tone"] != "good" or others):
@@ -253,7 +264,7 @@ def build(analysis: dict | None, digest: dict | None, axes: dict | None) -> dict
         s.opening()
     except BROKEN:
         return {"v": VERSION, "slides": [], "why": NONE}
-    for part in (s.first_clear, s.advantages, s.peak, s.turn, s.work, s.objective, s.best, s.balance, s.last):
+    for part in (s.first_clear, s.advantages, s.peak, s.turn, s.work, s.objective, s.best, s.his_camps, s.balance, s.last):
         try:
             part()
         except BROKEN:                             # bloc absent : ses écrans manquent, pas les autres

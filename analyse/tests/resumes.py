@@ -20,7 +20,7 @@ def mes(**more) -> dict:
            "camps": [0.4, 0.4, 60, 60, 20, 20, None], "idle": [], "backs": [], "deaths": [],
            "ganks": [[300, "top", "elimination", 0, 15], [420, "mid", "sans", 0, 12], [600, "bot", "sans", 0, 10]],
            "behind": [[640, "reparti", 14]],
-           "obj": [[500, "Dragon", 1, "place", 5, 5, None], [900, "Dragon", 0, "retard", 5, 5, None]],
+           "obj": [[500, "Dragon", 1, "place", 5, 5, None], [900, "Dragon", 0, "retard", 5, 5, None]], "inv": [],
            "adv": [[310, "kill", "garde", None, 100, 0, 0], [800, "kill", "garde", None, -50, 0, 100]],
            "peak": None, "descent": None, "lead": [100, -100], "wards": [2, 2],
            "why": {"camps": None, "rival": None, "or": None, "clear": None}}
@@ -92,7 +92,9 @@ def drawn(rnd: random.Random, n: int = 0) -> dict:
     m = mes(src=[rnd.choice(["minutes", "events", "none"]), maybe(round(rnd.random(), 2)), True], clear=clear, camps=camps,
             idle=[[late(), rnd.randint(25, 90), rnd.randint(0, 5)] for _ in range(rnd.randint(0, 6))],
             backs=[[late(), maybe(rnd.randint(100, 3000)), rnd.randint(0, 4)] for _ in range(rnd.randint(0, 6))],
-            ganks=ganks, behind=behind, obj=obj, adv=adv, peak=peak, descent=fall,
+            ganks=ganks, behind=behind, obj=obj, adv=adv,
+            inv=[[late(), rnd.choice(["pris", "laisse", "laisse", "loin", "autre"]), rnd.randint(0, 5), rnd.randint(0, 3)]
+                 for _ in range(rnd.randint(0, 5))], peak=peak, descent=fall,
             lead=[maybe(rnd.randint(-2500, 2500)), maybe(rnd.randint(-6000, 6000))], wards=[maybe(rnd.randint(0, 9)), 3],
             why={"camps": maybe(rnd.choice(["trop_peu_vu", "rythme", "trop_court", "coupe"]), 0.9),
                  "rival": maybe("rival_non_vu", 0.85), "or": None, "clear": told})

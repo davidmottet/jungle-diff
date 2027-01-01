@@ -69,7 +69,7 @@ CASES = [
     ("objectif", "retard", {"obj": lost("retard", 5, 5, 500, 900)}, {}),
     ("objectif", "loin", {"obj": lost("loin", 5, 5, 500, 900)}, {}),
     ("pister", "reparti", {"behind": [[326, "reparti", 14], [445, "reparti", 13]]}, {}),
-] + [("avance", c, {"adv": sad(c, 310, 800)}, {}) for c in conseils.CONSEILS["avance"] if c != "inconnue"]
+] + [("avance", c, {"adv": sad(c, 310, 800)}, {}) for c in conseils.CONSEILS["avance"] if c not in ("inconnue", "chez_lui")]
 
 
 @pytest.mark.parametrize("step,cause,change,more", CASES, ids=lambda v: v if isinstance(v, str) else None)
