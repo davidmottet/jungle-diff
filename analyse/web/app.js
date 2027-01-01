@@ -805,7 +805,7 @@ async function renderDebrief(id, keep) {
 
   const verdictBox = h("section", {class: "conclusion", "aria-label": "Conclusion"});
   const argueCard = h("section", {class: "card"}), goldCard = h("section", {class: "card"}), weighCard = h("section", {class: "card"});
-  const objectivesCard = h("section", {class: "card"}), advanceCard = h("section", {class: "card"}), routeCard = h("section", {class: "card"});
+  const invasionCard = h("section", {class: "card"}), objectivesCard = h("section", {class: "card"}), advanceCard = h("section", {class: "card"}), routeCard = h("section", {class: "card"});
   const advanceBox = h("div", {class: "chart"});
   const duelCard = h("section", {class: "card"}), playersCard = h("section", {class: "card"});
   const boardCard = h("section", {class: "card"}), boardAllCard = h("section", {class: "card"});
@@ -816,7 +816,7 @@ async function renderDebrief(id, keep) {
     bilan: [boardCard, boardAllCard, playersCard, JD.resume.domains(told)],
     duels: [duelCard],
     moments: [storyCard, objectivesCard, momentsCard],
-    or: [advanceCard, ecoCard],
+    or: [advanceCard, invasionCard, ecoCard],
     jungle: [
       h("div", {class: "part"},
         h("p", {class: "muted small", text: "Parcours, camps et passages en lane, lus sur la minimap. Cet onglet porte sur la période choisie ici ; les autres couvrent toute la partie. "}, ruleLink("jungle")),
@@ -2137,6 +2137,26 @@ async function renderDebrief(id, keep) {
       fold("Tes passages en lane, et les camps laissés", ganks, table(["Heure", "Lane", "Suite", "Camps qui attendent"],
         ganks.map(q => [jumpBtn(q.t0), LANE_NAMES[q.lane] || q.lane, RESULT[q.result] || "–", campNames(q.up) || "aucun"]), "Aucun passage en lane repéré sur cette période.")));
   }
+  const DEAD_RIVAL = {pris: ["ok", "✓", "tu prends"], laisse: ["bad", "×", "tu n'y vas pas"], mort: ["", "", "tu meurs aussi"],
+    inferieur: ["", "", "ton équipe est en moins grand nombre"], risque: ["", "", "ses camps sont gardés"], loin: ["", "", "ses camps sont trop loin"],
+    vide: ["", "", "ses camps sont déjà pris"], autre: ["", "", "tu prends autre chose"], base: ["", "", "tu rentres en base"],
+    tes_camps: ["", "", "tu fais tes camps"], inconnu: ["", "", "non connu"]};
+  function drawInvasions() {
+    const V = A.invasions && A.invasions.teams, mine = V && V[view.team], his = V && V[other(view.team)];
+    invasionCard.hidden = !mine || mine.why === "sans_evenements" || !mine.list.length;
+    if (invasionCard.hidden) return;
+    const chances = mine.taken + mine.left, back = his && !his.why ? his.taken + his.left : 0;
+    put(invasionCard, h("div", {class: "row between"}, h("h2", {text: "Quand l'autre jungler meurt"}), ruleLink("avance")),
+      mine.why ? h("p", {class: "small muted", text: "Dans cette partie, on ne peut pas savoir quels camps étaient debout chez lui : seuls ceux que tu prends sont comptés."})
+        : chances ? h("p", {}, "Un de ses camps est à ta portée ", h("strong", {text: chances + " fois"}), ". ", mine.taken ? ["Tu en prends ", h("strong", {text: mine.taken + " fois"}), "."] : h("strong", {text: "Tu n'y vas pas."}),
+          back ? " Quand c'est toi qui meurs, il a " + plural(back, "occasion", "occasions") + (his.taken ? " et en prend " + his.taken + "." : " et n'y va pas.") : null)
+          : h("p", {text: "Aucune vraie occasion d'aller chez lui dans cette partie."}),
+      table(["Il meurt à", "Toi", "Le plus à ta portée", "En vie", "Il revient vers"], mine.list.map(q => {
+        const [cls, sym, word] = DEAD_RIVAL[q.case] || DEAD_RIVAL.inconnu;
+        return [jumpBtn(q.t), h("span", {class: sym ? "verdict" : null}, sym ? mark(cls, sym) : null, q.case === "pris" ? word + " " + campNames(q.taken) : q.did || word),
+          mine.why ? "non connu" : (campNames(q.near.slice(0, 2)) || "aucun") + (q.near.length > 2 ? " +" + (q.near.length - 2) : ""), q.alive.us + " contre " + q.alive.them, fmt(q.back)];
+      }), ""));
+  }
   function drawObjectives() {
     const rows = measured && measured.objectives || [];
     objectivesCard.hidden = !rows.length;
@@ -2194,7 +2214,7 @@ async function renderDebrief(id, keep) {
     drawHead(); drawConclusion(); drawDuels(); drawBoard(); drawPlayers();
     drawStory(); drawMoments(); drawEconomy();
     drawTiles(); drawFindings(); drawZones(); drawTables(); drawTrust(); drawMapLegend();
-    drawAdvance(); drawRoute(); drawObjectives();
+    drawAdvance(); drawInvasions(); drawRoute(); drawObjectives();
   }
   renderAll();
   if (scenes.length) showScene(firstScene());

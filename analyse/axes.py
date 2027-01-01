@@ -17,7 +17,7 @@ Rien n'est enregistré : tout se recalcule en rejouant les parties dans l'ordre.
 """
 from __future__ import annotations
 
-from . import avance, conseils, mesures, style
+from . import avance, conseils, geo, mesures, style
 from .conseils import LEVELS, NAME, NUMBER, STEPS, TAB
 from .geo import fmt_time
 from .jungle import EARLY_END
@@ -54,6 +54,7 @@ TIMES = 2                    # une cause compte à partir de deux fois
 FOLLOW_UP = avance.FOLLOW_UP # ce que devient un avantage se regarde pendant trois minutes
 LEAD = avance.AHEAD          # po d'avance à partir desquels tu es devant
 MELT = 600.0                 # po perdus dans une descente pour une ampleur de 1
+NO_ADVANTAGE = {"all": 0, "lost": 0, "dug": 0, "caused": 0, "peak": None, "descent": None, "by": "rendus", "behind": 0, "per": {}}
 KEPT_MOST = 1 / 3.0          # « tenu » : un avantage rendu sur trois, pas plus
 # Étape 6 : les objectifs
 OBJECTIVES_LOST, OBJECTIVES_KNOWN, IN_PLACE = 2, 3, 2 / 3.0
@@ -345,7 +346,18 @@ def _far_behind(mes: dict, r: list) -> bool:
         (not peak or peak[0] < r[0])
 
 
-def _advantage(mes: dict, d: dict, _done: dict) -> dict:
+def _advantage(mes: dict, d: dict, done: dict) -> dict:
+    """Ce que deviennent tes avantages. Rien à y corriger, mais ses camps laissés quand il meurt : c'est là que tu peux passer devant."""
+    row, seen = _kept(mes, d, done), _rows(mes, "inv", 4)
+    left, taken = [r for r in seen if r[1] == "laisse"], sum(1 for r in seen if r[1] == "pris")
+    if len(left) < TIMES or len(left) <= taken or not (
+            row["state"] == "egal" or row["why"] in ("sans_avantage", "un_avantage")):
+        return row
+    events = [{"t": r[0], "kind": "chez_lui", "weight": r[2], "why": ("chez_lui",)} for r in left]
+    return _row("egal", 0, "chez_lui", events + row["events"], **dict(row["facts"] or NO_ADVANTAGE, left=len(left), taken=taken))
+
+
+def _kept(mes: dict, d: dict, _done: dict) -> dict:
     every, back = _rows(mes, "adv", 4), _back(mes)
     rows = [r for r in every if not _far_behind(mes, r)]
     lost = [r for r in rows if r[2] == "rendu"]
@@ -452,6 +464,8 @@ def choose(rows: dict, follow: dict | None = None) -> dict:
         return dict(out, main=main, second=next((s for s in work if s != main), None), rule=3 if main != first else 1)
     even = [s for s in STEPS if rows[s]["state"] == "egal"]
     held = [s for s in STEPS if rows[s]["state"] == "tenu"]
+    if rows["avance"]["cause"] == "chez_lui":      # à égalité ailleurs : ces camps-là sont une façon concrète de passer devant
+        return dict(out, main="avance", rule=5)
     if even and (even != ["pister"] or not held):  # un seul passage derrière toi n'est pas un travail quand tout le reste est tenu
         return dict(out, main=even[0], rule=5)
     if held:                                       # rien à corriger : ce que tu travailles d'abord, si c'est réussi cette fois
@@ -864,7 +878,7 @@ _AT = {"devant": "devant", "egal": "à égalité", "derriere": "derrière", None
 # ---------------------------------------------------------------------------
 
 _KIND = {"clear": "clear", "creux": "creux", "retour": "creux", "attente": "creux", "gank": "gank", "mort": "mort",
-         "avantage": "avance", "pic": "pic", "objectif": "objectif", "derriere": "derriere"}
+         "avantage": "avance", "pic": "pic", "chez_lui": "invasion", "objectif": "objectif", "derriere": "derriere"}
 SCENE_NEAR = 15.0
 
 
@@ -886,6 +900,9 @@ def _enrich(e: dict, analysis: dict, team: str | None) -> dict:
         row = next((r for r in _block(analysis, "advantage", team).get("list") or []
                     if abs(r.get("t1", -99) - e["t"]) <= 1 and r.get("from") == e["from"]), None)
         e["label"] = (row or {}).get("label")
+    elif e["kind"] == "chez_lui":
+        row = next((r for r in _block(analysis, "invasions", team).get("list") or [] if abs(r.get("t", -99) - e["t"]) <= 1), None) or {}
+        e["camps"] = [c["nom"] for c in (geo.camp_by_id(x) for x in row.get("near") or []) if c]
     elif e["kind"] == "derriere":
         row = next((r for r in _block(analysis, "measures", team).get("behind") or []
                     if abs(r.get("t", -99) - e["t"]) <= 1), None)

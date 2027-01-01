@@ -52,7 +52,7 @@ def test_form_of_every_scene(game):
         for r in rows:
             assert set(r) == {"id", "t", "from", "to", "kind", "tone", "weight", "title", "read", "paths", "stops", "marks",
                               "moment", "steps", "tab", "also"}
-            assert r["kind"] in ("clear", "gank", "derriere", "objectif", "mort", "avance", "pic", "combat", "creux")
+            assert r["kind"] in ("clear", "gank", "derriere", "objectif", "mort", "avance", "pic", "combat", "creux", "invasion")
             assert r["tone"] in ("good", "bad", "even") and len(r["read"]) <= 3
             assert 0 <= r["from"] <= r["t"] <= r["to"] <= length + 1, r
             assert set(r["paths"]) <= set(own) and [s["n"] for s in r["stops"]] == list(range(1, len(r["stops"]) + 1))

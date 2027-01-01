@@ -5,7 +5,7 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 """
 from __future__ import annotations
 
-from . import avance, axes, brief, conseils, duo, economy, jungle, lineup, mesures, recit, run, scoreboard, story, style
+from . import avance, axes, brief, conseils, duo, economy, invasion, jungle, lineup, mesures, recit, run, scoreboard, story, style
 from .geo import fmt_time, load_camps
 
 SP = "\u202f"
@@ -403,7 +403,7 @@ def _measures() -> dict:
 
 
 def _advantage() -> dict:
-    A, X = avance, axes
+    A, I, X = avance, invasion, axes
     return {"id": "avance", "title": "Ton avance : la prendre, la garder, la creuser", "items": [
         {"q": "Qu'est-ce qu'un avantage ?", "a": [
             {"list": [
@@ -426,6 +426,21 @@ def _advantage() -> dict:
             "un fait précis l'accompagne : une mort, des camps qui attendent, un doublé sans rien prendre ensuite. Sinon, la page "
             "dit qu'elle ne voit pas de cause nette. Un doublé pris avant le premier dragon (%s) n'est jamais compté comme « rien pris » : "
             "il n'y a presque rien à prendre." % fmt_time(avance.TAKE_FROM)]},
+        {"q": "Quand l'autre jungler meurt, qu'est-ce qui est regardé ?", "a": [
+            "Sa jungle est sans personne jusqu'à son retour. On regarde, avant %s, où tu es à ce moment-là, lesquels de ses six camps sont "
+            "sans doute debout, et si tu as le temps d'en faire un (%s s) avant qu'il revienne dessus à pied." % (
+                fmt_time(I.LATE), _n(I.CAMP)),
+            "C'est dit « occasion laissée » seulement si rien ne l'explique. Ne comptent pas :",
+            {"list": [
+                "tu es mort aussi, ou tu meurs dans les %s s" % _n(I.DIES),
+                "ton équipe a moins de joueurs en vie que l'autre",
+                "ses camps sont trop loin, déjà pris, ou gardés par au moins %d adversaires" % I.GUARDED,
+                "tu prends autre chose : un objectif, une tourelle, une élimination",
+                "tu rentres en base, ou tu fais tes propres camps"]},
+            "La minimap ne montre ni ta vie ni tes sorts, et un camp pris sans qu'on le voie passe pour debout. Une occasion laissée est "
+            "donc un passage à revoir, pas une faute.",
+            "À partir de %d occasions laissées, et plus que de camps pris, c'est le conseil donné quand tout le reste est à égalité : c'est une "
+            "façon concrète de passer devant." % X.TIMES]},
         {"q": "Quand es-tu « devant » ?", "a": [
             "À partir de %s po d'avance sur l'autre jungler, %s avant %s, sur deux relevés de suite. Pour l'équipe, la limite est de "
             "%s po." % (_n(A.AHEAD), _n(A.AHEAD_EARLY), fmt_time(A.EARLY), _n(A.TEAM_AHEAD))]},

@@ -109,6 +109,9 @@ CONSEILS = {
         "equipe": ("Aide la lane qui tient encore, pas celle qui est déjà perdue.",
                    "Passe deux fois sur la même lane, pour qu'un allié prenne vraiment l'avantage.",
                    "Regroupe-toi avec la personne la plus en avance."),
+        "chez_lui": ("Leur jungler meurt ? Prends son camp le plus proche, puis repars.",
+                     "Leur jungler meurt ? Regarde avec Tab quand il revient, et prends un ou deux camps chez lui.",
+                     "Il meurt d'un côté ? Prends ses camps de ce côté, et pose une balise avant de repartir."),
         "inconnue": ("Ça repart ici sans cause nette. Revois ce passage.",) * 3,
     },
     "objectif": {
@@ -159,6 +162,7 @@ TITLES = {
                "rien_pris": "Après un doublé, prends quelque chose", "ganks_sans": "Après un gank qui paye, tes camps",
                "camps": "Après un avantage, retourne à tes camps", "creux": "Après un avantage, enchaîne",
                "objectif_contre": "Joue ton avantage du côté de l'objectif", "equipe": "Donne ton avantage à ton équipe",
+               "chez_lui": "Quand leur jungler meurt, prends ses camps",
                "inconnue": "Revois où ça repart", None: "Encaisse tes avantages"},
     "objectif": {"mort": "Sois en vie une minute avant l'objectif", "retard": "Pars plus tôt vers l'objectif",
                  "loin": "Prépare le prochain objectif", "inferieur": "En moins grand nombre, laisse l'objectif",
@@ -418,6 +422,10 @@ def _say_avance(row: dict, f: dict, foe: str, win: bool | None = None) -> str:
         return "Sur %s, %s et %s." % (_pl(f["all"], "avantage pris", "avantages pris"),
                                       "%d creusé%s" % (f["dug"], "s" if f["dug"] > 1 else "") if f["dug"] else "aucun creusé",
                                       "%d rendu%s" % (f["lost"], "s" if f["lost"] > 1 else "") if f["lost"] else "aucun rendu")
+    if row["cause"] == "chez_lui":
+        n, all_ = f["left"], f["left"] + f["taken"]
+        return "%s meurt et un de ses camps est sans doute à ta portée : %s." % (
+            cap(foe), "%d fois, et tu n'y vas jamais" % n if n == all_ else "%d fois sur %d, tu n'y vas pas" % (n, all_))
     if row["cause"] == "inconnue":
         return lead + ", sans cause nette." if f["by"] == "descente" and lead else \
             "%s repartent dans les 3 minutes, sans cause nette." % _of(f["lost"], f["all"], "avantages")
@@ -533,6 +541,9 @@ def moment(e: dict, foe: str | None = None) -> str:
                         "equipe": "puis ton équipe recule ailleurs"}.get(e["cause"] or "")
         verdict = "avantage " + VERDICT[e["verdict"]] if e["verdict"] != "inconnu" else VERDICT["inconnu"]
         return "%s, %s : %s." % (at, what, then or verdict)
+    if kind == "chez_lui":
+        what = _join(e["camps"][:2]) if e.get("camps") else "un de ses camps"
+        return "%s, %s meurt : %s %s sans doute là, tu n'y vas pas." % (at, foe, what, "sont" if len(e.get("camps") or []) > 1 else "est")
     if kind == "pic":
         text = "%s, ton plus haut : +%s po" % (at, _po(e["gold"]))
         return text + (", %s à %s." % ("il en reste %s" % _po(e["left"]) if e["left"] > 0 else "plus rien", fmt_time(e["until"]))

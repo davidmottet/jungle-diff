@@ -19,7 +19,7 @@ import os
 import re
 import statistics
 
-from . import avance
+from . import avance, invasion
 from .economy import UNSPENT, UNSPENT_AT_DEATH
 from .geo import fmt_time
 from .jungle import EARLY_END
@@ -210,6 +210,7 @@ def _measures(a: dict, me: str, team: str) -> dict | None:
     v = ((a.get("advantage") or {}).get("teams") or {}).get(team) or {}
     if m.get("who") != me:
         return None
+    dead = ((a.get("invasions") or {}).get("teams") or {}).get(team) or {}
     clear, camps, series = m["clear"], m["camps"], v.get("series")
     run = lambda r: [r["t1"], r["count"], r["done4"]] if r else [None, None, None]                    # noqa: E731
     waits = {"top": 0.0, "bot": 0.0}
@@ -239,6 +240,7 @@ def _measures(a: dict, me: str, team: str) -> dict | None:
         "obj": [[o["t"], o["type"], 2 if o.get("shared") else int(o["ours"]), o["me"]["state"], o["alive"]["us"], o["alive"]["them"], o["me"]["died"]]
                 for o in m["objectives"]][:14],                 # 2 : partagé, une larve chacun
         "adv": [[g["t1"], g["from"], g["verdict"], g["cause"], g["delta"], int(g["costly"]), g["gold0"]] for g in v.get("list") or []][:16],
+        "inv": [[r["t"], r["case"], len(r["near"]), len(r["taken"])] for r in dead.get("list") or []][:16],
         "peak": [peak["t"], peak["gold"], peak["team_gold"], int(peak["carry"])] if peak else None,
         "descent": [fall["t0"], fall["t1"], fall["gold0"], fall["gold1"], fall["cause"]] if fall else None,
         "lead": lead, "wards": [m["wards"]["control"]["me"], m["wards"]["control"]["rival"]],
@@ -371,6 +373,7 @@ _MES_MANY = {
     "behind": (8, [_T, ("reparti", "sur_place", "pas_venu", "mort", "inconnu"), _T], 2),
     "obj": (14, [_T, ("Dragon", "Horde", "Herald", "Baron", "Atakhan"), (0, 2), ("place", "retard", "loin", "mort", "inconnu"),
                  (0, 5), (0, 5), _T], 4),
+    "inv": (16, [_T, invasion.CASES, (0, 6), (0, 6)], 4),
     "adv": (16, [_T, avance.KINDS, ("creuse", "garde", "rendu", "inconnu"), avance.CAUSES, (-1e5, 1e5), (0, 1), (-1e5, 1e5)], 3),
 }
 
@@ -617,6 +620,11 @@ def _habits(games: list[dict]) -> _Habits:
             "Avant %s, tu fais au moins un camp de la jungle d'en face" % until)
     out.yes("no_invade", "lanes", [(i, v == 0) for i, v in camps],
             "Avant %s, la minimap ne te montre sur aucun camp de la jungle d'en face" % until)
+    chances = [(g["i"], r[1]) for g in games for r in (g.get("mes") or {}).get("inv") or [] if r[1] in ("pris", "laisse")]
+    for key, case, text in (("invade_left", "laisse", "%d fois sur %d, l'autre jungler meurt, un de ses camps est à ta portée, et tu n'y vas pas."),
+                            ("invade_taken", "pris", "%d fois sur %d, tu prends un camp à l'autre jungler quand il meurt et que tu en as le temps.")):
+        hits = [i for i, c in chances if c == case]
+        out.events(key, "lanes", hits, len(chances), text % (len(hits), len(chances)))
     # --- les morts
     dead = [(g["i"], d) for g in games for d in g["deaths"]]
     guess = "" if all(g["exact"] for g in games

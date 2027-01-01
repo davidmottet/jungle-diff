@@ -8,7 +8,7 @@ from __future__ import annotations
 from . import geo
 from .conseils import LANE_AT, RESULT, STATE_AT, TAB, VERDICT, about, camps_wait, cap, carry, foe_name, ordinal
 from .geo import fmt_time
-from .story import _pl, _po
+from .story import _join, _pl, _po
 
 VERSION = 1
 MOST = 120                   # scènes au plus : une vraie partie de 38 minutes en a 73, et chacune pèse environ 1 Ko
@@ -27,7 +27,7 @@ def build(analysis: dict, tracks: dict | None, team: str | None = None) -> dict:
     a = analysis if isinstance(analysis, dict) else {}
     me = a.get("me") if isinstance(a.get("me"), dict) else {}
     s = _Scenes(a, tracks if isinstance(tracks, dict) else {}, team or me.get("team") or "blue")
-    for family in (s.clear, s.ganks, s.behind, s.objectives, s.deaths, s.idle, s.backs, s.waits, s.advantages, s.peak, s.moments):
+    for family in (s.clear, s.ganks, s.behind, s.objectives, s.deaths, s.idle, s.backs, s.waits, s.invasions, s.advantages, s.peak, s.moments):
         try:
             family()
         except BROKEN:                             # bloc absent ou d'une autre forme : ses scènes manquent, pas les autres
@@ -45,7 +45,7 @@ class _Scenes:
         self.length = a.get("length") or 1e9
         row = lambda key: ((a.get(key) or {}).get("teams") or {}).get(team) or {} \
             if isinstance(a.get(key), dict) else {}                                                  # noqa: E731
-        self.m, self.adv = row("measures"), row("advantage")
+        self.m, self.adv, self.inv = row("measures"), row("advantage"), row("invasions")
         j = (a.get("teams") or {}).get(team) if isinstance(a.get("teams"), dict) else None
         self.j = j if isinstance(j, dict) else {}
         rows = a.get("players") if isinstance(a.get("players"), list) else []
@@ -61,7 +61,7 @@ class _Scenes:
         self.rival = _name(self.m.get("rival")) or _name(junglers.get(foe))
         self.foe = foe_name(names.get(self.rival) or self.rival)
         if self.m.get("who") and self.me != self.m["who"]:
-            self.m, self.adv, self.j = {}, {}, {}
+            self.m, self.adv, self.inv, self.j = {}, {}, {}, {}
 
     # -- la carte
     def at(self, champ: str | None, t: float) -> tuple[float, float] | None:
@@ -204,6 +204,19 @@ class _Scenes:
             self.add("w%d" % i, "creux", w["t0"], "%s : %s d'attente" % (w["name"], about(w["t1"] - w["t0"])), [
                 "Il est debout de %s à %s." % (fmt_time(w["t0"]), fmt_time(w["t1"]))], "even", 0.3, ("camps",), TAB["camps"],
                 t0=w["t0"], t1=min(w["t1"], w["t0"] + LONGEST), place=(camp["x"], camp["y"]) if camp else None)
+
+    def invasions(self) -> None:
+        """Il meurt : tes camps pris chez lui, ou ceux qui restent là. Le reste n'apprend rien sur une carte."""
+        for r in self.inv["list"]:
+            if r["case"] not in ("pris", "laisse"):
+                continue
+            good, names = r["case"] == "pris", lambda ids: _join([geo.camp_by_id(c)["nom"] for c in ids[:3]])           # noqa: E731
+            self.add("v%d" % r["id"], "invasion", r["t"], "%s meurt : %s" % (
+                cap(self.foe), "tu prends %s chez lui" % names(r["taken"]) if good else "ses camps restent là"), [
+                None if good else "Le plus proche, sans doute debout : %s." % names(r["near"][:1]),
+                "Il réapparaît vers %s." % fmt_time(r["back"]),
+                "%d en vie dans ton équipe, %d en face." % (r["alive"]["us"], r["alive"]["them"])],
+                "good" if good else "bad", 1.1, ("avance",), TAB["avance"], t0=r["t"] - 30.0, t1=max(r["back"], r["t"]) + AFTER)
 
     def long(self, start: float, t: float) -> dict:
         t0 = max(0.0, start - LONG_BEFORE)

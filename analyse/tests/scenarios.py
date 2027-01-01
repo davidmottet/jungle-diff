@@ -5,7 +5,7 @@ est celui qu'on veut. `Scene(...).measures()` et `.advantage()` rendent ce que l
 """
 from __future__ import annotations
 
-from analyse import avance, geo, jungle, lineup, mesures, story
+from analyse import avance, geo, invasion, jungle, lineup, mesures, story
 
 ROLES = ("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY")
 SPOT = {"TOP": (1500, 12500), "MIDDLE": (7000, 7000), "BOTTOM": (12700, 1900), "UTILITY": (12500, 1700)}
@@ -104,10 +104,14 @@ class Scene:
         line = lineup.build(*args, j["teams"], told, told["heroes"])
         ctx = story.Ctx(*args)
         counted = mesures.build(ctx, j["teams"], line)
-        return {**j, "measures": counted, "advantage": avance.build(ctx, counted, j["teams"], told)}
+        return {**j, "measures": counted, "advantage": avance.build(ctx, counted, j["teams"], told),
+                "invasions": invasion.build(ctx, counted, j["teams"])}
 
     def measures(self, team: str = "blue") -> dict:
         return self.run()["measures"]["teams"][team]
 
     def advantage(self, team: str = "blue") -> dict:
         return self.run()["advantage"]["teams"][team]
+
+    def invasions(self, team: str = "blue") -> dict:
+        return self.run()["invasions"]["teams"][team]
