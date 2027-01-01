@@ -97,9 +97,10 @@ def test_nothing_of_the_game_ever_reaches_the_window(small, site, sim_run):     
 
     def done():
         now = w.view()                                      # lu une seule fois : l'écran peut changer entre deux regards
-        seen.append(json.dumps([now, w.app.chain.options()], ensure_ascii=False))
+        seen.append(json.dumps([now, dict(w.app.chain.options(), nom="")], ensure_ascii=False))
         return now["ecran"] == "fini"
     w.until(done, 250, "la fin")
+    assert w.app.chain.options()["nom"] == "Moi"            # seule exception : ton propre nom, dans tes réglages
     said = " ".join(seen)
     game = sim_run["game"]
     assert {json.loads(s)[0]["ecran"] for s in seen} >= {"trouve", "capture", "lecture", "fini"}
