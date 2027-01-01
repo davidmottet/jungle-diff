@@ -8,6 +8,7 @@ import json
 import os
 import re
 import ssl
+import threading
 import time
 import urllib.request
 
@@ -48,6 +49,14 @@ def _cache_dir(*parts: str) -> str:
     return path
 
 
+def _store(path: str, data: bytes) -> None:
+    """Écrit d'un coup : deux parties peuvent demander le même fichier, et aucune ne doit en lire une moitié."""
+    tmp = "%s.%d.tmp" % (path, threading.get_ident())
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
 def versions() -> list[str]:
     path = os.path.join(_cache_dir(), "versions.json")
     fresh = os.path.exists(path) and time.time() - os.path.getmtime(path) < 12 * 3600
@@ -55,8 +64,7 @@ def versions() -> list[str]:
         try:
             data = _fetch(f"{BASE}/api/versions.json")
             json.loads(data)
-            with open(path, "wb") as f:
-                f.write(data)
+            _store(path, data)
         except (DDragonError, ValueError):
             if not os.path.exists(path):
                 raise
@@ -87,8 +95,7 @@ def champions(version: str) -> dict[str, dict]:
     if not os.path.exists(path):
         data = _fetch(f"{BASE}/cdn/{version}/data/fr_FR/champion.json")
         json.loads(data)
-        with open(path, "wb") as f:
-            f.write(data)
+        _store(path, data)
     with open(path, encoding="utf-8") as f:
         raw = json.load(f)["data"]
     return {cid: {"id": cid, "name": c.get("name", cid), "key": c.get("key")} for cid, c in raw.items()}
@@ -129,8 +136,7 @@ def items(version: str) -> dict[int, dict]:
     if not os.path.exists(path):
         data = _fetch(f"{BASE}/cdn/{version}/data/fr_FR/item.json")
         json.loads(data)
-        with open(path, "wb") as f:
-            f.write(data)
+        _store(path, data)
     with open(path, encoding="utf-8") as f:
         raw = json.load(f)["data"]
     out = {}
@@ -167,10 +173,7 @@ def portrait_path(version: str, champion_id: str) -> str:
     path = os.path.join(_cache_dir(version, "champion"), champion_id + ".png")
     if not os.path.exists(path) or os.path.getsize(path) < 500:
         data = _fetch(f"{BASE}/cdn/{version}/img/champion/{champion_id}.png")
-        tmp = path + ".tmp"
-        with open(tmp, "wb") as f:
-            f.write(data)
-        os.replace(tmp, path)
+        _store(path, data)
     return path
 
 

@@ -2,7 +2,7 @@
 
 Le client (la fenêtre d'où l'on lance les parties et les replays) sert sur 127.0.0.1 une
 interface locale, protégée par un mot de passe qui change à chaque lancement. On n'y lit que
-deux choses, sans rien modifier : le résumé d'une partie et sa chronologie (or, expérience et
+trois choses, sans rien modifier : ton nom en jeu (pour savoir lequel des dix tu es), le résumé d'une partie et sa chronologie (or, expérience et
 sbires de chaque joueur minute par minute, achats d'objets, éliminations, objectifs). Ce sont
 les données de l'onglet « Graphiques » de l'historique du client.
 
@@ -132,6 +132,16 @@ def _find_game(client: Lcu, length: float | None) -> int | None:
         if d is not None and abs(d - float(length)) <= 25 and g.get("gameId"):
             found.append(int(g["gameId"]))
     return found[0] if len(found) == 1 else None
+
+
+def account(config: dict | None = None) -> str | None:
+    """« nom#tag » du compte connecté au client ouvert sur ce Mac. Rien d'autre de ce compte n'est gardé."""
+    cred = credentials(config)
+    if not cred:
+        raise LcuError("le client League of Legends n'est pas ouvert sur ce Mac (ou je ne le trouve pas)")
+    me = Lcu(cred[0], cred[1], cred[2], timeout=3.0).get("/lol-summoner/v1/current-summoner")
+    name, tag = (me.get("gameName"), me.get("tagLine")) if isinstance(me, dict) else (None, None)
+    return ("%s#%s" % (name, tag) if tag else str(name)) if name else None
 
 
 def fetch(config: dict | None = None, game_id: int | None = None, length: float | None = None) -> dict:

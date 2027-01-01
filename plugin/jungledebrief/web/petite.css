@@ -58,8 +58,12 @@ html { scrollbar-gutter: auto; height: 100%; }
 .lignes li > div { min-width: 0; overflow-wrap: anywhere; }
 .lignes strong { display: block; font-size: 15px; font-weight: 600; }
 .lignes small { display: block; font-size: 13px; line-height: 1.4; color: var(--text-2); }
-.lignes select { font: 15px/1.2 var(--sans); padding: 8px; border: 1px solid var(--axis); border-radius: 8px; background: var(--surface); color: var(--text); }
+.lignes li.groupe { border-top: 0; padding: 18px 0 6px; }
+.lignes h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .lignes input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); flex: none; }
+.lignes input[type=text] { font: 15px/1.2 var(--sans); width: 150px; flex: none; padding: 8px; border: 1px solid var(--axis); border-radius: 8px;
+  background: var(--surface); color: var(--text); }
+.lignes select { font: 15px/1.2 var(--sans); padding: 8px; border: 1px solid var(--axis); border-radius: 8px; background: var(--surface); color: var(--text); }
 .petite .lignes button { flex: none; min-height: 38px; font-size: 14px; padding: 10px 14px; background: none; color: var(--text); border: 1px solid var(--axis); }
 @media (prefers-reduced-motion: reduce) { .petite * { animation: none !important; transition: none !important; } }
 @media (max-width: 400px) { .petite .fenetre { padding-left: 20px; padding-right: 20px; } .code { font-size: 28px; } }

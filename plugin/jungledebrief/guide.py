@@ -6,6 +6,9 @@ c'est le travail de recorder.py et de sync.py. Les phrases et les dessins sont d
 
 Il reprend le guetteur de « J'enchaîne » (session.py), avec une différence : ici, tout replay que tu ouvres est pris,
 même un vieux, après quelques secondes où tu peux dire non. Une vraie partie, elle, ne déclenche jamais rien.
+
+Filmer demande le replay et l'écran ; lire les images, non. Dès qu'un replay est filmé, le suivant peut donc s'ouvrir : les
+parties filmées sont lues l'une après l'autre derrière, et chacune part vers le site quand elle est lue.
 """
 from __future__ import annotations
 
@@ -22,6 +25,10 @@ RESEND_S = 600.0           # le site ne répondait pas : on réessaie toutes les
 CHECK_S = 5.0              # autorisation de l'écran et réglage du jeu : relus de temps en temps
 DEMO_OPENS_S = 4.0         # mode test : le faux replay « s'ouvre » après ce délai
 IMAGE_DAYS = (1, 3, 7, 14, 30, 60)
+SPEEDS = (2, 4, 8, 16)
+#: ce que la fenêtre appelle un réglage → son nom dans le fichier de réglages
+SETTINGS = {"vitesse": "speed", "suivre": "follow_me", "nom": "me", "tout_seul": "auto_start", "revoir": "replay_back",
+            "annonces": "announce", "client": "client_data", "jours": "frames_days"}
 
 #: enregistrement en cours → écran. Le reste (« paused_hidden », ce qui gêne) est lu dans _filming
 FILMING = {"idle": "prepare", "waiting_game": "prepare", "waiting_screen": "prepare", "preparing": "prepare",
@@ -49,7 +56,8 @@ class Guide(session.Chain):
         self.old = 0                            # parties faites avant la petite appli, à proposer une fois
         self.replay: dict | None = None         # le replay ouvert : {"key", "path", "state", "at", …}
         self.last: dict | None = None           # ce que la dernière capture est devenue
-        self._followed: str | None = None
+        self._followed: set[str] = set()        # les captures dont la fin a été vue
+        self._film_of: dict[str, str] = {}      # capture → le replay filmé
         self._told: str | None = None           # ce que le site attend de toi, déjà dit pour les parties gardées
         self._missed = 0
         self._checked = 0.0
@@ -59,7 +67,7 @@ class Guide(session.Chain):
 
     # ---------------------------------------------------------------- en tâche de fond
     def set(self, on: bool) -> None:
-        """Allumé tant que l'appli est ouverte. (Le réglage « enchaîner » ne change que ce qui suit une capture.)"""
+        """Allumé tant que l'appli est ouverte."""
         with self._lock:
             if on == self.on:
                 return
@@ -81,21 +89,21 @@ class Guide(session.Chain):
 
     def tick(self) -> None:
         rec = self.app.recorder
-        busy = bool(rec and rec.alive())
         self._check()
-        self._follow_capture(rec, busy)
-        if busy and rec.state != "processing" and not rec.interrupted:
+        self._follow_captures()
+        filming = self.app.filming()
+        if filming and not rec.interrupted:
             return
         self._resend()
         self._remind()
-        seen = self._look(busy)
+        seen = self._look(self.busy())
         with self._lock:
             if not self.on or self._note_game(seen["in_game"]):
                 return
             self.off_since = (self.off_since or time.monotonic()) if seen["silent"] else None
             if self._silent() and not self.cfg["exists"]:
                 self.skip_cfg = False           # il ne répond pas, et on ne sait pas où est son réglage
-        if not busy:
+        if not filming:
             self._watch_replay(seen["playing"])
 
     def _look(self, busy: bool) -> dict:
@@ -138,11 +146,8 @@ class Guide(session.Chain):
 
     # ---------------------------------------------------------------- le replay ouvert
     def _home(self) -> bool:
-        """Peut-on commencer à filmer ? Oui sur l'accueil ; après une capture, seulement si tu enchaînes."""
-        if self._gate() or self.link:
-            return False
-        done = self.last and self.last["state"] in ("done", "known")
-        return not done or bool(self.app.config().get("chain"))
+        """Peut-on commencer à filmer ? Oui dès que tout est réglé, même si une partie d'avant est encore lue ou envoyée."""
+        return not self._gate() and not self.link
 
     def _watch_replay(self, playing: dict | None) -> None:
         if playing is None:
@@ -156,9 +161,12 @@ class Guide(session.Chain):
         key = playing["path"] or "durée %d" % round(playing["length"])
         r = self.replay
         if r is None or r["key"] != key:
-            if self.last and self.last["state"] in (("short", "game", "error") if r is None else ("known",)):
+            if self.last and self.last["state"] in (("short", "game", "error") if r is None else ("known",)) \
+                    and not self._other_failed(key):
                 self.last = None                # le replay a été relancé : le problème est réglé
             r = self.replay = {"key": key, "path": playing["path"], "length": playing["length"], "state": "new", "at": 0.0}
+        if r["state"] == "new" and r["path"] and any(self._film_of.get(x.session_id) == key for x in self._reading()):
+            r["state"] = "filmed"               # refermé puis rouvert pendant qu'on le lit : il est déjà filmé
         if r["state"] == "new" and self._home():
             number = self._number(r)
             known = self._known(number) if number else None
@@ -167,7 +175,8 @@ class Guide(session.Chain):
             if known:
                 r["state"], self.last = "filmed", known
             else:
-                r.update(state="count", at=time.monotonic() + COUNTDOWN_S)
+                auto = self.app.config().get("auto_start")
+                r.update(state="count", at=time.monotonic() + COUNTDOWN_S if auto else float("inf"))
         elif r["state"] == "count":
             if not self._home():
                 r["state"] = "new"              # un lien ou un problème est passé devant : on recomptera
@@ -198,11 +207,20 @@ class Guide(session.Chain):
         return {"state": "done", "sid": sid, "again": True}
 
     def _film(self, r: dict) -> dict:
-        r["state"], self.last = "filmed", None
+        r["state"] = "filmed"
+        if not self._other_failed(r["key"]):
+            self.last = None
         out = self.app.start_recording({"mode": "auto", "replay": r["path"]}, chain=True)
-        if not out.get("ok") and not self.busy():
+        if out.get("ok"):
+            self._film_of[out["session"]] = r["key"]
+        elif not self.app.filming():
             r["state"] = "left"
         return out
+
+    def _other_failed(self, key: str) -> bool:
+        """L'échec à l'écran parle-t-il d'un autre replay que celui-là ? Alors il y reste, sinon tu ne le saurais jamais."""
+        last = self.last or {}
+        return last.get("state") == "error" and self._film_of.get(last.get("sid")) not in (None, key)
 
     def _silent(self) -> bool:
         """Un replay est ouvert, mais il a démarré avant que le jeu soit préparé : il ne répondra pas."""
@@ -210,26 +228,36 @@ class Guide(session.Chain):
         return since is not None and (self.prepared or time.monotonic() - since > session.API_WAIT_S)
 
     # ---------------------------------------------------------------- la capture
-    def _follow_capture(self, rec, busy: bool) -> None:
-        with self._lock:                        # le guetteur et la fenêtre peuvent la voir finir en même temps
-            self._note_end(rec, busy)
+    def _reading(self) -> list:
+        """Les captures filmées qui ne sont pas encore lues : celle dont c'est le tour d'abord, puis la file."""
+        waiting = [r for r in self.app.recorders() if r.alive() and r.state == "processing"]
+        return sorted(waiting, key=lambda r: not r.reading)
 
-    def _note_end(self, rec, busy: bool) -> None:
-        if rec is None or rec.session_id == self._followed or rec.state == "idle":     # « idle » : pas encore partie
+    def _follow_captures(self) -> None:
+        with self._lock:                        # le guetteur et la fenêtre peuvent les voir finir en même temps
+            for rec in self.app.recorders():
+                self._note_end(rec)
+                if rec is not self.app.recorder and not rec.alive():
+                    self.app.earlier.remove(rec)
+
+    def _note_end(self, rec) -> None:
+        if rec.session_id in self._followed or rec.state == "idle":                    # « idle » : pas encore partie
             return
-        if busy:
+        if rec.alive():
             if rec.status()["hint"] == "screen_permission":        # inutile d'attendre : il faut ton accord
                 self.allowed = False
                 rec.cancel()
             return
-        self._followed, self._idle_since, self._checked = rec.session_id, time.monotonic(), 0.0
+        self._followed.add(rec.session_id)
+        self._idle_since, self._checked = time.monotonic(), 0.0
         base = {"sid": rec.session_id, "stopped": rec.game_time if rec.interrupted else None}
         if rec.state == "done":
-            self.last = dict(base, state="done")
+            if not self.last or self.last["state"] != "error":      # un échec reste à l'écran jusqu'à ton clic
+                self.last = dict(base, state="done")
         elif rec.state == "error":
             state = ("game" if rec.interrupted == "game" else "short") if rec.too_short else "error"
             self.last = dict(base, state=state, error=rec.error)
-        elif self.replay:                       # arrêtée par toi : on ne la relance pas dans ton dos
+        elif self.replay and rec is self.app.recorder:      # arrêtée par toi : on ne la relance pas dans ton dos
             self.replay["state"] = "new" if self.allowed is False else "left"
 
     # ---------------------------------------------------------------- quel écran ?
@@ -269,6 +297,10 @@ class Guide(session.Chain):
         if st["state"] == "waiting_screen" and st["hint"] in ("minimap_not_found", "minimap_other", "screen_permission"):
             return "autre_image" if st["hint"] == "minimap_other" else "minimap", {}
         name = FILMING.get(st["state"], "prepare")
+        more["a_lire"] = len(self._reading())
+        if name == "capture" and eta is not None:       # ce que tu attends, c'est de pouvoir ouvrir le replay suivant
+            images = (st["length"] or 0.0) / (st["sample_dt"] or 1.0)
+            more["reste"] = max(0, round(eta - session.analysis(images, self.model())))
         if name == "lecture":
             more["coupee"] = st["game_time"] if st["interrupted"] else None
         return name, more if name != "prepare" else {}
@@ -302,14 +334,10 @@ class Guide(session.Chain):
 
     def _screen(self) -> tuple[str, dict]:
         rec = self.app.recorder
-        if rec:
-            st = rec.status()
-            if st["running"]:
-                return self._filming(st)
-            if rec.session_id != self._followed:
-                if rec.state == "done" and rec.alive():
-                    return "envoi", {}          # l'envoi est en train d'être demandé
-                self._follow_capture(rec, False)
+        if rec and rec.filming():
+            return self._filming(rec.status())
+        self._follow_captures()
+        reading = self._reading()
         if self.link:
             site = sync.load_site()
             return "confirmer", {"hote": sync.host_of(self.link), "remplace": sync.host_of(site["url"]) if site else None}
@@ -330,10 +358,17 @@ class Guide(session.Chain):
                 more["sous"] = systeme.host_app()
             return gate, more
         if self.in_game:
-            return "en_partie", {}
+            return "en_partie", {"a_lire": len(reading)}
         r = self.replay
         if r and r["state"] == "count" and self._home():
-            return "trouve", {"dans": max(0, int(r["at"] - time.monotonic() + 0.99))}
+            left = r["at"] - time.monotonic()
+            return "trouve", {"dans": None if left == float("inf") else max(0, int(left + 0.99))}
+        if reading:                             # un replay ouvert qui ne répond pas, ou que tu as refusé, passe devant
+            if self._silent():
+                return "relancer", {}
+            return ("laisse", {}) if r and r["state"] == "left" else self._filming(reading[0].status())
+        if rec and rec.alive():
+            return "envoi", {}                  # la partie est lue : l'envoi est en train d'être demandé
         if self.last:
             return self._after(self.last)
         if self._silent():
@@ -351,8 +386,7 @@ class Guide(session.Chain):
 
     def busy(self) -> bool:
         """Une capture ou sa lecture est en cours : fermer la fenêtre maintenant la perdrait."""
-        rec = self.app.recorder
-        return bool(rec and rec.status()["running"])
+        return any(r.status()["running"] for r in self.app.recorders())
 
     # ---------------------------------------------------------------- la fenêtre
     def _do_montrer(self, body: dict) -> dict | None:
@@ -502,16 +536,19 @@ class Guide(session.Chain):
     def _do_filmer(self, body: dict) -> dict | None:
         """« Filmer finalement », « La refilmer », « Réessayer » : le replay encore ouvert, tout de suite."""
         gate, r = self._gate(), self.replay
-        if self.busy() or gate or self.in_game:
+        if self.app.filming() or gate or self.in_game:
             return {"ok": False, "error": "Ce n'est pas possible pour l'instant."}
+        other = r is not None and self._other_failed(r["key"])
         self.last = None
+        if other:
+            return None                         # « Réessayer » une autre partie que celle qui est ouverte : rouvre-la
         if r is None:
             return None                         # il a été fermé : retour à l'accueil, qui attend le suivant
         out = self._film(r)
         return None if out.get("ok") else out
 
     def _do_arreter(self, body: dict) -> None:
-        if self.app.recorder:
+        if self.app.filming():                  # filmée entre-temps : il n'y a plus rien à arrêter
             self.app.recorder.cancel()
 
     def _do_accueil(self, body: dict) -> None:
@@ -556,13 +593,14 @@ class Guide(session.Chain):
     # -- réglages
     def options(self) -> dict:
         cfg, site = self.app.config(), self.app.outbox.state()
-        return {"enchainer": bool(cfg.get("chain")), "jours": retention.days(cfg), "choix_jours": IMAGE_DAYS,
+        values = {mine: cfg.get(key) for mine, key in SETTINGS.items()}
+        return {**values, "nom": cfg.get("me") or "", "jours": retention.days(cfg), "choix_jours": IMAGE_DAYS,
+                "choix_vitesse": SPEEDS, "annonces": cfg.get("announce") or "voix",
                 "relie": {k: site.get(k) for k in ("host", "user", "device")} if site["connected"] else None,
                 "version": __version__, "capture": self._latest() is not None}
 
     def _do_reglages(self, body: dict) -> dict | None:
-        changes = {k: body[mine] for mine, k in (("enchainer", "chain"), ("jours", "frames_days")) if mine in body}
-        out = self.app.update_config(changes)
+        out = self.app.update_config({key: body[mine] for mine, key in SETTINGS.items() if mine in body})
         return None if out["ok"] else {"ok": False, "error": out["error"]}
 
     def _latest(self) -> str | None:

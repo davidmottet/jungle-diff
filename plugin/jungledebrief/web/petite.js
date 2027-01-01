@@ -111,9 +111,10 @@ const SCREENS = {
       : "Dans League of Legends : ton profil, l'historique, puis la flèche à côté de la partie.",
     live: () => d.attendent ? plural(d.attendent, "partie attend", "parties attendent") + " de partir vers ton site" : "",
     wait: "J'attends le replay", link: {words: "Réglages", go: openOptions}}),
-  en_partie: () => ({art: "calme", title: "Bonne partie", text: "Tant que tu joues, je ne regarde rien et je ne fais rien. Reviens avec ton replay."}),
-  trouve: () => ({art: "client", title: "J'ai trouvé ton replay", text: "Je le remets au début et je le lis en accéléré. Laisse-le à l'écran.",
-    live: d => d.dans > 0 ? `Je commence dans ${plural(d.dans, "seconde", "secondes")}` : "C'est parti", link: ask("Pas celui-là", "pas_celui_la")}),
+  en_partie: () => ({art: "calme", title: "Bonne partie", text: "Tant que tu joues, je ne regarde rien et je ne fais rien. Reviens avec ton replay.",
+    live: d => d.a_lire ? "Je finis seulement de lire ce qui est déjà filmé, au ralenti." : ""}),
+  trouve: d => ({art: "client", title: "J'ai trouvé ton replay", text: "Je le remets au début et je le lis en accéléré. Laisse-le à l'écran.",
+    button: d.dans === null && ask("Filmer", "filmer"), live: d => d.dans === null ? "" : d.dans > 0 ? `Je commence dans ${plural(d.dans, "seconde", "secondes")}` : "C'est parti", link: ask("Pas celui-là", "pas_celui_la")}),
   laisse: () => ({art: "client", title: "D'accord, je le laisse", text: "Je ne filme pas ce replay. Ferme-le et ouvres-en un autre quand tu veux.",
     button: ask("Filmer finalement", "filmer")}),
   deja: () => ({art: "trajet", title: "Cette partie est déjà sur le site", text: "Pas besoin de la refilmer.",
@@ -122,10 +123,12 @@ const SCREENS = {
   prepare: () => ({art: "joueurs", title: "Je prépare le replay", text: "Laisse-le visible à l'écran. La minimap clignote une fois, c'est normal.",
     wait: "Encore quelques secondes", link: {words: "Arrêter", go: askStop}}),
   capture: () => ({art: "joueurs", title: "Je filme la minimap", text: "Laisse le replay visible à l'écran. Tu peux aller chercher un café.",
-    gauge: true, live: d => left(d.reste), link: {words: "Arrêter", go: askStop}}),
-  lecture: d => ({art: "joueurs", title: "Je lis les images", text: known(d.coupee)
-      ? `Le replay s'est fermé à ${clock(d.coupee)}. Je garde ce qui est filmé jusque-là.` : "Tu peux fermer le replay. Garde l'appli ouverte.",
-    gauge: true, live: x => left(x.reste)}),
+    gauge: true, live: d => left(d.reste) + (d.a_lire ? " · " + plural(d.a_lire, "partie filmée à lire", "parties filmées à lire") : ""),
+    link: {words: "Arrêter", go: askStop}}),
+  lecture: d => ({art: "joueurs", title: "C'est filmé", text: (known(d.coupee)
+      ? `Le replay s'est fermé à ${clock(d.coupee)} : je garde ce qui est filmé jusque-là. ` : "")
+      + "Tu peux déjà ouvrir le replay suivant. Je lis les images en attendant : garde l'appli ouverte.",
+    gauge: true, live: x => left(x.reste) + (x.a_lire > 1 ? ` · ${x.a_lire} parties à lire` : ""), link: {words: "Réglages", go: openOptions}}),
   pause: () => ({art: "pause", title: "Je ne vois plus la minimap", text: "Remets le jeu à l'écran, au même endroit. J'ai mis le replay en pause.",
     wait: "Je reprends dès que je la vois", link: {words: "Arrêter", go: askStop}}),
   minimap: () => ({art: "croix", title: "Je ne vois pas la minimap", text: "Le jeu est peut-être réduit ou caché par une autre fenêtre. Remets-le à l'écran.",
@@ -143,7 +146,7 @@ const SCREENS = {
     wait: "Quelques secondes"}),
   fini: d => ({art: "trajet", title: "Ta partie est sur le site", text: known(d.coupee)
       ? `Le replay s'est fermé à ${clock(d.coupee)} : ton débrief s'arrête là. L'analyse se termine sur le site.`
-      : "L'analyse se termine là-bas. Tu peux fermer cette fenêtre.",
+      : "L'analyse se termine là-bas. Une autre partie ? Ouvre son replay, je m'en occupe.",
     button: ask("Voir mon débrief", "voir"), link: home}),
   site_muet: () => ({art: "garde", title: "Ton site ne répond pas", text: "Ta partie est gardée ici. Elle partira toute seule dès qu'il répondra : rien n'est à refaire.",
     button: ask("Réessayer maintenant", "renvoyer"), link: home}),
@@ -161,10 +164,10 @@ const LOCAL = {
   stop: () => ({art: "pause", title: "Arrêter la capture ?", text: "Ce qui est déjà filmé ne partira pas. Il faudra recommencer.",
     button: {words: "Continuer à filmer", go: back}, link: ask("Oui, arrêter", "arreter")}),
   // Demandé par l'ordinateur : tu fermes la fenêtre alors qu'une capture est en cours.
-  fermer: () => ({art: "pause", title: "Fermer maintenant ?", text: "Je n'ai pas fini avec ta partie. Si tu fermes, il faudra la refilmer.",
+  fermer: () => ({art: "pause", title: "Fermer maintenant ?", text: "Je n'ai pas fini. Si tu fermes, il faudra refilmer ce qui n'est pas encore lu.",
     button: ask("Continuer", "fermer", {oui: false}), link: ask("Fermer quand même", "fermer", {oui: true})}),
 };
-const KEEPS = {stop: ["prepare", "capture", "pause"], options: ["attente"]};
+const KEEPS = {stop: ["prepare", "capture", "pause"], options: ["attente", "lecture"]};
 
 // ---------------------------------------------------------------- à l'écran
 const tooSoon = () => performance.now() - since < CALM;
@@ -233,12 +236,26 @@ function drawOptions() {
   shown = key;
   fresh("options", sure);
   const row = (title, text, el) => h("li", {}, h("div", {}, h("strong", {text: title}), text && h("small", {text})), el);
+  const tick = (name, title, text) => row(title, text, h("input", {type: "checkbox", id: "o-" + name, "aria-label": title, checked: o[name],
+    onchange: e => change({[name]: e.target.checked})}));
+  const pick = (name, title, text, choices, read) => row(title, text, h("select", {id: "o-" + name, "aria-label": title,
+    onchange: e => change({[name]: read(e.target.value)})}, choices.map(([value, words]) => h("option", {value, selected: value === o[name], text: words}))));
+  const numbers = (known, now) => [...new Set([...known, now])].sort((a, b) => a - b);
   put($app, h("h1", {tabindex: -1, text: "Réglages"}), o && h("ul", {class: "lignes"},
-    row("Enchaîner les parties", "Après une partie, je filme le replay suivant sans que tu reviennes ici.",
-      h("input", {type: "checkbox", id: "o-enchainer", "aria-label": "Enchaîner les parties", checked: o.enchainer, onchange: e => change({enchainer: e.target.checked})})),
-    row("Images gardées", "Elles restent sur cet ordinateur, puis s'effacent.",
-      h("select", {id: "o-jours", "aria-label": "Images gardées", onchange: e => change({jours: +e.target.value})},
-        [...new Set([...o.choix_jours, o.jours])].sort((a, b) => a - b).map(n => h("option", {value: n, selected: n === o.jours, text: plural(n, "jour", "jours")})))),
+    h("li", {class: "groupe"}, h("h2", {text: "Le replay"})),
+    pick("vitesse", "Vitesse", "Plus vite, c'est plus court. Si ton ordinateur ne suit pas, je ralentis tout seul.",
+      numbers(o.choix_vitesse, o.vitesse).map(n => [n, "×" + n]), Number),
+    tick("suivre", "Suivre mon champion", "La caméra reste sur toi pendant que je filme."),
+    row("Ton nom en jeu", "Pour savoir lequel des dix tu es. Vide, je le cherche dans tes replays. Il ne part jamais sur le site.",
+      h("input", {type: "text", id: "o-nom", "aria-label": "Ton nom en jeu", value: o.nom, maxlength: 60, autocomplete: "off", autocapitalize: "off",
+        spellcheck: "false", placeholder: "nom#tag", onchange: e => change({nom: e.target.value.trim()})})),
+    tick("tout_seul", "Filmer sans attendre", "Un replay s'ouvre : je commence après quelques secondes. Sinon, j'attends ton clic."),
+    tick("revoir", "Revenir au début après", "Une fois filmé, le replay revient au début, en pause, pour que tu le regardes."),
+    h("li", {class: "groupe"}, h("h2", {text: "Cet ordinateur"})),
+    pick("annonces", "M'avertir", "Quand un replay est filmé, et quand la partie est prête.",
+      [["voix", "Avec la voix"], ["texte", "Sans la voix"], ["rien", "Jamais"]], String),
+    tick("client", "Lire le client LoL", "L'or et les achats minute par minute, et ton nom en jeu. Il doit être ouvert, et rien n'y est changé."),
+    pick("jours", "Images gardées", "Elles restent sur cet ordinateur, puis s'effacent.", numbers(o.choix_jours, o.jours).map(n => [n, plural(n, "jour", "jours")]), Number),
     o.relie && row(sure ? "Délier cet ordinateur ?" : "Ordinateur relié",
       sure ? "Tes parties restent sur le site et ici." : [o.relie.user, o.relie.device, o.relie.host].filter(Boolean).join(" · "),
       h("button", {type: "button", id: "o-delier", text: sure ? "Oui, délier" : "Délier",
