@@ -26,6 +26,7 @@ function chainLine(c) {
     if (c.state === "processing") return {live: true, text: (c.interrupted ? "Replay arrêté à " + fmt(c.game_time) + (COMPLET ? " : je fais ton résumé avec ce que j'ai." : " : je garde ce que j'ai.") : "Partie enregistrée, tu peux fermer le replay.") + wait};
     if (c.state === "paused_hidden") return {warn: true, text: "En pause : je ne vois plus la minimap du replay. Remets-la à l'écran."};
     if (c.state === "waiting_screen" && c.hint) return {warn: true, text: "Je ne vois pas la minimap du replay. Affiche-la, sans rien par-dessus."};
+    if (c.state === "choosing") return {warn: true, text: "Choisis ton champion dans la liste, en bas à gauche du replay. Sans réponse, je continue sans te suivre."};
     if (c.state === "recording") return {live: true, text: "J'enregistre : " + fmt(c.game_time) + (c.length ? " sur " + fmt(c.length) : "") + "." + wait};
     return {live: true, text: "Le replay est ouvert, l'enregistrement démarre." + wait};
   }

@@ -752,7 +752,9 @@ class SimApiServer:
         self.clock = SimClock(game.length)
         self.render = {"fogOfWar": True, "interfaceAll": True, "interfaceMinimap": True,
                        "selectionName": "", "cameraAttached": False}
-        self.called_by = lambda p: p["name"].split("#")[0]      # la façon dont ce faux jeu nomme un joueur
+        self.hand: dict | None = None               # le joueur choisi à la main dans la liste du replay
+        self.picks_after: float | None = None       # la personne choisit son champion au début, après ce temps
+        self._since: float | None = None
         self._camera = (7400.0, 7400.0)
         self.render_posts: list[dict] = []          # ce que l'appli a demandé de changer à l'affichage
         self.render_frozen = False                  # vrai : le jeu ignore ces demandes
@@ -779,6 +781,7 @@ class SimApiServer:
                 if self.path == "/replay/playback":
                     return self._send(200, outer.clock.state())
                 if self.path == "/replay/render":
+                    outer._pick_later()
                     return self._send(200, dict(outer.render, cameraPosition=outer.camera()))
                 if self.path == "/replay/game":
                     return self._send(200, {"processID": os.getpid()})
@@ -792,6 +795,9 @@ class SimApiServer:
                 data = self._body()
                 if self.path == "/replay/playback":
                     outer.clock.update(data)
+                    if "time" in data:              # comme le vrai jeu : un saut dans le temps efface le joueur choisi
+                        outer.choose(None)
+                        outer._since = None
                     return self._send(200, outer.clock.state())
                 if self.path == "/replay/render":
                     outer.render_posts.append(dict(data))
@@ -813,11 +819,27 @@ class SimApiServer:
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
 
     def camera(self) -> dict:
-        """Où regarde la caméra : sur le joueur suivi, ou là où elle est restée."""
-        on = next((p for p in self.game.players if self.called_by(p) == self.render["selectionName"]), None)
-        if on and self.render["cameraAttached"]:
-            self._camera = on["path"].at(self.clock.now()) or self._camera
+        """Où regarde la caméra. Comme dans le vrai jeu, un nom écrit par l'API ne la fait pas bouger : seul le choix fait
+        à la main compte."""
+        if self.hand:
+            self._camera = self.hand["path"].at(self.clock.now()) or self._camera
         return {"x": self._camera[0], "y": 1900.0, "z": self._camera[1]}
+
+    def choose(self, player: dict | None) -> None:
+        """Ce que fait un clic dans la liste de la caméra, en bas à gauche du replay."""
+        self.hand = player
+        self.render["selectionName"] = player["name"].split("#")[0] if player else ""
+        if player:
+            self.render["cameraAttached"] = True
+
+    def _pick_later(self) -> None:
+        state = self.clock.state()
+        if self.picks_after is None or self.hand or state["paused"] or state["speed"] != 1.0:
+            self._since = None
+            return
+        self._since = self._since or time.monotonic()
+        if time.monotonic() - self._since >= self.picks_after:
+            self.choose(next(p for p in self.game.players if p["me"]))
 
     def start(self) -> "SimApiServer":
         self.thread.start()

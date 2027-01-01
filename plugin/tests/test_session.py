@@ -25,7 +25,9 @@ class World:
         self.procs: list = []
         self.api = None
         self.shown = None
-        monkeypatch.setattr(lol, "notify", lambda *a, **k: self.said.append(a))
+        self.picks_after = 0.2              # la personne choisit son champion dans le replay quand on le lui demande
+        self.asked_you = 0                  # « Choisis ton champion » : dit au début de chaque capture, compté à part
+        monkeypatch.setattr(lol, "notify", self._notified)
         monkeypatch.setattr(lol, "games", lambda: list(self.procs))
         monkeypatch.setattr(lol, "set_background", lambda on: self.priority.append(on) or True)
         monkeypatch.setattr(screen, "open_capturer", lambda: self.shown)
@@ -38,6 +40,12 @@ class World:
         settings.save_config(dict(install["config"], me="Moi", speed=40.0, api_url="http://127.0.0.1:9"))
         self.app = server.App(full=full)
         self.app.start_background()
+
+    def _notified(self, *a, **_k) -> None:
+        if a[1].startswith("Choisis ton champion"):
+            self.asked_you += 1
+        else:
+            self.said.append(a)
 
     # -- ce que fait la personne
     def download(self, number: int, length: float = 420.0, age: float = 0.0) -> str:
@@ -53,6 +61,7 @@ class World:
         self.close()
         game = sim.SimGame(length)
         self.api = sim.SimApiServer(game).start()
+        self.api.picks_after = self.picks_after
         self.shown = sim.SimCapturer(sim.SimScreen(game), self.api.clock, self.api.render)
         self.procs = [{"pid": 100 + self.api.port, "rofl": path if named else None, "is_game": True, "replay": named}]
         settings.save_config({"api_url": self.api.base_url})
@@ -328,6 +337,24 @@ def test_a_minimap_hidden_because_the_replay_is_closed_does_not_wait_forever(wor
     w.close()
     w.until(lambda: not rec.alive(), 240)
     assert rec.state == "done" and rec.interrupted == "closed"
+
+
+def test_a_minimap_that_comes_back_asks_for_your_champion_again(world):
+    """Reprendre au dernier instant vérifié est un saut dans le temps : il efface ton choix."""
+    w = world
+    on(w)
+    w.watch(w.download(7000000114))
+    rec = w.until(lambda: w.app.recorder and w.app.recorder.game_time > 150 and w.app.recorder, 90)
+    w.api.picks_after = None
+    w.api.render["interfaceMinimap"] = False
+    w.api.render_frozen = True
+    w.until(lambda: rec.state == "paused_hidden", 30)
+    w.api.render["interfaceMinimap"] = True
+    w.until(lambda: rec.state == "choosing", 30)
+    w.api.choose(next(p for p in w.api.game.players if p["me"]))
+    w.until(lambda: rec.state == "recording", 10)
+    assert rec._follow.chosen
+    rec.cancel()
 
 
 def test_another_replay_opened_during_the_capture_is_not_mixed_in(world):
