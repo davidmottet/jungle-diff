@@ -50,7 +50,8 @@ def learned(root: str) -> tuple[float, float]:
     for name in sorted(os.listdir(root), reverse=True):
         meta = settings.read_json(os.path.join(root, name, "meta.json"))
         timing = meta.get("timing") if isinstance(meta, dict) else None
-        if not isinstance(timing, dict) or meta.get("interrupted") == "game":      # priorité basse : pas représentatif
+        # Lue en priorité basse, ou pendant qu'une autre était filmée : pas représentatif.
+        if not isinstance(timing, dict) or meta.get("interrupted") == "game" or timing.get("slowed"):
             continue
         total, setup, images = (timing.get(k) for k in ("analysis_s", "setup_s", "images"))
         if all(isinstance(v, (int, float)) for v in (total, setup, images)) and images > 0 and 0 <= setup < total:
@@ -412,8 +413,7 @@ class Chain:
     # ------------------------------------------------------------ résumés prêts
     def finished(self, sid: str) -> None:
         """Appelé quand un débrief vient d'être fait, quelle que soit la façon dont la capture a démarré."""
-        rec = self.app.recorder
-        cut = bool(rec and rec.session_id == sid and rec.interrupted == "game")
+        cut = any(r.session_id == sid and r.interrupted == "game" for r in self.app.recorders())
         hold = self.on and not self.demo and (cut or self._playing_now())
         with self._lock:
             if hold:
@@ -429,7 +429,7 @@ class Chain:
                 newer = any(f["state"] == "ready" for f in self.files.values())
             if not newer:                       # sinon le premier jet de la partie d'après est déjà à l'écran
                 self._show(sid, "complet")
-            lol.notify("Jungle Diff", self._ready_words(sid))
+            self.app.announce("Jungle Diff", self._ready_words(sid))
 
     def _ready_words(self, sid: str) -> str:
         """Ce qui est annoncé quand une partie est lue : où lire le débrief, sans rien promettre qui ne soit vrai."""

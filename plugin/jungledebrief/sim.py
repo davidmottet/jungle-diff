@@ -714,6 +714,9 @@ class SimClientServer:
                     return self._send(200, client_game(outer.game))
                 if self.path == "/lol-match-history/v1/game-timelines/%d" % outer.game.GAME_ID:
                     return self._send(200, client_timeline(outer.game))
+                if self.path == "/lol-summoner/v1/current-summoner":
+                    me = next(p for p in outer.game.players if p["me"])
+                    return self._send(200, {"gameName": me["name"].split("#")[0], "tagLine": "EUW", "accountId": 1000, "puuid": "x"})
                 if self.path.startswith("/lol-match-history/v1/products/lol/current-summoner/matches"):
                     mine = {"gameId": outer.game.GAME_ID, "gameDuration": int(outer.game.length)}
                     other = {"gameId": outer.game.GAME_ID - 1, "gameDuration": int(outer.game.length) + 900}
@@ -747,7 +750,10 @@ class SimApiServer:
     def __init__(self, game: SimGame, live_ok: bool = False, tls: tuple | None = None):
         self.game = game
         self.clock = SimClock(game.length)
-        self.render = {"fogOfWar": True, "interfaceAll": True, "interfaceMinimap": True}
+        self.render = {"fogOfWar": True, "interfaceAll": True, "interfaceMinimap": True,
+                       "selectionName": "", "cameraAttached": False}
+        self.called_by = lambda p: p["name"].split("#")[0]      # la façon dont ce faux jeu nomme un joueur
+        self._camera = (7400.0, 7400.0)
         self.render_posts: list[dict] = []          # ce que l'appli a demandé de changer à l'affichage
         self.render_frozen = False                  # vrai : le jeu ignore ces demandes
         self.live_ok = live_ok
@@ -773,7 +779,7 @@ class SimApiServer:
                 if self.path == "/replay/playback":
                     return self._send(200, outer.clock.state())
                 if self.path == "/replay/render":
-                    return self._send(200, outer.render)
+                    return self._send(200, dict(outer.render, cameraPosition=outer.camera()))
                 if self.path == "/replay/game":
                     return self._send(200, {"processID": os.getpid()})
                 if self.path.startswith("/liveclientdata/allgamedata"):
@@ -805,6 +811,13 @@ class SimApiServer:
         self.port = self.httpd.server_address[1]
         self.base_url = f"{scheme}://127.0.0.1:{self.port}"
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    def camera(self) -> dict:
+        """Où regarde la caméra : sur le joueur suivi, ou là où elle est restée."""
+        on = next((p for p in self.game.players if self.called_by(p) == self.render["selectionName"]), None)
+        if on and self.render["cameraAttached"]:
+            self._camera = on["path"].at(self.clock.now()) or self._camera
+        return {"x": self._camera[0], "y": 1900.0, "z": self._camera[1]}
 
     def start(self) -> "SimApiServer":
         self.thread.start()

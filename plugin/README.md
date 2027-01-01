@@ -25,10 +25,29 @@ Elle montre une chose à la fois, et aucun résultat : ils sont sur ton site.
    macOS te demande si elle peut voir l'écran, et elle ajoute une ligne aux réglages du jeu (avec une copie de l'original).
 2. **Ensuite**, lance un replay. Elle le voit, te laisse quelques secondes pour dire non, le filme, l'envoie, et t'ouvre la bonne partie sur le
    site. Une partie déjà envoyée est reconnue : elle le dit au lieu de recommencer.
+   Dès qu'un replay est filmé, tu peux ouvrir le suivant. L'appli doit encore lire les images sur ton ordinateur pour retrouver où étaient
+   les dix champions, mais elle le fait derrière, une partie après l'autre, au ralenti tant qu'un replay est filmé.
 3. **S'il y a un problème**, un seul s'affiche, avec quoi faire. Si le site ne répond pas, la partie est gardée et repart toute seule.
 
-« Qui es-tu dans cette partie », le Résumé et le style de jeu se règlent sur le site. Les réglages de l'appli tiennent en quatre lignes :
-enchaîner les parties (éteint au départ), jours où les images sont gardées, ordinateur relié, fichier de diagnostic. Les parties filmées avant
+Pendant qu'elle filme, la caméra du replay reste sur ton champion. Pour savoir lequel des dix tu es, l'appli prend le nom écrit dans ses
+réglages, sinon celui du compte ouvert dans le client (si tu lui permets de le lire), sinon le seul nom présent dans tous tes derniers
+replays. Dans le doute, elle ne suit personne. Ce nom reste sur ton ordinateur. Riot ne documente pas le suivi de la caméra : si le jeu le
+refuse, la capture se fait quand même.
+
+Les réglages de l'appli :
+
+| Réglage | Au départ | Ce qu'il fait |
+|---|---|---|
+| Vitesse | ×8 | ×2 à ×16. Si l'ordinateur ne suit pas, l'appli ralentit d'elle-même |
+| Suivre mon champion | oui | la caméra du replay reste sur toi |
+| Ton nom en jeu | vide | à remplir seulement si l'appli ne te reconnaît pas |
+| Filmer sans attendre | oui | sinon, un replay ouvert attend ton clic |
+| Revenir au début après | non | une fois filmé, le replay revient au début, en pause |
+| M'avertir | avec la voix | sans la voix, ou jamais |
+| Lire le client LoL | non | l'or et les achats minute par minute, et ton nom en jeu |
+| Images gardées | 7 jours | elles restent sur l'ordinateur, puis s'effacent |
+
+« Qui es-tu dans cette partie », le Résumé et le style de jeu se règlent sur le site. Les parties filmées avant
 elle sont proposées une fois à l'envoi. Une seule copie de l'appli s'ouvre à la fois ; la deuxième montre la première.
 
 Aucune adresse de site n'est écrite dans ce dépôt. L'appli la connaît par un lien ouvert depuis le site

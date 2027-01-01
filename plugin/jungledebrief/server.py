@@ -160,12 +160,16 @@ def _sim_client_fetch(game_id, length) -> dict:
         server.stop()
 
 
+ANNOUNCE = ("voix", "texte", "rien")
+
+
 class App:
     """`full` : l'interface complète, gardée pour le développement. Sinon, la petite appli (guide.py)."""
 
     def __init__(self, demo: bool = False, full: bool = True):
         self.demo, self.full = demo, full
         self.recorder: recorder.Recorder | None = None
+        self.earlier: list[recorder.Recorder] = []  # déjà filmées, encore en lecture pendant que la suivante se filme
         self.lock = threading.Lock()
         self._replay_cache: dict = {}
         self._replay_lock = threading.Lock()        # deux pages ouvertes ne lisent pas deux fois les mêmes fichiers
@@ -312,7 +316,15 @@ class App:
         return d if os.path.isdir(d) else None
 
     def recording(self, sid: str) -> bool:
-        return bool(self.recorder and self.recorder.alive() and self.recorder.session_id == sid)
+        return any(r.session_id == sid and r.alive() for r in self.recorders())
+
+    def recorders(self) -> list[recorder.Recorder]:
+        """Les captures de cette ouverture de l'appli, la plus ancienne d'abord : celles en lecture, puis la dernière."""
+        last = self.recorder
+        return [r for r in list(self.earlier) if r is not last] + ([last] if last else [])
+
+    def filming(self) -> bool:
+        return bool(self.recorder and self.recorder.filming())
 
     def busy(self, sid: str) -> bool:
         """Capture ou analyse en cours pour ce débrief : on ne touche pas à ses fichiers."""
@@ -334,11 +346,20 @@ class App:
     def _notify(self, *args, **kwargs) -> None:
         """Notification et voix, sauf si une vraie partie a commencé."""
         if not self.chain.muted():
-            lol.notify(*args, **kwargs)
+            self.announce(*args, **kwargs)
+
+    def announce(self, title: str, message: str, speak: str | None = None) -> None:
+        """La notification de l'ordinateur, comme tu l'as réglée : avec la voix, sans, ou pas du tout."""
+        how = self.config().get("announce")
+        if how == "texte":
+            lol.notify(title, message)
+        elif how != "rien":
+            lol.notify(title, message, *([speak] if speak else []))
 
     def start_recording(self, body: dict, chain: bool = False) -> dict:
         with self.lock:
-            if self.recorder and self.recorder.alive():
+            before = self.recorder
+            if before and before.alive() and (self.full or before.filming()):
                 return {"ok": False, "error": "Une capture est déjà en cours."}
             cfg = self.config()
             self.clean_images()
@@ -366,8 +387,11 @@ class App:
                               client_fetch=_sim_client_fetch if body.get("demo_client") else None)
                 if kwargs["mode"] == "manual":
                     server.clock.update({"speed": cfg["speed"], "paused": False})
-            self.recorder = recorder.Recorder(cfg, on_done=self.chain.finished, notify=self._notify, chain=chain,
-                                              **kwargs)
+            new = recorder.Recorder(cfg, on_done=self.chain.finished, notify=self._notify, chain=chain,
+                                    calm=self.filming, **kwargs)
+            if before and not self.full:
+                self.earlier.append(before)         # la petite appli l'enlève quand elle a vu sa fin
+            self.recorder = new
             self.recorder.start()
             return {"ok": True, "session": self.recorder.session_id}
 
@@ -504,7 +528,7 @@ class App:
     def update_config(self, body: dict) -> dict:
         changes: dict = {}
         if "me" in body:
-            changes["me"] = str(body["me"] or "")[:60]
+            changes["me"] = str(body["me"] or "").strip()[:60]
         if "speed" in body:
             try:
                 changes["speed"] = max(1.0, min(16.0, float(body["speed"])))
@@ -521,6 +545,13 @@ class App:
             changes["chain"] = body["chain"] is True
             if self.full:
                 self.chain.set(changes["chain"])
+        for key in ("follow_me", "auto_start", "replay_back"):
+            if key in body:
+                changes[key] = body[key] is True
+        if "announce" in body:
+            if body["announce"] not in ANNOUNCE:
+                return {"ok": False, "error": "Choix inconnu."}
+            changes["announce"] = body["announce"]
         if "client_data" in body:
             changes["client_data"] = body["client_data"] is True
             self._client = (0.0, False)
@@ -1004,9 +1035,11 @@ def serve(port: int = 8765, demo: bool = False, open_browser: bool = True, full:
         if not ended.acquire(blocking=False):
             return
         app.chain.set(False)
-        if app.recorder and app.recorder.alive():
-            app.recorder.cancel()
-            app.recorder.join(5)
+        alive = [r for r in app.recorders() if r.alive()]
+        for rec in alive:
+            rec.cancel()
+        for rec in alive:
+            rec.join(5)
         if waiter.is_alive():
             httpd.shutdown()
         httpd.server_close()

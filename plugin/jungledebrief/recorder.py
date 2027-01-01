@@ -19,7 +19,7 @@ import traceback
 import cv2
 import numpy as np
 
-from . import __version__, gameapi, lcu, locate, lol, pont, rofl, screen, settings
+from . import __version__, camera, gameapi, lcu, locate, lol, pont, rofl, screen, settings
 from .gameapi import ApiError
 
 STATE_LABELS = {
@@ -46,13 +46,15 @@ STILL_FROM_S = 60.0          # avant, la minimap peut vraiment rester immobile (
 STILL_MIN_S = 20.0           # image identique pendant ce temps de jeu : ce qu'on filme n'est plus le replay en direct
 MIN_PARTIAL_S = settings.MIN_PARTIAL_S
 CLOSE_IT, SOON = "Enregistré : tu peux fermer le replay. ", "Ton résumé arrive."
-READING = "Je lis les images, puis la partie est prête à partir."          # sans l'analyse : le résumé se lit sur le site
+READING = "Tu peux ouvrir le suivant."          # sans l'analyse : le résumé se lit sur le site
 MIN_ROWS = 20                # nombre d'images en dessous duquel l'analyse n'est pas possible (voir pipeline)
 REFUSED_MAX = 8              # appels refusés de suite (plus personne n'écoute) : le replay est fermé
 ERRORS_MAX = 25              # appels sans réponse de suite, quelle que soit la raison
 GAMES_EVERY_S = 2.0          # pendant une capture : une vraie partie vient-elle de se lancer ?
 OTHER_REPLAY_S = 15.0        # durée qui change d'autant pendant la capture : ce n'est plus le même replay
 PACE_S = 30.0                # la vitesse réelle de lecture est mesurée sur les dernières secondes
+#: une seule lecture d'images à la fois : les parties filmées à la suite attendent leur tour
+READING_TURN = threading.Lock()
 REFERENCE_MATCH = 0.55       # ressemblance minimale avec le fond de carte vu au début (1 = identique)
 
 
@@ -97,7 +99,7 @@ class Recorder:
                  until: float | None = None, api: gameapi.GameApi | None = None, capturer_factory=None,
                  manual_start: float = 0.0, manual_end: float | None = None, simulated: bool = False,
                  preset_meta: dict | None = None, process: bool = True, client_fetch=None, on_done=None,
-                 notify=None, chain: bool = False):
+                 notify=None, chain: bool = False, calm=None):
         self.config = dict(config)
         # Lecture de la chronologie dans le client LoL : seulement si elle a été activée dans l'appli.
         if client_fetch is None and self.config.get("client_data"):
@@ -116,6 +118,7 @@ class Recorder:
         self.on_done = on_done                  # appelé avec l'identifiant de la capture quand son débrief est prêt
         self.notify = notify or (lambda *a, **k: lol.notify(*a, **k))
         self.chain = chain                      # capture lancée toute seule par le mode « J'enchaîne »
+        self.calm = calm                        # dit si un autre replay est filmé pendant qu'on lit celui-ci
 
         self.session_id = new_session_id()
         self.session_dir = os.path.join(settings.sessions_dir(), self.session_id)
@@ -154,6 +157,7 @@ class Recorder:
         self._last_t: float | None = None
         self.interrupted: str | None = None     # « closed » : replay fermé ; « game » : une vraie partie a commencé
         self.too_short = False
+        self.reading = False                    # « processing » : vrai quand c'est son tour d'être lue
         self._over = threading.Event()          # la capture est finie, quelle que soit son issue
         self._pace: collections.deque = collections.deque()
         self._timing: dict = {}
@@ -161,6 +165,7 @@ class Recorder:
         self._loop_at: float | None = None      # début de la lecture des images, la longue étape de l'analyse
         self._verified_rows = 0
         self._warm: threading.Thread | None = None
+        self._me: dict | None = None            # le joueur que tu es dans ce replay
 
     # ------------------------------------------------------------------ état
     def start(self) -> None:
@@ -180,6 +185,10 @@ class Recorder:
     def alive(self) -> bool:
         return bool(self._thread and self._thread.is_alive())
 
+    def filming(self) -> bool:
+        """La capture a besoin du replay et de l'écran. Ensuite, la lecture des images se passe des deux."""
+        return self.alive() and self.state not in ("processing", "done", "error", "cancelled")
+
     def join(self, timeout: float | None = None) -> None:
         if self._thread:
             self._thread.join(timeout)
@@ -194,7 +203,7 @@ class Recorder:
                 "simulated": self.simulated, "has_preview": self._preview is not None,
                 # « idle » avec un fil vivant : la capture vient d'être demandée, elle démarre.
                 "running": self.state not in ("done", "error", "cancelled") and (self.state != "idle" or self.alive()),
-                "log": list(self._log_lines)[-40:],
+                "log": list(self._log_lines)[-40:], "reading": self.reading,
                 "chain": self.chain, "interrupted": self.interrupted, "too_short": self.too_short,
                 "sample_dt": self.sample_dt, "pace": self._measured_pace(),
                 "phase_s": round(time.monotonic() - self._phase_at, 1),
@@ -270,6 +279,7 @@ class Recorder:
                 if not self.simulated:
                     threading.Thread(target=self._watch_games, name="recorder-games", daemon=True).start()
                 self._load_replay_meta()
+                self._find_me()
                 self._warm_up()
                 self._rewind()
                 self._wait_screen()
@@ -278,6 +288,7 @@ class Recorder:
                 self._load_replay_meta()
                 self._wait_screen()
                 self._record_manual()
+            self._close_capturer()
             self._write_frames()
             self._save_meta(status="captured", frames=len(self._rows), captured_until=self.game_time)
             self.notify("Jungle Diff", (CLOSE_IT + (SOON if pont.present() else READING)) if self.chain
@@ -292,7 +303,8 @@ class Recorder:
                 except Exception as e:          # le débrief est fait : la suite ne doit pas le faire passer en échec
                     self._log("Envoi au site non demandé (%s)." % type(e).__name__)
         except Cancelled:
-            self._pause_replay()
+            if self.state != "processing":      # le replay ouvert maintenant est peut-être déjà celui d'après
+                self._pause_replay()
             if self._rows:
                 self._write_frames()
                 self._save_meta(status="cancelled")
@@ -300,7 +312,7 @@ class Recorder:
                 shutil.rmtree(self.session_dir, ignore_errors=True)     # rien d'enregistré : on ne garde rien
             self._set("cancelled")
         except Exception as e:      # tout le reste : on garde la trace pour le diagnostic
-            if not self.interrupted:
+            if not self.interrupted and self.state != "processing":
                 self._pause_replay()
             self._log("ERREUR : " + "".join(traceback.format_exception(type(e), e, e.__traceback__))[-1500:])
             with self._lock:
@@ -313,11 +325,15 @@ class Recorder:
             self._set("error", str(e))
         finally:
             self._over.set()
-            if self._capturer is not None:
-                try:
-                    self._capturer.close()
-                except Exception:
-                    pass
+            self._close_capturer()
+
+    def _close_capturer(self) -> None:
+        capturer, self._capturer = self._capturer, None
+        if capturer is not None:
+            try:
+                capturer.close()
+            except Exception:
+                pass
 
     def _pause_replay(self) -> None:
         if self.mode != "auto":
@@ -464,6 +480,23 @@ class Recorder:
                         players=players, players_source=source,
                         game_version=(chosen or {}).get("game_version"))
         self._fetch_client_data((chosen or {}).get("game_id"))
+
+    def _find_me(self) -> None:
+        """Lequel des dix es-tu ? Ton nom est retenu s'il ne l'était pas ; le journal, lui, ne dit que ton champion."""
+        try:
+            self._me, source = camera.who(self.meta.get("players") or [], self.config)
+        except Exception as e:                  # savoir qui tu es est utile, jamais indispensable
+            self._log("Joueur non reconnu (%s)." % type(e).__name__)
+            return
+        if not self._me:
+            self._log("Je ne sais pas quel joueur tu es : la caméra reste libre.")
+            return
+        self._log("Ton champion : %s (d'après : %s)" % (self._me.get("champion"), source))
+        if not self.config.get("me"):
+            name = camera._full(self._me)
+            self._save_meta(me=name)
+            if not self.simulated:
+                settings.save_config({"me": name})
 
     def _fetch_client_data(self, game_id) -> None:
         """Chronologie de la partie lue dans le client (or minute par minute, achats, éliminations)."""
@@ -814,6 +847,9 @@ class Recorder:
         end_time = min(self.length, self.until) if (self.until and self.length) else (self.until or self.length)
         speed = self.speed
         self._set("recording")
+        follow = camera.Camera(self.api, self._me, self._log) if self._me and self.config.get("follow_me") else None
+        if follow:
+            follow.ask()
         self.api.set_playback(speed=float(speed), paused=False)
         last_saved = -1e9
         verified_time = 0.0
@@ -883,6 +919,8 @@ class Recorder:
                         moved_t, moved_wall = -1.0, time.monotonic()
                         continue
                 self._poll_live(t)
+            if follow:
+                follow.tick(t)
             if end_time and t >= end_time - 0.4:
                 break
             if pb2.get("paused"):
@@ -918,11 +956,21 @@ class Recorder:
         else:
             self._pause_replay()
             self._poll_live(self.game_time, force=True)
+            if self.config.get("replay_back"):
+                self._back_to_start()
         self._close_still(self._last_t)
         if self._still:
             self._log("Image figée alors que le replay avançait : "
                       + ", ".join(f"{a:.0f}-{b:.0f} s" for a, b in self._still[:8]))
+        self._save_meta(camera=follow.told() if follow else None)
         self._save_meta(live_data=bool(self._live_ok), still_spans=self._still, interrupted=self.interrupted)
+
+    def _back_to_start(self) -> None:
+        """Filmé : tu le retrouves au début, à vitesse normale et en pause, pour le regarder."""
+        try:
+            self.api.set_playback(time=0.0, speed=1.0, paused=True)
+        except ApiError:
+            pass
 
     def _watch_still(self, frame: np.ndarray, t: float) -> None:
         """Repère les passages où l'image filmée reste identique alors que le replay avance : une fenêtre
@@ -1079,8 +1127,18 @@ class Recorder:
 
     # -- 6. analyse
     def _process(self) -> None:
-        from . import pipeline
         self._set("processing")
+        while not READING_TURN.acquire(timeout=0.2):
+            self._check()
+        try:
+            with self._lock:                    # le temps d'attente ne compte pas comme du temps de lecture
+                self._phase_at, self.reading = time.monotonic(), True
+            self._read()
+        finally:
+            READING_TURN.release()
+
+    def _read(self) -> None:
+        from . import pipeline
         while self._warm is not None and self._warm.is_alive():     # jamais deux écritures du même fichier à la fois
             self._check()
             self._warm.join(0.2)
@@ -1094,11 +1152,19 @@ class Recorder:
             if self._stop.is_set():
                 raise Cancelled()
 
+        slowed = []
+
+        def calm() -> bool:
+            if self.calm is None or not self.calm():
+                return False
+            slowed.append(True) if not slowed else None
+            return True
+
         began = time.monotonic()
-        pipeline.process(self.session_dir, progress=progress, log=self._log)
+        pipeline.process(self.session_dir, progress=progress, log=self._log, calm=calm)
         self._timing.update(analysis_s=round(time.monotonic() - began, 1), images=len(self._rows),
                             setup_s=round((self._loop_at or began) - began, 1))
         path = os.path.join(self.session_dir, "meta.json")
         meta = settings.read_json(path)
         if isinstance(meta, dict):                  # sert à estimer la durée des prochains résumés sur ce Mac
-            settings.write_json(path, dict(meta, timing=self._timing))
+            settings.write_json(path, dict(meta, timing=dict(self._timing, slowed=True) if slowed else self._timing))

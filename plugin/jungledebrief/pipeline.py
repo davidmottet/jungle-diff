@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -190,7 +191,8 @@ def find_me(players: list[dict], pseudo: str | None) -> dict | None:
     return found[0] if len(found) == 1 else None
 
 
-def process(session_dir: str, progress=None, log=None) -> dict:
+def process(session_dir: str, progress=None, log=None, calm=None) -> dict:
+    """`calm()` vrai : un autre replay est filmé en même temps. On lit alors une image à la fois, pour lui laisser le Mac."""
     progress = progress or (lambda f, label: None)
     log = log or (lambda m: None)
     t_start = time.time()
@@ -251,7 +253,15 @@ def process(session_dir: str, progress=None, log=None) -> dict:
 
     wins = carte.windows(detect.DET_W)
 
+    alone = threading.Lock()
+
     def work(i: int):
+        if calm is not None and calm():
+            with alone:
+                return read(i)
+        return read(i)
+
+    def read(i: int):
         det = load_det(i)
         cands = matcher.candidates(det, k=6, threshold=0.3)
         hsv = cv2.cvtColor(np.clip(det, 0, 255).astype(np.uint8), cv2.COLOR_BGR2HSV)

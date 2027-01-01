@@ -23,6 +23,10 @@ DEFAULTS = {
     "client_data": False,  # lire aussi la chronologie de la partie dans le client LoL (à activer soi-même)
     "frames_days": 7,      # les images filmées sont effacées après ce nombre de jours (1 à 60)
     "chain": False,        # mode « J'enchaîne » : un replay téléchargé puis lancé s'enregistre tout seul
+    "follow_me": True,     # pendant la capture, la caméra du replay reste sur ton champion
+    "auto_start": True,    # petite appli : un replay ouvert est filmé sans attendre ton clic
+    "replay_back": False,  # une fois filmé, le replay revient au début, à vitesse normale et en pause
+    "announce": "voix",    # notifications de l'ordinateur : « voix », « texte » ou « rien »
     "site_ca": None,       # certificat d'autorité à accepter en plus (.pem), pour un site qui a le sien
     "site_address": None,  # adresse de ton site, retenue quand tu la donnes à la petite appli
     "old_offered": False,  # la petite appli a déjà proposé d'envoyer les parties faites avant elle

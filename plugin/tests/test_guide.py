@@ -5,6 +5,7 @@ import http.client
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -16,7 +17,7 @@ import pytest
 from faux_site import TOKEN, FakeSite, add_game, site, wait_for      # noqa: F401  (site : fixture)
 from local import POST, call
 from test_session import World
-from jungledebrief import guide, lol, pont, releve, screen, server, session, settings, sync, systeme
+from jungledebrief import gameapi, guide, lol, pipeline, pont, recorder, releve, screen, server, session, settings, sync, systeme
 from jungledebrief.ecoute import LocalServer
 
 NUMBER = 7000000301
@@ -83,9 +84,7 @@ def test_the_first_time_from_the_address_to_the_debrief(small, site):      # noq
     uid = releve.uid_for("", {"replay": {"game_id": NUMBER}})
     assert list(site.games) == [uid] and len(site.posts) == 1 and site.posts[0]["me"]["champion"]
     assert w.do("voir")["ok"] and w.pages[-1] == site.url + "/#/d/" + site.games[uid]["id"]
-    # la suite ne se fait pas dans ton dos
-    w.close()
-    w.watch(w.download(NUMBER + 1))
+    # le même replay, encore ouvert, n'est pas refilmé
     w.nothing_starts(1.0)
     assert w.view()["ecran"] == "fini"
 
@@ -191,12 +190,145 @@ def test_a_look_at_the_very_start_does_not_lose_the_end(small, site, monkeypatch
 def test_chaining_does_not_wait_for_a_click(small, site):      # noqa: F811
     w = small
     w.ready_to_film(site)
-    assert w.app.chain.options()["enchainer"] is False                         # éteint au départ
-    assert w.do("reglages", enchainer=True, jours=3)["ok"]
-    assert w.app.chain.options()["enchainer"] is True and settings.load_config()["frames_days"] == 3
+    assert w.do("reglages", jours=3)["ok"] and settings.load_config()["frames_days"] == 3
     w.app.chain.last = {"state": "known", "sid": None, "url": site.url + "/#/d/x"}
     w.watch(w.download(NUMBER))
     w.see("capture", 30)
+
+
+class Reading:
+    """La lecture des images, retenue tant que le test ne l'a pas laissée partir.
+
+    Elle est longue, et tous ces replays montrent la même partie simulée : faite une fois pour de bon, elle est reprise."""
+
+    def __init__(self, monkeypatch):
+        self.go, self.began, self.slow, self.broken = threading.Event(), [], [], set()
+        real, done = pipeline.process, []
+
+        def process(session_dir, progress=None, log=None, calm=None):
+            self.began.append(os.path.basename(session_dir))
+            while not self.go.wait(0.05):
+                progress(0.2, "")                                              # c'est là qu'un arrêt est vu
+                self.slow.append(calm())
+            if os.path.basename(session_dir) in self.broken:
+                raise RuntimeError("Les images sont illisibles.")
+            if not done:
+                real(session_dir, progress=progress, log=log, calm=calm)
+                return done.append(session_dir)
+            for name in ("positions.json", "structs.json", "markers.json", "map.jpg"):
+                shutil.copy(os.path.join(done[0], name), session_dir)
+            path = os.path.join(session_dir, "meta.json")
+            read = settings.read_json(os.path.join(done[0], "meta.json"))
+            settings.write_json(path, dict(settings.read_json(path), players=read["players"], length=read["length"]))
+            return pipeline.finish(session_dir, progress, log, time.time())
+        monkeypatch.setattr(pipeline, "process", process)
+
+
+def film(w, number: int) -> str:
+    """Ouvre ce replay (court) et attend qu'il soit filmé. Renvoie l'identifiant de sa capture."""
+    before = w.app.recorder
+    w.watch(w.download(number, 180.0), 180.0)
+    w.until(lambda: w.app.recorder is not before and w.app.recorder.filming(), 30, "la capture démarre")
+    rec = w.app.recorder
+    w.until(lambda: rec.state == "processing", 90, "le replay est filmé")
+    return rec.session_id
+
+
+def test_the_next_replay_does_not_wait_for_the_reading(small, site, monkeypatch):      # noqa: F811
+    """Trois replays à la suite : chacun est filmé sans attendre que celui d'avant soit lu, et les trois arrivent."""
+    w, reading = small, Reading(monkeypatch)
+    w.ready_to_film(site)
+    sids = [film(w, NUMBER)]
+    assert w.see("lecture")["a_lire"] == 1
+    path = w.app.chain.replay["path"]
+    w.watch(path, 180.0)                                                       # refermé puis rouvert : déjà filmé
+    w.nothing_starts(1.0)
+    reading.slow.clear()
+    sids.append(film(w, NUMBER + 1))
+    assert True in reading.slow                                                # lecture au ralenti pendant la capture
+    w.until(lambda: reading.slow[-1] is False, 10)                             # puis à pleine vitesse
+    sids.append(film(w, NUMBER + 2))
+    assert w.see("lecture")["a_lire"] == 3 and w.view()["occupe"] is True
+    assert reading.began == sids[:1] and site.posts == []                      # une seule lecture à la fois
+    assert all(w.app.busy(sid) for sid in sids)                                # leurs images ne peuvent pas être effacées
+    w.app.clean_images()
+    assert all(os.listdir(os.path.join(settings.sessions_dir(), sid, "frames")) for sid in sids)
+    reading.go.set()
+    w.see("fini", 200)
+    w.until(lambda: len(site.games) == 3, 30, "les trois parties sont sur le site")
+    assert sorted(reading.began) == sorted(sids) and len(site.posts) == 3
+    w.until(lambda: w.app.earlier == [], 10)
+    assert w.view()["occupe"] is False
+
+
+def test_a_reading_that_fails_does_not_touch_the_next_replay(small, site, monkeypatch):      # noqa: F811
+    w, reading = small, Reading(monkeypatch)
+    w.ready_to_film(site)
+    first = film(w, NUMBER)
+    reading.broken.add(first)
+    w.watch(w.download(NUMBER + 1, 240.0), 240.0)
+    w.see("capture", 30)
+    asked = []
+    real = gameapi.GameApi.set_playback
+    monkeypatch.setattr(gameapi.GameApi, "set_playback", lambda self, **k: (asked.append(k), real(self, **k))[1])
+    reading.go.set()
+    w.until(lambda: (w.app.chain.last or {}).get("state") == "error", 20, "l'échec est noté")
+    assert w.view()["ecran"] == "capture" and not any(k.get("paused") for k in asked)       # le replay ne s'arrête pas
+    w.until(lambda: len(site.games) == 1, 200, "la deuxième arrive quand même")
+    assert w.see("echec", 20)["raison"] == "Les images sont illisibles."       # et l'échec de la première est dit
+    assert w.do("filmer")["ok"]                                                # « Réessayer » ne refilme pas l'autre
+    w.see("attente")
+    w.nothing_starts(0.8)
+
+
+def test_leaving_stops_every_reading(small, site, monkeypatch):      # noqa: F811
+    w, _reading = small, Reading(monkeypatch)
+    w.ready_to_film(site)
+    film(w, NUMBER)
+    film(w, NUMBER + 1)
+    recs = w.app.recorders()
+    assert len(recs) == 2 and all(r.alive() for r in recs)
+    for rec in recs:                                                           # ce que fait l'appli en se fermant
+        rec.cancel()
+    for rec in recs:
+        rec.join(5)
+    assert [r.state for r in recs] == ["cancelled"] * 2 and not recorder.READING_TURN.locked()
+
+
+# --------------------------------------------------------------------------- les réglages
+def test_every_setting_is_kept_and_checked(small, site, monkeypatch):      # noqa: F811
+    w = small
+    w.ready_to_film(site)
+    before = w.app.chain.options()
+    assert (before["suivre"], before["tout_seul"], before["revoir"], before["annonces"], before["client"]) == (True, True, False, "voix", False)
+    asked = {"vitesse": 16, "suivre": False, "nom": " Moi ", "tout_seul": False, "revoir": True, "annonces": "texte", "client": True, "jours": 14}
+    assert w.do("reglages", **asked)["ok"]
+    after = w.app.chain.options()
+    assert {k: after[k] for k in asked} == dict(asked, nom="Moi") and after["vitesse"] in after["choix_vitesse"]
+    for wrong in ({"vitesse": "vite"}, {"annonces": "fort"}, {"jours": 0}):
+        assert w.do("reglages", **wrong)["ok"] is False, wrong
+    assert w.app.chain.options() == after
+    # les annonces : sans la voix, puis plus du tout
+    w.said.clear()
+    w.app.announce("Jungle Diff", "Fini.", "Fini")
+    assert w.said == [("Jungle Diff", "Fini.")]
+    w.do("reglages", annonces="rien")
+    w.app.announce("Jungle Diff", "Fini.", "Fini")
+    assert len(w.said) == 1
+
+
+def test_waiting_for_a_click_then_back_to_the_start(small, site, monkeypatch):      # noqa: F811
+    w = small
+    w.ready_to_film(site)
+    w.do("reglages", tout_seul=False, revoir=True)
+    w.watch(w.download(NUMBER, 180.0), 180.0)
+    assert w.see("trouve")["dans"] is None
+    w.nothing_starts(1.5)
+    assert w.do("filmer")["ok"]
+    w.until(lambda: w.app.recorder and w.app.recorder.state == "processing", 90)
+    state = w.api.clock.state()
+    assert state["paused"] is True and state["time"] == 0.0 and state["speed"] == 1.0
+    assert w.api.render["selectionName"] == "Moi" and w.api.render["cameraAttached"] is True      # la caméra est restée sur toi
 
 
 # --------------------------------------------------------------------------- chaque problème
@@ -590,7 +722,8 @@ def test_the_window_shows_one_screen_and_nothing_else(window):
         assert status == 200
         assert not any(word in body.decode("utf-8") for word in ("innerHTML", "insertAdjacentHTML", "eval(", "@import", "url("))
     assert call(window, "GET", "/api/petite")[1]["ecran"] == "adresse"
-    assert set(call(window, "GET", "/api/petite/reglages")[1]) == {"enchainer", "jours", "choix_jours", "relie", "version", "capture"}
+    assert set(call(window, "GET", "/api/petite/reglages")[1]) == {
+        *guide.SETTINGS, "choix_jours", "choix_vitesse", "relie", "version", "capture"}
     for path in ("/api/state", "/api/rules", "/api/style", "/api/chain", "/api/record/preview.jpg", "/api/brief/x", "/api/session/x"):
         assert call(window, "GET", path)[0] == 404, path                       # l'interface complète n'est pas là
     for path in ("/api/record/start", "/api/site/connect", "/api/config", "/api/session/x/delete"):

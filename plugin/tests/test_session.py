@@ -100,9 +100,10 @@ class World:
 
     def stop(self) -> None:
         self.app.chain.set(False)
-        rec = self.app.recorder
-        if rec and rec.alive():
+        alive = [r for r in self.app.recorders() if r.alive()]
+        for rec in alive:
             rec.cancel()
+        for rec in alive:
             rec.join(20)
         self.close()
 
@@ -136,7 +137,7 @@ def test_two_games_in_a_row(world):
     assert sid == rec.session_id and rec.status()["state"] == "done"
     assert w.app.chain.open["draft"] == "r-7000000101"      # la page ouverte se complète sur place
     assert [s[1] for s in w.said] == [
-        "Enregistré : tu peux fermer le replay. Je lis les images, puis la partie est prête à partir.",
+        "Enregistré : tu peux fermer le replay. Tu peux ouvrir le suivant.",
         "Partie enregistrée. Envoie-la sur ton site depuis l'appli pour lire ton débrief."]
     meta = settings.read_json(os.path.join(rec.session_dir, "meta.json"))
     assert meta["replay"]["game_id"] == 7000000101 and meta["timing"]["images"] > 100 and meta["interrupted"] is None
@@ -249,7 +250,7 @@ def test_switch_turned_off_during_a_capture(world):
     w.until(lambda: not rec.alive(), 240, "fin de la capture")
     assert rec.status()["state"] == "done" and w.app.chain.open == seen
     assert [s[1] for s in w.said] == [
-        "Enregistré : tu peux fermer le replay. Je lis les images, puis la partie est prête à partir."]
+        "Enregistré : tu peux fermer le replay. Tu peux ouvrir le suivant."]
     w.watch(w.download(7000000108))
     w.nothing_starts()
     assert w.app.update_config({"chain": True})["ok"] and w.app.chain.status()["open"] is None       # rien à rouvrir
