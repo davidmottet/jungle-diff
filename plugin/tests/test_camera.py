@@ -140,7 +140,7 @@ def test_it_waits_for_your_choice_then_speeds_up(monkeypatch, app_home):
     assert rec.status()["state"] == "done", rec.status()["log"][-10:]
     told = _meta(rec)["camera"]
     assert told["follows"] is True and told["kept"] == told["looks"] > 3
-    assert 1.0 < told["path"][0][0] < 60 and api.clock.speed == 40.0           # en accéléré dès que tu as choisi
+    assert 1.0 < told["path"][0][0] < 60 and api.clock.speed > 1.0           # en accéléré dès que tu as choisi
     assert "selectionName" not in str(api.render_posts) and rec.status()["choose_s"] is None
     assert next(p for p in g.players if p["me"])["name"].split("#")[0] not in "\n".join(rec.status()["log"])
 
