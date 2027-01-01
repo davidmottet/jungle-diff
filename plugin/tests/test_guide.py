@@ -225,6 +225,20 @@ class Reading:
         monkeypatch.setattr(pipeline, "process", process)
 
 
+def test_you_choose_your_champion_or_not(small, site):      # noqa: F811
+    w = small
+    w.picks_after = None
+    w.ready_to_film(site)
+    w.watch(w.download(NUMBER, 180.0), 180.0)
+    view = w.see("choisir", 30)
+    assert view["champion"] and 0 < view["dans"] <= recorder.CHOOSE_S and "Moi" not in json.dumps(view)
+    time.sleep(0.5)
+    assert w.view()["ecran"] == "choisir" and w.api.clock.state()["speed"] == 1.0      # il t'attend, sans accélérer
+    assert w.do("sans_suivre")["ok"]
+    w.see("capture", 10)
+    assert w.app.recorder.meta.get("camera") is None and not w.app.recorder._follow.chosen
+
+
 def film(w, number: int) -> str:
     """Ouvre ce replay (court) et attend qu'il soit filmé. Renvoie l'identifiant de sa capture."""
     before = w.app.recorder

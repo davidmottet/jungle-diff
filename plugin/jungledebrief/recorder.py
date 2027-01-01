@@ -27,6 +27,7 @@ STATE_LABELS = {
     "waiting_game": "En attente du replay",
     "waiting_screen": "En attente de la minimap du jeu",
     "preparing": "Préparation du replay",
+    "choosing": "En attente de ton champion",
     "recording": "Capture en cours",
     "paused_hidden": "Capture en pause : la minimap du jeu n'est plus visible",
     "processing": "Analyse des images",
@@ -34,6 +35,7 @@ STATE_LABELS = {
     "error": "Erreur",
     "cancelled": "Annulé",
 }
+CHOOSE_S = 45.0            # le temps de choisir ton champion dans la liste du replay ; ensuite, on filme sans
 MAX_FRAME_W = 560          # largeur maximale des images enregistrées
 MARGIN = 0.06              # marge gardée autour de la minimap
 MANUAL_FPS = 6.0
@@ -166,6 +168,9 @@ class Recorder:
         self._verified_rows = 0
         self._warm: threading.Thread | None = None
         self._me: dict | None = None            # le joueur que tu es dans ce replay
+        self._follow: camera.Camera | None = None
+        self._alone = threading.Event()         # tu préfères filmer sans que la caméra te suive
+        self._choose_until: float | None = None
 
     # ------------------------------------------------------------------ état
     def start(self) -> None:
@@ -181,6 +186,10 @@ class Recorder:
         if reason and not self.interrupted:
             self.interrupted = reason
         self._finish.set()
+
+    def film_alone(self) -> None:
+        """« Filmer sans me suivre » : on n'attend pas que tu choisisses ton champion."""
+        self._alone.set()
 
     def alive(self) -> bool:
         return bool(self._thread and self._thread.is_alive())
@@ -204,6 +213,8 @@ class Recorder:
                 # « idle » avec un fil vivant : la capture vient d'être demandée, elle démarre.
                 "running": self.state not in ("done", "error", "cancelled") and (self.state != "idle" or self.alive()),
                 "log": list(self._log_lines)[-40:], "reading": self.reading,
+                "champion": (self._me or {}).get("champion"),
+                "choose_s": None if self._choose_until is None else max(0.0, round(self._choose_until - time.monotonic(), 1)),
                 "chain": self.chain, "interrupted": self.interrupted, "too_short": self.too_short,
                 "sample_dt": self.sample_dt, "pace": self._measured_pace(),
                 "phase_s": round(time.monotonic() - self._phase_at, 1),
@@ -516,6 +527,36 @@ class Recorder:
         self.api.set_playback(paused=True)
         self.api.set_playback(time=0.0)
         self._wait_seek()
+
+    def _ask_choice(self) -> bool:
+        """Le replay part du début, à vitesse normale : tu choisis ton champion dans sa liste, et la caméra le suivra. Il ne se
+        passe rien dans les premières secondes d'une partie. Vrai s'il faut attendre ta réponse ; on filme en attendant, et
+        on ne fait plus aucun saut dans le temps ensuite : il effacerait ton choix."""
+        if not self._me or not self.config.get("follow_me") or self._alone.is_set():
+            return False
+        self._follow = self._follow or camera.Camera(self.api, self._me, self._log)
+        self._follow.chosen = False
+        self._choose_until = time.monotonic() + CHOOSE_S
+        self._set("choosing", "Dans le replay, en bas à gauche, ouvre la liste de la caméra et choisis ton champion.")
+        self.notify("Jungle Diff", "Choisis ton champion dans la liste, en bas à gauche du replay. Je passe ensuite en accéléré.",
+                    "Choisis ton champion dans le replay.")
+        return True
+
+    def _choice_over(self) -> bool:
+        """As-tu choisi, ou n'attend-on plus ?"""
+        try:
+            picked = self._follow.picked()
+        except ApiError:
+            return False                        # la boucle de capture s'occupe d'un jeu qui ne répond plus
+        if not picked and not self._alone.is_set() and time.monotonic() < self._choose_until:
+            return False
+        self._log("Champion choisi dans le replay : la caméra le suit." if picked
+                  else "Champion non choisi dans le replay : je filme sans le suivre.")
+        self._choose_until = None
+        with self._lock:
+            self._pace.clear()                  # la vitesse mesurée jusqu'ici n'est pas celle de la suite
+        self._set("recording")
+        return True
 
     def _restore_interface(self) -> None:
         """Réaffiche l'interface et la minimap du replay si elles sont masquées dans le jeu."""
@@ -845,11 +886,13 @@ class Recorder:
 
     def _record_auto(self) -> None:
         end_time = min(self.length, self.until) if (self.until and self.length) else (self.until or self.length)
-        speed = self.speed
-        self._set("recording")
-        follow = camera.Camera(self.api, self._me, self._log) if self._me and self.config.get("follow_me") else None
-        if follow:
-            follow.ask()
+        full = speed = self.speed               # `speed` : celle du moment ; `full` : celle qu'on retrouve après ton choix
+        choosing = self._ask_choice()
+        if choosing:
+            speed = 1.0
+        else:
+            self._set("recording")
+        follow = self._follow
         self.api.set_playback(speed=float(speed), paused=False)
         last_saved = -1e9
         verified_time = 0.0
@@ -915,11 +958,20 @@ class Recorder:
                         bad_checks += 1
                     if bad_checks >= 2:
                         self._wait_visible(self._verified_rows, verified_time, speed)
+                        if follow and (choosing or follow.chosen) and not self._finish.is_set():
+                            choosing, speed = self._ask_choice(), 1.0       # ce retour en arrière a effacé ton choix
+                            self.api.set_playback(speed=speed, paused=False)
+                            recent.clear()
                         bad_checks, last_saved = 0, verified_time
                         moved_t, moved_wall = -1.0, time.monotonic()
                         continue
                 self._poll_live(t)
-            if follow:
+            if choosing:
+                if self._choice_over():
+                    choosing, speed = False, full
+                    recent.clear()
+                    self.api.set_playback(speed=float(speed), paused=False)
+            elif follow:
                 follow.tick(t)
             if end_time and t >= end_time - 0.4:
                 break
@@ -936,7 +988,7 @@ class Recorder:
                 paused_since = None
             # Si la capture ne suit pas, on ralentit le replay plutôt que de sauter des secondes.
             if len(recent) == recent.maxlen and speed > 2 and float(np.median(recent)) > 1.8 * self.sample_dt:
-                speed = max(2.0, speed / 2.0)
+                full = speed = max(2.0, speed / 2.0)
                 recent.clear()
                 if not slow_noted:
                     self._log("La capture ne suit pas la vitesse du replay : on ralentit.")

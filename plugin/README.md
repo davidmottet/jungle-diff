@@ -29,17 +29,18 @@ Elle montre une chose à la fois, et aucun résultat : ils sont sur ton site.
    les dix champions, mais elle le fait derrière, une partie après l'autre, au ralenti tant qu'un replay est filmé.
 3. **S'il y a un problème**, un seul s'affiche, avec quoi faire. Si le site ne répond pas, la partie est gardée et repart toute seule.
 
-Pendant qu'elle filme, la caméra du replay reste sur ton champion. Pour savoir lequel des dix tu es, l'appli prend le nom écrit dans ses
+Elle remet le replay au début, le lit à vitesse normale et te laisse choisir ton champion dans la liste de la caméra, en bas à gauche du
+replay : elle passe alors en accéléré, et la caméra reste sur lui. C'est le seul geste à faire, et le jeu n'en permet pas d'autre : son API accepte un nom de
+joueur, mais la caméra ne suit que ce que tu choisis toi-même. Sans réponse au bout de 45 secondes, l'appli continue sans te suivre. Pour savoir lequel des dix tu es, l'appli prend le nom écrit dans ses
 réglages, sinon celui du compte ouvert dans le client (si tu lui permets de le lire), sinon le seul nom présent dans tous tes derniers
-replays. Dans le doute, elle ne suit personne. Ce nom reste sur ton ordinateur. Riot ne documente pas le suivi de la caméra : si le jeu le
-refuse, la capture se fait quand même.
+replays. Dans le doute, elle ne te demande rien et filme. Ce nom reste sur ton ordinateur.
 
 Les réglages de l'appli :
 
 | Réglage | Au départ | Ce qu'il fait |
 |---|---|---|
 | Vitesse | ×8 | ×2 à ×16. Si l'ordinateur ne suit pas, l'appli ralentit d'elle-même |
-| Suivre mon champion | oui | la caméra du replay reste sur toi |
+| Suivre mon champion | oui | au début, elle te laisse choisir ton champion dans le replay ; la caméra reste sur lui |
 | Ton nom en jeu | vide | à remplir seulement si l'appli ne te reconnaît pas |
 | Filmer sans attendre | oui | sinon, un replay ouvert attend ton clic |
 | Revenir au début après | non | une fois filmé, le replay revient au début, en pause |

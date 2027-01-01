@@ -2,32 +2,29 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 
 import pytest
 
 from simulation import make_rofl
-from jungledebrief import camera, gameapi, lcu, rofl, settings, sim
+from jungledebrief import camera, gameapi, lcu, recorder, rofl, settings, sim
 from test_two_screens import _meta, _record
 
 TEN = [("J%d" % i, "Champ%d" % i, 100 if i < 5 else 200, "TOP") for i in range(10)]
 
 
 @pytest.fixture
-def game():
+def game(monkeypatch):
+    monkeypatch.setattr(camera, "EVERY_S", 0.0)
     g = sim.SimGame()
     api = sim.SimApiServer(g).start()
     yield g, api, gameapi.GameApi(api.base_url)
     api.stop()
 
 
-@pytest.fixture
-def quick(monkeypatch):
-    monkeypatch.setattr(camera, "EVERY_S", 0.0)
-
-
 def me_in(g) -> dict:
-    return dict(next(p for p in g.players if p["me"]), name="Moi", tag="EUW")
+    return dict(next(p for p in g.players if p["me"]), tag="EUW")
 
 
 def go(api, t: float) -> None:
@@ -35,54 +32,53 @@ def go(api, t: float) -> None:
     time.sleep(0.02)
 
 
-def test_the_camera_stays_on_you(game, quick):
+def test_the_camera_follows_what_you_choose_and_nothing_else(game):
     g, api, client = game
-    said: list = []
-    cam = camera.Camera(client, me_in(g), said.append)
-    cam.ask()
-    assert api.render["selectionName"] == "Moi" and api.render["cameraAttached"] is True
+    me, said = me_in(g), []
+    cam = camera.Camera(client, me, said.append)
+    # un nom écrit par l'API : le jeu l'accepte, mais sa caméra ne bouge pas
+    client.set_render(selectionName=me["name"], cameraAttached=True)
+    for t in range(0, 200, 20):
+        go(api, t)
+        cam.tick(t)
+    assert len({tuple(p[1:]) for p in cam.path}) == 1
+    api.choose(None)
+    cam = camera.Camera(client, me, said.append)
+    assert cam.picked() is False
+    api.choose(next(p for p in g.players if not p["me"]))                     # un autre champion : ce n'est pas toi
+    assert cam.picked() is False
+    api.choose(next(p for p in g.players if p["me"]))
+    assert cam.picked() is True
+    posts = len(api.render_posts)
     for t in range(0, 420, 20):
         go(api, t)
         cam.tick(t)
-    assert cam.told()["follows"] is True and cam.told()["asked_again"] == 0 and len(api.render_posts) == 1
-    assert len({tuple(p[1:]) for p in cam.path}) > 5
-    # la caméra automatique du jeu a repris la main : on redemande
-    api.render.update(selectionName="", cameraAttached=False)
-    cam.tick(430)
-    assert api.render["selectionName"] == "Moi" and cam.told()["asked_again"] == 1
-    assert "Moi" not in repr(cam.told()) + repr(said)
+    assert cam.told()["follows"] is True and cam.told()["lost_at"] is None
+    assert len({tuple(p[1:]) for p in cam.path}) > 5 and len(api.render_posts) == posts       # on lit, on n'écrit pas
+    assert me["name"] not in repr(cam.told()) + repr(said)
 
 
-def test_another_way_to_write_the_name_then_giving_up(game, quick):
+def test_a_choice_that_does_not_last_is_told(game):
     g, api, client = game
-    api.called_by = lambda p: "Moi#EUW" if p["me"] else ""
     said: list = []
     cam = camera.Camera(client, me_in(g), said.append)
-    cam.ask()
-    for t in range(0, 420, 10):
-        go(api, t)
+    api.choose(next(p for p in g.players if p["me"]))
+    assert cam.picked()
+    cam.tick(10)
+    api.choose(None)
+    for t in (20, 30, 40):
         cam.tick(t)
-    assert cam.told()["written"] == 1 and api.render["selectionName"] == "Moi#EUW"
-    api.called_by = lambda p: "jamais ça"
-    for t in range(420, 1200, 10):
-        cam.tick(t)
-    asked = len(api.render_posts)
-    cam.tick(1300)
-    assert cam.told()["follows"] is False and len(api.render_posts) == asked and "j'arrête" in said[-1]
-    assert not any("Moi" in line for line in said)
+    told = cam.told()
+    assert told["follows"] is False and told["chosen"] is True and told["lost_at"] == 20 and len(said) == 1
 
 
-def test_a_game_that_says_nothing_or_refuses_is_left_alone(quick):
+def test_a_game_that_says_nothing_is_left_alone():
     class Mute:
-        def set_render(self, **_k):
-            raise gameapi.ApiError("réponse 404", status=404)
-
         def render(self):
             raise gameapi.ApiError("réponse 404", status=404)
     cam = camera.Camera(Mute(), {"name": "Moi", "champion": "Ahri"}, lambda m: None)
-    cam.ask()
     cam.tick(10)
-    assert cam.told()["follows"] is False
+    assert cam.told()["follows"] is False and cam.told()["looks"] == 0
 
 
 def test_who_you_are(fake_install, monkeypatch):
@@ -114,17 +110,53 @@ def test_who_you_are(fake_install, monkeypatch):
         client.stop()
 
 
-@pytest.mark.parametrize("follow", [True, False])
-def test_during_a_capture(monkeypatch, app_home, follow):
-    settings.save_config({"me": "Moi", "follow_me": follow})
+def capture(monkeypatch, config: dict, picks_after: float | None = None, act=None, **kwargs):
+    """Une capture du faux jeu ; `act(rec, api)` est appelé pendant qu'elle attend ton champion."""
+    monkeypatch.setattr(camera, "EVERY_S", 0.2)
     g = sim.SimGame()
     api = sim.SimApiServer(g).start()
+    api.picks_after = picks_after
+    settings.save_config(dict({"me": next(p for p in g.players if p["me"])["name"]}, **config))
+    if act:
+        real = recorder.Recorder._ask_choice
+
+        def watched(self):
+            threading.Timer(0.5, act, (self, api)).start()
+            return real(self)
+        monkeypatch.setattr(recorder.Recorder, "_ask_choice", watched)
     scr = sim.SimScreen(g)
     try:
-        rec = _record(monkeypatch, api, lambda: sim.SimCapturer(scr, api.clock, api.render), until=150.0)
+        return _record(monkeypatch, api, lambda: sim.SimCapturer(scr, api.clock, api.render), until=120.0, **kwargs), api, g
     finally:
         api.stop()
+
+
+def test_it_waits_for_your_choice_then_speeds_up(monkeypatch, app_home):
+    seen: list = []
+    rec, api, g = capture(monkeypatch, {}, picks_after=1.5, act=lambda r, a: seen.append((r.status(), a.clock.state())))
+    status, clock = seen[0]
+    assert status["state"] == "choosing" and 0 < status["choose_s"] <= recorder.CHOOSE_S and status["champion"]
+    assert not clock["paused"] and clock["speed"] == 1.0 and clock["time"] < 5     # au début, à vitesse normale
     assert rec.status()["state"] == "done", rec.status()["log"][-10:]
-    assert ("selectionName" in str(api.render_posts)) is follow
-    assert (_meta(rec)["camera"] or {}).get("follows", False) is follow
-    assert "Moi" not in "\n".join(rec.status()["log"])
+    told = _meta(rec)["camera"]
+    assert told["follows"] is True and told["kept"] == told["looks"] > 3
+    assert 1.0 < told["path"][0][0] < 60 and api.clock.speed == 40.0           # en accéléré dès que tu as choisi
+    assert "selectionName" not in str(api.render_posts) and rec.status()["choose_s"] is None
+    assert next(p for p in g.players if p["me"])["name"].split("#")[0] not in "\n".join(rec.status()["log"])
+
+
+@pytest.mark.parametrize("how", ["sans réponse", "sans me suivre", "réglage"])
+def test_it_films_without_your_choice(monkeypatch, app_home, how):
+    if how == "sans réponse":
+        monkeypatch.setattr(recorder, "CHOOSE_S", 1.0)
+    rec, _api, _g = capture(monkeypatch, {"follow_me": how != "réglage"},
+                            act=(lambda r, a: r.film_alone()) if how == "sans me suivre" else None)
+    assert rec.status()["state"] == "done", rec.status()["log"][-10:]
+    log = "\n".join(rec.status()["log"])
+    assert ("En attente de ton champion" in log) is (how != "réglage") and "Capture en cours" in log
+    assert (_meta(rec)["camera"] or {}).get("follows", False) is False
+
+
+def test_stopping_while_it_waits(monkeypatch, app_home):
+    rec, _api, _g = capture(monkeypatch, {}, act=lambda r, a: r.cancel())
+    assert rec.status()["state"] == "cancelled" and _meta(rec)["status"] == "cancelled"

@@ -122,6 +122,10 @@ const SCREENS = {
   // --- filmer
   prepare: () => ({art: "joueurs", title: "Je prépare le replay", text: "Laisse-le visible à l'écran. La minimap clignote une fois, c'est normal.",
     wait: "Encore quelques secondes", link: {words: "Arrêter", go: askStop}}),
+  choisir: d => ({art: "joueurs", title: "Choisis ton champion dans le replay", strong: d.champion,
+    text: "En bas à gauche du replay, ouvre la liste de la caméra et choisis-le. Elle te suivra, et je passe en accéléré.",
+    live: x => known(x.dans) ? `Sinon, je continue sans te suivre dans ${plural(x.dans, "seconde", "secondes")}` : "",
+    button: ask("Filmer sans me suivre", "sans_suivre"), link: {words: "Arrêter", go: askStop}}),
   capture: () => ({art: "joueurs", title: "Je filme la minimap", text: "Laisse le replay visible à l'écran. Tu peux aller chercher un café.",
     gauge: true, live: d => left(d.reste) + (d.a_lire ? " · " + plural(d.a_lire, "partie filmée à lire", "parties filmées à lire") : ""),
     link: {words: "Arrêter", go: askStop}}),
@@ -167,7 +171,7 @@ const LOCAL = {
   fermer: () => ({art: "pause", title: "Fermer maintenant ?", text: "Je n'ai pas fini. Si tu fermes, il faudra refilmer ce qui n'est pas encore lu.",
     button: ask("Continuer", "fermer", {oui: false}), link: ask("Fermer quand même", "fermer", {oui: true})}),
 };
-const KEEPS = {stop: ["prepare", "capture", "pause"], options: ["attente", "lecture"]};
+const KEEPS = {stop: ["prepare", "choisir", "capture", "pause"], options: ["attente", "lecture"]};
 
 // ---------------------------------------------------------------- à l'écran
 const tooSoon = () => performance.now() - since < CALM;
@@ -245,7 +249,7 @@ function drawOptions() {
     h("li", {class: "groupe"}, h("h2", {text: "Le replay"})),
     pick("vitesse", "Vitesse", "Plus vite, c'est plus court. Si ton ordinateur ne suit pas, je ralentis tout seul.",
       numbers(o.choix_vitesse, o.vitesse).map(n => [n, "×" + n]), Number),
-    tick("suivre", "Suivre mon champion", "La caméra reste sur toi pendant que je filme."),
+    tick("suivre", "Suivre mon champion", "Au début, je te laisse choisir ton champion dans le replay. La caméra reste alors sur lui."),
     row("Ton nom en jeu", "Pour savoir lequel des dix tu es. Vide, je le cherche dans tes replays. Il ne part jamais sur le site.",
       h("input", {type: "text", id: "o-nom", "aria-label": "Ton nom en jeu", value: o.nom, maxlength: 60, autocomplete: "off", autocapitalize: "off",
         spellcheck: "false", placeholder: "nom#tag", onchange: e => change({nom: e.target.value.trim()})})),

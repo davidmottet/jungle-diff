@@ -32,9 +32,9 @@ SETTINGS = {"vitesse": "speed", "suivre": "follow_me", "nom": "me", "tout_seul":
 
 #: enregistrement en cours → écran. Le reste (« paused_hidden », ce qui gêne) est lu dans _filming
 FILMING = {"idle": "prepare", "waiting_game": "prepare", "waiting_screen": "prepare", "preparing": "prepare",
-           "recording": "capture", "processing": "lecture"}
+           "choosing": "choisir", "recording": "capture", "processing": "lecture"}
 STEP = {"adresse": 0, "confirmer": 0, "connexion": 0, "code": 0, "refus": 0, "expire": 0, "delie": 0, "autorisation": 0,
-        "prepare": 2, "capture": 2, "lecture": 2, "pause": 2, "minimap": 2, "autre_image": 2, "trop_court": 2, "echec": 2,
+        "prepare": 2, "choisir": 2, "capture": 2, "lecture": 2, "pause": 2, "minimap": 2, "autre_image": 2, "trop_court": 2, "echec": 2,
         "partie_commencee": 2, "envoi": 3, "fini": 3, "deja": 3, "site_muet": 3, "appli_ancienne": 3, "compte": 3,
         "refusee": 3, "simulee": 3}
 
@@ -297,6 +297,8 @@ class Guide(session.Chain):
         if st["state"] == "waiting_screen" and st["hint"] in ("minimap_not_found", "minimap_other", "screen_permission"):
             return "autre_image" if st["hint"] == "minimap_other" else "minimap", {}
         name = FILMING.get(st["state"], "prepare")
+        if name == "choisir":
+            return name, {"champion": st["champion"], "dans": None if st["choose_s"] is None else round(st["choose_s"])}
         more["a_lire"] = len(self._reading())
         if name == "capture" and eta is not None:       # ce que tu attends, c'est de pouvoir ouvrir le replay suivant
             images = (st["length"] or 0.0) / (st["sample_dt"] or 1.0)
@@ -550,6 +552,10 @@ class Guide(session.Chain):
     def _do_arreter(self, body: dict) -> None:
         if self.app.filming():                  # filmée entre-temps : il n'y a plus rien à arrêter
             self.app.recorder.cancel()
+
+    def _do_sans_suivre(self, body: dict) -> None:
+        if self.app.filming():
+            self.app.recorder.film_alone()
 
     def _do_accueil(self, body: dict) -> None:
         self.last, self._idle_since = None, time.monotonic()

@@ -378,6 +378,7 @@ class App:
                         pass
                 game = sim.SimGame()
                 server = sim.SimApiServer(game, live_ok=bool(body.get("demo_live"))).start()
+                server.picks_after = 4.0          # le faux jeu joue aussi la personne qui choisit son champion
                 scr = sim.SimScreen(game)
                 self._sim = (game, server)
                 cfg["client_data"] = False        # en démonstration, on ne lit jamais le vrai client
