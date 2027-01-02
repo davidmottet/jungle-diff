@@ -5,12 +5,13 @@ est celui qu'on veut. `Scene(...).measures()` et `.advantage()` rendent ce que l
 """
 from __future__ import annotations
 
-from analyse import avance, geo, invasion, jungle, lineup, mesures, story
+from analyse import avance, geo, invasion, jungle, lane, lineup, mesures, story
 
 ROLES = ("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY")
 SPOT = {"TOP": (1500, 12500), "MIDDLE": (7000, 7000), "BOTTOM": (12700, 1900), "UTILITY": (12500, 1700)}
 TEAMS = {"blue": ("Garen", "Evelynn", "Ahri", "Jinx", "Thresh"), "red": ("Darius", "LeeSin", "Zed", "Caitlyn", "Lulu")}
 ME, RIVAL = "Evelynn", "LeeSin"
+MID, FOE = "Ahri", "Zed"
 ROUTE = ("gromp", "blue", "wolves", "raptors", "red", "krugs")
 DRAGON, BARON = (9866.0, 4414.0), (5007.0, 10471.0)
 
@@ -31,8 +32,10 @@ def clear(start: float, team: str = "blue", stay: float = 14, walk: float = 8, r
 
 class Scene:
     def __init__(self, minutes: float = 16, me=None, rival=None, lead=None, team_lead=None, kills=(), objectives=(),
-                 jungle_cs=None, pocket=None, gold: bool = True, events: bool = True, hidden=()):
-        """`me`, `rival` : [(arrivée, départ, lieu)…]. `lead(minute)` : l'avance d'or. `hidden` : [(champion, de, à)…]."""
+                 jungle_cs=None, pocket=None, gold: bool = True, events: bool = True, hidden=(),
+                 mid=None, foe=None, mid_cs=None):
+        """`me`, `rival` : [(arrivée, départ, lieu)…]. `lead(minute)` : l'avance d'or. `hidden` : [(champion, de, à)…].
+        `mid`, `foe` : les trajets des deux mids, sinon ils restent dans leur lane. `mid_cs(minute)` : leurs sbires."""
         n = int(minutes * 60)
         self.length = float(n)
         self.players = [{"champion": c, "champion_name": c, "team": t, "position": r, "me": c == ME}
@@ -41,7 +44,7 @@ class Scene:
         for p in self.players:
             x, y = SPOT.get(p["position"], (0, 0))
             shift = 0 if p["team"] == "blue" else 900
-            stops = {ME: me or [], RIVAL: rival or []}.get(p["champion"], [(0, n, (x + shift, y + shift))])
+            stops = {ME: me or [], RIVAL: rival or [], **{c: s for c, s in ((MID, mid), (FOE, foe)) if s}}.get(p["champion"], [(0, n, (x + shift, y + shift))])
             self.tracks[p["champion"]] = self._track(n, p["team"], stops)
         self.kills = [{"t": float(t), "victim": v, "killer": k, "assisters": list(a), "x": float(p[0]), "y": float(p[1])}
                       for t, v, k, a, p in kills]
@@ -59,7 +62,7 @@ class Scene:
                             "x": (DRAGON if kind == "Dragon" else BARON)[0], "y": (DRAGON if kind == "Dragon" else BARON)[1]}
                            for t, kind, team, k in objectives]
         self.facts = {"kills": self.kills if events else None, "objectives": self.objectives if events else None,
-                      "buildings": [], "minutes": self._minutes(lead, team_lead, jungle_cs, pocket) if gold else None,
+                      "buildings": [], "minutes": self._minutes(lead, team_lead, jungle_cs, pocket, mid_cs) if gold else None,
                       "final": {}, "purchases": None, "samples": None}
 
     @staticmethod
@@ -83,7 +86,7 @@ class Scene:
             x[i], y[i] = here[0] + k * (home[0] - here[0]), here[1] + k * (home[1] - here[1])
         return {"x": x, "y": y, "inf": [0] * n}
 
-    def _minutes(self, lead, team_lead, jungle_cs, pocket) -> dict:
+    def _minutes(self, lead, team_lead, jungle_cs, pocket, mid_cs=None) -> dict:
         ts = [60.0 * i for i in range(int(self.length // 60) + 1)]
         champs = [p["champion"] for p in self.players]
         gold = {c: [500 + 350 * i for i in range(len(ts))] for c in champs}
@@ -93,6 +96,8 @@ class Scene:
         cs = {c: [0] * len(ts) for c in champs}
         for champ, side in ((ME, 0), (RIVAL, 1)):
             cs[champ] = [round(jungle_cs(i)[side]) if jungle_cs else 6 * i for i in range(len(ts))]
+        for champ, side in ((MID, 0), (FOE, 1)) if mid_cs else ():
+            cs[champ] = [round(mid_cs(i)[side]) for i in range(len(ts))]
         return {"t": ts, "gold": gold, "gold_now": {c: [round(pocket(i)) if pocket and c == ME else 300 for i in range(len(ts))]
                                                     for c in champs},
                 "level": {c: [min(18, 1 + i // 2) for i in range(len(ts))] for c in champs}, "cs": cs, "jungle_cs": cs}
@@ -105,10 +110,13 @@ class Scene:
         ctx = story.Ctx(*args)
         counted = mesures.build(ctx, j["teams"], line)
         return {**j, "measures": counted, "advantage": avance.build(ctx, counted, j["teams"], told),
-                "invasions": invasion.build(ctx, counted, j["teams"])}
+                "invasions": invasion.build(ctx, counted, j["teams"]), "lanes": lane.build(ctx, line, told)}
 
     def measures(self, team: str = "blue") -> dict:
         return self.run()["measures"]["teams"][team]
+
+    def lane(self, team: str = "blue") -> dict:
+        return self.run()["lanes"]["MIDDLE"]["measures"]["teams"][team]
 
     def advantage(self, team: str = "blue") -> dict:
         return self.run()["advantage"]["teams"][team]

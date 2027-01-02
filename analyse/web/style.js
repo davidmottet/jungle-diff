@@ -1,7 +1,9 @@
 "use strict";
 // La page « Ton style de jeu » : ce qui revient d'une partie à l'autre. Script classique, chargé après app.js, dont il
 // reprend les fonctions (h, s, put, api, fmt, face, ruleLink…). Toutes les phrases viennent du serveur : rien n'est recalculé ici.
-const styleFilter = {role: "jungle", champion: ""};      // gardé quand on ouvre une partie puis qu'on revient
+// Gardé quand on ouvre une partie puis qu'on revient. Rôle vide : celui que tu joues le plus.
+const styleFilter = {role: "", champion: ""};
+const STYLE_ROLES = [["jungle", "Parties en jungle", "en jungle"], ["middle", "Parties au mid", "au mid"]];
 
 function renderStyle() {
   let alive = true, asked = 0;
@@ -51,7 +53,8 @@ function renderStyle() {
       text: label + " (" + n + ")", onclick: () => change("role", key)});
     put(filters, F.total === 0 ? null : [
       h("div", {class: "segmented", role: "group", "aria-label": "Rôle joué"},
-        role("jungle", "Parties en jungle", F.jungle), role("all", "Tous les rôles", F.total)),
+        ...STYLE_ROLES.filter(([key]) => (F.roles || {})[key] || key === F.role).map(([key, label]) => role(key, label, (F.roles || {jungle: F.jungle})[key] || 0)),
+        role("all", "Tous les rôles", F.total)),
       F.champions.length > 1 ? h("label", {class: "st-champ"}, h("span", {class: "filter-label", text: "Champion"}),
         h("select", {"data-key": "champion", onchange: e => change("champion", e.target.value)},
           h("option", {value: "", text: "Tous"}),
@@ -86,8 +89,8 @@ function renderStyle() {
 
   // ---- rien, ou trop peu de parties
   function emptyCard(data) {
-    const others = data.filters.total;
-    return h("section", {class: "card"}, h("h2", {text: others ? "Aucune partie en jungle pour l'instant" : "Pas encore de partie à compter"}),
+    const others = data.filters.total, here = (STYLE_ROLES.find(r => r[0] === data.filters.role) || STYLE_ROLES[0])[2];
+    return h("section", {class: "card"}, h("h2", {text: others ? "Aucune partie " + here + " pour l'instant" : "Pas encore de partie à compter"}),
       others ? h("p", {text: "Tu as " + plural(others, "partie analysée", "parties analysées") + " dans un autre rôle. Choisis « Tous les rôles » pour la voir."})
         : h("p", {text: "Cette page compare tes parties entre elles. Il en faut au moins " + data.style.least + ", analysées, où tu as dit quel joueur tu es."}),
       h("p", {}, h("a", {class: "button", href: "#/", text: SITE ? "Voir mes parties" : "Capturer un replay"})),

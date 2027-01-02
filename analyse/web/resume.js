@@ -5,7 +5,7 @@
 //
 //   const R = JD.resume({id, told, map, scenes, rival, detail, story, jungle, who}, garder)
 //     map : de quoi faire une JD.carte, ou null ; scenes : la liste de l'analyse ; detail : la vue Avancé existe ;
-//     story : la vue Story existe ; jungle : faux si tu tenais un autre rôle ; who : la ligne « Ce n'est pas toi ? » ; garder : reprend la page déjà à l'écran
+//     story : la vue Story existe ; jungle : faux si tu tenais un rôle sans module ; who : la ligne « Ce n'est pas toi ? » ; garder : reprend la page déjà à l'écran
 //   R.root, R.wait({done, moved}), R.stop()
 JD.resume = (() => {
   const EVERY = 3000;              // ms entre deux demandes, seulement tant qu'une suite est annoncée
@@ -95,7 +95,7 @@ JD.resume = (() => {
       fill("go", [id, ctx.story, ctx.detail], () => [
         ctx.detail ? h("a", {class: "button" + (ctx.story ? "" : " primary"), href: "#/d/" + id + "/avance", text: "Voir tout le détail"}) : null]);
       fill("more", [M.even, M.silent, B.note, M.jungle], () => [fold("À égalité", M.even), fold("Ce qu'on n'a pas pu mesurer", M.silent),
-        M.jungle || M.why ? null : h("p", {class: "small muted", text: "Les axes de travail n'existent que pour la jungle, pour l'instant."}),
+        M.jungle || M.why ? null : h("p", {class: "small muted", text: "Les axes de travail n'existent que pour la jungle et le mid, pour l'instant."}),
         B.note ? h("p", {class: "small muted", text: B.note}) : null]);
       put(S.who, ctx.who);
       if (stage && stage !== told.stage) said.textContent = told.stage === "complet" ? "Le résumé complet est affiché." : "Le premier jet est affiché.";

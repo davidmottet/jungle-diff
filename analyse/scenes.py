@@ -5,14 +5,12 @@ illisible retire ses scènes, rien d'autre. Une scène ne juge pas : elle montre
 """
 from __future__ import annotations
 
-from . import geo, saison
-from .conseils import LANE_AT, RESULT, STATE_AT, VERDICT, about, camps_wait, cap, ordinal
+from . import geo, roles, saison
+from .conseils import LANE_AT, RESULT, STATE_AT, VERDICT, about, camps_wait, cap, ordinal, to
 from .geo import fmt_time
-from .roles import JUNGLE
 from .roles.commun import carry
-from .story import _join, _pl, _po
-
-TAB = JUNGLE.TAB              # les scènes racontent la partie des deux junglers
+from .roles.lane import ROAM_COST
+from .story import _join, _pl, _po, _que
 
 VERSION = 1
 MOST = 120                   # scènes au plus : une vraie partie de 38 minutes en a 73, et chacune pèse environ 1 Ko
@@ -31,7 +29,7 @@ def build(analysis: dict, tracks: dict | None, team: str | None = None) -> dict:
     a = analysis if isinstance(analysis, dict) else {}
     me = a.get("me") if isinstance(a.get("me"), dict) else {}
     s = _Scenes(a, tracks if isinstance(tracks, dict) else {}, team or me.get("team") or "blue")
-    for family in (s.clear, s.ganks, s.behind, s.objectives, s.deaths, s.idle, s.backs, s.waits, s.invasions, s.advantages, s.peak, s.moments):
+    for family in (s.clear, s.ganks, s.behind, s.left, s.objectives, s.deaths, s.idle, s.backs, s.waits, s.invasions, s.advantages, s.peak, s.moments):
         try:
             family()
         except BROKEN:                             # bloc absent ou d'une autre forme : ses scènes manquent, pas les autres
@@ -47,9 +45,6 @@ class _Scenes:
     def __init__(self, a: dict, tracks: dict, team: str) -> None:
         self.a, self.tracks, self.team, self.rows = a, tracks, team, []
         self.length = a.get("length") or 1e9
-        row = lambda key: ((a.get(key) or {}).get("teams") or {}).get(team) or {} \
-            if isinstance(a.get(key), dict) else {}                                                  # noqa: E731
-        self.m, self.adv, self.inv = row("measures"), row("advantage"), row("invasions")
         j = (a.get("teams") or {}).get(team) if isinstance(a.get("teams"), dict) else None
         self.j = j if isinstance(j, dict) else {}
         rows = a.get("players") if isinstance(a.get("players"), list) else []
@@ -58,12 +53,15 @@ class _Scenes:
         self.names = names
         foe = "red" if team == "blue" else "blue"
         junglers = a.get("junglers") if isinstance(a.get("junglers"), dict) else {}
-        # Le joueur suivi, pas forcément le jungler : s'il tient un autre rôle, les mesures ne parlent pas de lui.
+        # Le joueur suivi, pas forcément le jungler : si son rôle n'a pas ses mesures, celles-ci ne parlent pas de lui.
         told = a.get("me") if isinstance(a.get("me"), dict) else {}
         own = told.get("champion") if told.get("team") == team else None
+        self.role = (roles.seen_in(a, own) if own else None) or roles.DEFAULT
+        row = lambda key: self.role.block(a, key, team)                                                      # noqa: E731
+        self.m, self.adv, self.inv, self.tab = row("measures"), row("advantage"), row("invasions"), self.role.TAB
         self.me = own or _name(self.m.get("who")) or _name(junglers.get(team))
         self.rival = _name(self.m.get("rival")) or _name(junglers.get(foe))
-        self.foe = JUNGLE.foe_name(names.get(self.rival) or self.rival)
+        self.foe = self.role.foe_name(names.get(self.rival) or self.rival)
         if self.m.get("who") and self.me != self.m["who"]:
             self.m, self.adv, self.inv, self.j = {}, {}, {}, {}
 
@@ -126,7 +124,7 @@ class _Scenes:
             "%s en fait %d et finit à %s." % (cap(self.foe), rival["count"], fmt_time(rival["t1"]))
             if rival.get("t1") and c.get("why") not in ("rival_non_vu", "coupe") else None,
             "Ton plus long trajet sans camp : environ %d s." % run["gap_max"] if (run.get("gap_max") or 0) > 12 else None],
-            "even" if gap is None or abs(gap) < 10 else "good" if gap < 0 else "bad", 2.0, ("clear",), TAB["clear"],
+            "even" if gap is None or abs(gap) < 10 else "good" if gap < 0 else "bad", 2.0, ("clear",), self.tab["clear"],
             min(CLEAR_FROM, run.get("t0") or CLEAR_FROM), run["t1"])
 
     def waiting(self, up: list) -> str | None:
@@ -137,6 +135,8 @@ class _Scenes:
         return cap(camps_wait(len(up))) + (" " + LANE_AT[sides.pop()] if len(sides) == 1 and None not in sides else "") + "."
 
     def ganks(self) -> None:
+        if self.m.get("lane"):
+            return self.roams()
         back = {b["id"]: b for b in self.m.get("behind") or []}
         for g in self.m["ganks"]:
             up, after = g.get("up") or [], back.get(g.get("back"))
@@ -150,7 +150,32 @@ class _Scenes:
                 "Tu restes environ %d s sur place." % stay if stay > 25 and not good else None],
                 "good" if good else "bad" if bad else "even",
                 1.2 if good or g["result"] == "mort" else 0.8 + 0.3 * min(2, len(up)),
-                ("ganks", "pister") if after else ("ganks",), TAB["ganks"], t1=max(g["t0"] + AFTER, g["t1"]))
+                ("ganks", "pister") if after else ("ganks",), self.tab["ganks"], t1=max(g["t0"] + AFTER, g["t1"]))
+
+    def roams(self) -> None:
+        """Les départs d'un joueur de lane. Un départ pour un objectif se montre avec l'objectif."""
+        for g in self.m["ganks"] or []:
+            if g["objective"]:
+                continue
+            good, stay, cost = g["result"] in ("elimination", "assistance"), g["t1"] - g["t0"], g["cost"] or 0
+            self.add("g%d" % g["id"], "depart", g["t0"], "Départ %s, %s" % (LANE_AT.get(g["lane"], "hors de ta lane"), RESULT[g["result"]]), [
+                "Autour de ce départ, tu prends %s de moins %s." % (_pl(cost, "sbire", "sbires"), _que(self.foe)) if cost >= ROAM_COST else None,
+                "Environ %d s hors de ta lane." % stay if stay > 25 else None],
+                "good" if good else "bad" if g["result"] == "mort" or cost >= ROAM_COST else "even",
+                1.2 if good or g["result"] == "mort" else 0.8 + min(0.6, max(0, cost) / 20.0), ("decale",), self.tab["decale"],
+                t1=max(g["t0"] + AFTER, g["t1"]))
+
+    def left(self) -> None:
+        """Celui d'en face quitte la lane et un allié tombe ailleurs."""
+        for r in self.m["left"] or []:
+            if r["case"] not in ("reste", "ailleurs", "base"):
+                continue
+            who = _join([self.names.get(c) or c for c in r["victims"][:2]])
+            self.add("p%d" % r["id"], "parti", r["t"], "%s part %s" % (cap(self.foe), LANE_AT.get(r["lane"], "ailleurs")), [
+                "%s tombe%s." % (cap(who), "nt" if len(r["victims"]) > 1 else ""),
+                "Sa lane est vide depuis environ %d s." % r["gone"] if (r["gone"] or 0) >= 10 else None,
+                {"reste": "Tu es dans ta lane.", "base": "Tu es en base."}.get(r["case"], "Tu es ailleurs.")],
+                "bad", 1.1, ("suivre",), self.tab["suivre"], t0=r["t"] - max(30.0, (r["gone"] or 0) + 15.0))
 
     def behind(self) -> None:
         for b in self.m["behind"]:
@@ -161,7 +186,7 @@ class _Scenes:
                 cap(self.foe), " " + LANE_AT[b["lane"]] if b.get("lane") in LANE_AT else ""), [
                 "%s tombe, environ %d s après ton départ." % (cap(who), b["left"]) if b.get("left") else
                 "%s tombe après ton départ." % cap(who)],
-                "bad", 1.3, ("pister",), TAB["pister"])
+                "bad", 1.3, ("pister",), self.tab["pister"])
 
     def objectives(self) -> None:
         for i, o in enumerate(self.m["objectives"]):
@@ -174,24 +199,29 @@ class _Scenes:
                 "Une demi-minute avant : %d en vie dans ton équipe, %d en face." % (us, them)
                 if us is not None and them is not None else None],
                 "bad" if missed else "good" if o["ours"] and state in ("place", "retard") else "even",
-                saison.objective(o["type"])["scene"] + (0.5 if missed else 0.0), ("objectif",), TAB["objectif"],
+                saison.objective(o["type"])["scene"] + (0.5 if missed else 0.0), ("objectif",), self.tab["objectif"],
                 place=(o["x"], o["y"]) if o.get("x") is not None and o.get("y") is not None else None)
 
     def deaths(self) -> None:
+        falls = {round(f["t"]): f for f in (self.m.get("falls") or {}).get("me") or []}
         for i, d in enumerate(self.m["deaths"]):
-            gold = d.get("gold")
+            gold, fall = d.get("gold"), falls.get(round(d["t"]))
             self.add("d%d" % i, "mort", d["t"], "Tu meurs à %s" % fmt_time(d["t"]), [
+                {"jungler": "Dans ta lane : leur jungler est là.", "autre": "Dans ta lane : quelqu'un arrive d'ailleurs.",
+                 "duel": "Dans ta lane, en duel contre %s." % self.foe}.get(fall["by"], "Dans ta lane.") if fall else
                 "Aucun allié à côté de toi." if d.get("alone") else None,
+                "Tu es après la rivière." if fall and fall["forward"] else None,
                 "C'est sous leur tourelle." if d.get("tower") else None,
                 "Tu as environ %s po en poche." % _po(gold) if gold is not None and gold >= 1000 else None,
                 "Tu tombes avant les autres." if d.get("first") else None],
-                "bad", 1.0 + (0.3 if d.get("alone") else 0) + (0.5 if (gold or 0) >= 1000 else 0), ("vie",), TAB["vie"])
+                "bad", 1.0 + (0.3 if d.get("alone") else 0) + (0.5 if (gold or 0) >= 1000 else 0),
+                ("lane", "vie") if fall else ("vie",), self.tab["vie"])
 
     def idle(self) -> None:
         for i, r in enumerate(self.m["idle"]):
             up, dur = r.get("up") or [], r["t1"] - r["t0"]
             self.add("i%d" % i, "creux", r["t0"], "Environ %d s sans camp ni combat" % dur, [self.waiting(up)],
-                     "bad" if up else "even", 0.4 + 0.2 * min(3, len(up)), ("camps",), TAB["camps"],
+                     "bad" if up else "even", 0.4 + 0.2 * min(3, len(up)), ("camps",), self.tab["camps"],
                      t1=max(r["t0"] + AFTER, r["t1"]))
 
     def backs(self) -> None:
@@ -199,14 +229,14 @@ class _Scenes:
             if (r.get("missed") or 0) >= 2:
                 self.add("r%d" % i, "creux", r["t"], "Retour en base, %d camps reviennent" % r["missed"], [
                     "Tu rentres avec environ %s po." % _po(r["gold"]) if r.get("gold") else None],
-                    "bad", 0.6, ("camps",), TAB["camps"])
+                    "bad", 0.6, ("camps",), self.tab["camps"])
 
     def waits(self) -> None:
         rows = sorted(enumerate(self.m["camps"]["waits"]), key=lambda p: p[1]["t0"] - p[1]["t1"])[:WAITS]
         for i, w in sorted(rows):
             camp = geo.camp_by_id(w["camp"]) or {}
             self.add("w%d" % i, "creux", w["t0"], "%s : %s d'attente" % (w["name"], about(w["t1"] - w["t0"])), [
-                "Il est debout de %s à %s." % (fmt_time(w["t0"]), fmt_time(w["t1"]))], "even", 0.3, ("camps",), TAB["camps"],
+                "Il est debout de %s à %s." % (fmt_time(w["t0"]), fmt_time(w["t1"]))], "even", 0.3, ("camps",), self.tab["camps"],
                 t0=w["t0"], t1=min(w["t1"], w["t0"] + LONGEST), place=(camp["x"], camp["y"]) if camp else None)
 
     def invasions(self) -> None:
@@ -220,7 +250,7 @@ class _Scenes:
                 None if good else "Le plus proche, sans doute debout : %s." % names(r["near"][:1]),
                 "Il réapparaît vers %s." % fmt_time(r["back"]),
                 "%d en vie dans ton équipe, %d en face." % (r["alive"]["us"], r["alive"]["them"])],
-                "good" if good else "bad", 1.1, ("avance",), TAB["avance"], t0=r["t"] - 30.0, t1=max(r["back"], r["t"]) + AFTER)
+                "good" if good else "bad", 1.1, ("avance",), self.tab["avance"], t0=r["t"] - 30.0, t1=max(r["back"], r["t"]) + AFTER)
 
     def long(self, start: float, t: float) -> dict:
         t0 = max(0.0, start - LONG_BEFORE)
@@ -230,13 +260,13 @@ class _Scenes:
         said = lambda word, rows: "%s : %s." % (word, ", ".join(                                              # noqa: E731
             "%s %s" % (fmt_time(r["t"]), r["text"]) for r in rows[:2])) if rows else None
         for v in self.adv["list"]:
-            gold = "%s po en trois minutes face à %s." % (("+" if v["delta"] >= 0 else "−") + _po(abs(v["delta"])), self.foe) \
+            gold = "%s po en trois minutes face %s." % (("+" if v["delta"] >= 0 else "−") + _po(abs(v["delta"])), to(self.foe)) \
                 if v.get("delta") is not None else None
             self.add("a%d" % v["id"], "avance", v["t1"], "%s : avantage %s" % (cap(v["label"]), VERDICT[v["verdict"]])
                      if v["verdict"] != "inconnu" else cap(v["label"]), [
                 said("Ensuite", v.get("took")), said("Laissé", v.get("left")), gold],
                 {"creuse": "good", "rendu": "bad"}.get(v["verdict"], "even"), 1.6 + min(1.0, abs(v.get("delta") or 0) / 1000.0),
-                ("avance",), TAB["avance"], moment=v.get("moment"), **self.long(v["t0"], v["t1"]))
+                ("avance",), self.tab["avance"], moment=v.get("moment"), **self.long(v["t0"], v["t1"]))
 
     def peak(self) -> None:
         p, fall = self.adv["peak"], self.adv.get("descent") or {}
@@ -247,7 +277,7 @@ class _Scenes:
             "À %s, %s." % (fmt_time(fall["t1"]),
                            "il en reste %s" % _po(fall["gold1"]) if fall["gold1"] > 0 else "il n'en reste rien")
             if fall.get("t1") and fall.get("gold1") is not None else None],
-            "bad" if fall else "good", 3.0, ("avance",), TAB["avance"], **self.long(p["t"], p["t"]))
+            "bad" if fall else "good", 3.0, ("avance",), self.tab["avance"], **self.long(p["t"], p["t"]))
 
     def moments(self) -> None:
         for m in (self.a.get("story") or {})["moments"]:

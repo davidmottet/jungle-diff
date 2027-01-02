@@ -19,6 +19,7 @@ ne sait pas.
 - [Tes camps, tes retours, les objectifs : comment on compte](#mesures)
 - [Quoi travailler : les sept étapes](#echelle)
 - [Ton avance : la prendre, la garder, la creuser](#avance)
+- [Si tu joues au mid](#lane)
 - [D'où vient mon niveau ?](#niveau)
 - [D'où viennent les conseils ?](#conseils)
 - [Or et objets](#or)
@@ -46,7 +47,9 @@ Ton dernier choix devient le pseudo retenu pour les prochaines captures.
 
 ### Et si je n'ai pas joué jungle ?
 
-La conclusion, le bilan et les moments clés te suivent, toi. L'onglet « Ta jungle » suit le jungler de ton équipe.
+La conclusion, le bilan et les moments clés te suivent, toi. Au mid, tu as aussi tes propres étapes et un onglet « Ta lane ». L'onglet de la jungle suit le jungler de ton équipe.
+
+Pour le top, l'ADC et le support, les étapes n'existent pas encore.
 
 <a id="sources"></a>
 
@@ -566,6 +569,50 @@ Si l'autre jungler est passé derrière toi, c'est compté dans « Suivre l'autr
 
 La page le dit, avec l'heure : c'est toi qui donnes le rythme. Ce n'est pas un reproche fait à ton équipe, c'est le moment où ce que tu choisis pèse le plus.
 
+<a id="lane"></a>
+
+## Si tu joues au mid
+
+### Quelles sont les sept étapes du mid ?
+
+| Étape | À travailler | Tenue |
+| --- | --- | --- |
+| 1. Tes sbires | Au moins 15 % de sbires en moins que lui à 14:00, et au moins 10 | Autant en plus |
+| 2. Tenir ta lane | Au moins 2 morts dans ta lane avant 14:00, et plus que lui | Aucune, ou moins que lui |
+| 3. Décaler au bon moment | Au moins 2 départs sans élimination ou où tu meurs, et 60 % de tes départs | Au moins 2 départs, la moitié paye |
+| 4. Rester en vie | Au moins 2 morts de plus que lui, et plus de 3 | 2 de moins, et moins de 6 |
+| 5. Transformer ton avance | Comme en jungle, avec les sbires à la place des camps | Comme en jungle |
+| 6. Être là pour l'objectif | Comme en jungle | Comme en jungle |
+| 7. Répondre à ses départs | 2 fois, il quitte la lane, un de tes alliés tombe et tu n'y es pas | Ça n'arrive jamais |
+
+Tu es comparé au mid d'en face, dans la même partie. Le choix de l'axe et son suivi sont les mêmes qu'en jungle.
+
+### Comment tes sbires sont-ils comptés ?
+
+Avec le relevé minute par minute gardé par le client du jeu. Il compte aussi les monstres de la jungle.
+
+Sans lui, il reste les données du replay, qui ne montent que de 10 en 10. Un écart ne compte alors qu'à partir de 20.
+
+Le jeu ne dit ni quels sbires tu rates, ni où en est la vague. La page ne le devine pas : si tu passes autant de temps en lane que l'autre avec moins de sbires, elle dit seulement qu'ils étaient à ta portée.
+
+### Quand es-tu « en lane » ?
+
+Quand ton icône est à moins de 1 800 unités du milieu de la lane, en vie et hors de la base, entre 1:30 et 14:00.
+
+Une mort est « après la rivière » à partir d'environ 800 unités au-delà du milieu.
+
+### Qu'est-ce qu'un départ ?
+
+Au moins 12 s hors de ta lane, près d'un adversaire d'une autre lane (2 000 unités) ou avec une élimination au bout.
+
+Un départ pour un dragon, des larves ou un héraut ne compte pas ici : il se juge avec les objectifs.
+
+« Une vague perdue » veut dire au moins 6 sbires d'écart de plus avec l'autre mid, autour du départ. C'est mesuré à la minute près, et seulement avec le relevé du client.
+
+### D'où viennent les conseils du mid ?
+
+Des mêmes idées que plusieurs guides connus (Mobalytics, Dignitas, Dodge.gg) : pousser sa vague avant de partir, choisir la vague avec le canon, signaler un départ plutôt que suivre à l'aveugle. Les seuils et l'ordre des étapes sont les nôtres.
+
 <a id="niveau"></a>
 
 ## D'où vient mon niveau ?
@@ -586,7 +633,7 @@ Non. Il ne change que la façon de dire le conseil, jamais les seuils ni l'axe. 
 
 ### Pourquoi il n'y a pas de moyenne de mon rang ?
 
-Parce que nous n'en avons aucune de sûre. Les chiffres trouvés changent selon la source, le champion et la façon de compter. Tu es donc comparé à l'autre jungler de ta partie, et à toi-même.
+Parce que nous n'en avons aucune de sûre. Les chiffres trouvés changent selon la source, le champion et la façon de compter. Tu es donc comparé à la personne qui tient ton rôle en face, et à toi-même.
 
 ### Pourquoi le site ne connaît pas mon pseudo ?
 
@@ -747,7 +794,7 @@ Pendant la partie, l'appli se tait : ni notification, ni son, ni page qui s'ouvr
 - Celles où tu as dit quel joueur tu es, et qui durent au moins 10 minutes.
 - Une partie capturée deux fois ne compte qu'une fois, avec sa dernière capture.
 - Une partie analysée avec une ancienne version ne compte pas tant que tu n'as pas relancé son analyse.
-- Par défaut, seules les parties jouées jungle comptent. Avec « Tous les rôles », les constats propres à la jungle (clear, passages en lane, camps) ne regardent toujours que celles-là.
+- Par défaut, seules comptent les parties du rôle que tu joues le plus, jungle ou mid. Avec « Tous les rôles », les constats propres à la jungle (clear, passages en lane, camps) ne regardent toujours que celles-là.
 
 Attention : si tu te désignes comme quelqu'un d'autre dans un débrief, cette partie compte comme la tienne.
 

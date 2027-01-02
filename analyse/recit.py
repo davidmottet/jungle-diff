@@ -6,7 +6,7 @@ Ce module choisit et rédige, il ne mesure rien : tout vient de `measures`, `adv
 """
 from __future__ import annotations
 
-from . import saison
+from . import roles, saison
 from .geo import fmt_time
 from .story import _join, _pl, _po
 
@@ -41,13 +41,14 @@ class _Story:
     def __init__(self, a: dict, digest: dict, axes: dict | None) -> None:
         self.d, self.axes = digest, axes or {}
         self.team = a["me"]["team"]
-        row = lambda key: (((a.get(key) or {}).get("teams") or {}).get(self.team)) or {}                      # noqa: E731
+        self.role = roles.of(digest) or roles.DEFAULT
+        row = lambda key: self.role.block(a, key, self.team)                                                  # noqa: E731
         self.m, self.adv, self.inv = row("measures"), row("advantage"), row("invasions")
-        if self.m.get("who") != a["me"]["champion"]:           # tu ne tenais pas la jungle : ces mesures parlent d'un autre
+        if self.m.get("who") != a["me"]["champion"]:           # ces mesures parlent d'un autre : ton rôle n'a pas les siennes
             self.m, self.adv, self.inv = {}, {}, {}
         self.moments = (a.get("story") or {}).get("moments") or []
         self.length = a["length"]
-        self.foe = digest.get("rival_name") or "l'autre jungler"
+        self.foe = self.role.foe_name(digest.get("rival_name"))
         self.scenes = {}
         for s in ((a.get("scenes") or {}).get("list")) or []:
             for sid in [s["id"]] + (s.get("also") or []):
@@ -135,12 +136,11 @@ class _Story:
             return fell + ("%s : %s" % (_cap(_join([t.split(", environ")[0] for t in took])), end) if took else _cap(end))
         if cause in ("mort", "mort_or") and dead:
             return "%sÀ %s, %s : cet avantage est rendu." % (fell, fmt_time(dead["t"]), dead["text"])
-        waits = r["camps"]["up"]
-        said = {"rien_pris": "Ni objectif ni tourelle derrière", "ganks_sans": "Ensuite, des ganks sans élimination",
-                "camps": "Pendant ce temps, %d de tes camps attendent" % waits if waits >= 2 else "Moins de monstres que %s ensuite" % self.foe,
-                "creux": "Ensuite, du temps sans camp ni combat",
-                "objectif_contre": "L'autre équipe prend un objectif loin de toi",
-                "equipe": "Pendant ce temps, ton équipe recule"}.get(cause or "")
+        waits = r["camps"]["up"] or 0
+        said = {"rien_pris": "Ni objectif ni tourelle derrière", "objectif_contre": "L'autre équipe prend un objectif loin de toi",
+                "equipe": "Pendant ce temps, ton équipe recule"}.get(cause or "") or self.role.STORY_AFTER.get(cause or "", "").format(foe=self.foe)
+        if cause == "camps" and waits >= 2:
+            said = "Pendant ce temps, %d de tes camps attendent" % waits
         return "%s : cet avantage est rendu." % said if said else \
             "L'écart recule de %s po en trois minutes, sans raison nette." % _po(abs(r["delta"])) if r["delta"] else "Cet avantage est rendu."
 
@@ -157,9 +157,9 @@ class _Story:
         f = self.adv.get("descent")
         if f:
             cs, dead = f["cs"], f["deaths"]
-            title = {"camps": "Puis tes camps attendent.", "mort": "Puis tu tombes.", "mort_or": "Puis tu tombes, l'or en poche.",
-                     "ganks_sans": "Puis des ganks sans élimination."}.get(f["cause"] or "", "Puis l'avance s'en va.")
-            text = "%s monstres contre %s. " % (cs["me"], cs["rival"]) if cs and cs["me"] < cs["rival"] else ""
+            title = dict(self.role.STORY_TURN, mort="Puis tu tombes.", mort_or="Puis tu tombes, l'or en poche.").get(
+                f["cause"] or "", "Puis l'avance s'en va.")
+            text = "%s %s contre %s. " % (cs["me"], self.role.THINGS, cs["rival"]) if cs and cs["me"] < cs["rival"] else ""
             kept = f["gold1"] / f["gold0"]
             gone = "l'avance disparaît" if kept < GONE else "presque toute l'avance s'en va" if kept <= NEARLY else "l'avance fond de moitié"
             text += "%s, et %s." % (_cap(_pl(dead, "mort", "morts")), gone) if dead else "%s, sans une seule mort." % _cap(gone)

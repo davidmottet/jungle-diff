@@ -20,6 +20,11 @@ def cap(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
+def to(who: str) -> str:
+    """« à Vi », mais « au mid d'en face »."""
+    return "au " + who[3:] if who.startswith("le ") else "à " + who
+
+
 def ordinal(n: int) -> str:
     return "1er" if n == 1 else "%de" % n
 

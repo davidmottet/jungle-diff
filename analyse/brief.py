@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from . import axes, recit, style
+from . import axes, recit, roles, style
 from .economy import UNSPENT
 from .geo import fmt_time
 from .jungle import EARLY_END
@@ -64,8 +64,8 @@ GOAL_UNSPENT = 1           # objectif « dépenser » : la moitié de tes oublis
 RECENT = 3                 # « les dernières », dans la ligne de progression
 
 #: le domaine d'avant qui montre le mieux une étape de `axes`, pour la ligne de progression
-OF_STEP = {"clear": "farm", "camps": "farm", "ganks": "presence", "vie": "deaths", "avance": "gold", "objectif": "objectives",
-           "pister": "macro"}
+OF_STEP = {"clear": "farm", "camps": "farm", "farm": "farm", "ganks": "presence", "decale": "presence", "lane": "deaths",
+           "vie": "deaths", "avance": "gold", "objectif": "objectives", "pister": "macro", "suivre": "macro"}
 DOMAINS = ("macro", "deaths", "farm", "objectives", "presence", "gold", "vision")     # et l'ordre en cas d'égalité
 LABEL = {"macro": "Macro", "deaths": "Rester en vie", "farm": "Farm", "objectives": "Objectifs",
          "presence": "Ganks et présence", "gold": "Or et objets", "vision": "Vision"}
@@ -282,7 +282,7 @@ def _habit_text(h: dict | None, kind: str) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# L'objectif des autres rôles que la jungle : choisi une fois, suivi de partie en partie
+# L'objectif d'un rôle sans module : choisi une fois, suivi de partie en partie
 # ---------------------------------------------------------------------------
 
 def _not_behind(pair: list | None) -> bool | None:
@@ -890,15 +890,20 @@ def _result(win: bool | None) -> str | None:
     return None if win is None else "victoire" if win else "defaite"
 
 
-def _keep_goal(b: dict, past: list[dict], jungle: bool) -> None:
+def _role(d: dict | None, past: list[dict]) -> roles.Role | None:
+    """Le module du rôle joué : celui de cette partie, sinon de la dernière. None : ce rôle n'en a pas encore."""
+    return roles.of(d) if d else roles.of(past[-1]) if past else roles.DEFAULT
+
+
+def _keep_goal(b: dict, past: list[dict], role: roles.Role | None) -> None:
     """Partie qui ne compte pas, ou pas encore analysée : l'objectif en cours ne bouge pas."""
-    if jungle:
-        work = axes.overview(past)["follow"]
+    if role:
+        work = axes.overview(past, role)["follow"]
         b["goal"] = _work(work["id"], work["name"], work["name"] + ".", None, work, "Travail en cours") if work else None
         return
     goal, _ = _follow(past, None)
     if goal:
-        b["goal"] = dict(_goal_block(goal, None, jungle), head="Objectif en cours", follow=None)
+        b["goal"] = dict(_goal_block(goal, None, False), head="Objectif en cours", follow=None)
 
 
 def _work(step: str, label: str, text: str, follow: str | None, work: dict | None, head: str | None = None) -> dict:
@@ -931,12 +936,13 @@ def _compose(meta: dict, a: dict, history, rank: str = "") -> tuple[dict, list[d
     habits = {k: habit(k, past) for k in DOMAINS}
     d["rival_name"] = _name(d["rival"], d["rival_name"]) if d["rival"] else None
     b["axes"] = x = axes.build(meta, a, d, past, rank)
-    if d["jungle"]:
+    role = roles.of(d)
+    if role:
         main, last, before = x and x["main"], None, None
         if main:
             b["goal"] = _work(main["id"], main["name"], main["do"]["text"], x["follow"] and x["follow"]["text"], x["follow"])
         else:                                      # rien à juger dans cette partie : ton travail en cours ne bouge pas
-            _keep_goal(b, past, True)
+            _keep_goal(b, past, role)
     else:
         before = (_follow(past, None)[0] or {}).get("domain")
         goal, last = _follow(past, d)
@@ -977,7 +983,7 @@ def _partial(b: dict, why: str, meta: dict, a: dict, history) -> tuple[dict, lis
     """L'analyse est finie, mais cette partie ne compte pas : courte, incomplète, ancienne, ou sans joueur choisi."""
     d = file_digest(meta, a.get("me"))
     past = _past(history, d)
-    jungle = d["jungle"] if d else (past[-1]["jungle"] if past else True)
+    role = _role(d, past)
     length = style._num(a.get("length"), 0, 36000) or (d["length"] if d else None) or 0
     if a.get("whole"):
         length = a["whole"]["length"]
@@ -992,14 +998,14 @@ def _partial(b: dict, why: str, meta: dict, a: dict, history) -> tuple[dict, lis
             action={"text": "Choisir mon champion", "tab": "conclusion"})
         return _finish(b), past, None
     if why == "short":
-        _too_short(b, length, past, jungle)
+        _too_short(b, length, past, role)
         return _finish(b), past, None
     # Analyse ancienne ou incomplète : on dit ce que donnent les chiffres de fin, sans le déroulé.
     if d:
         _figures(b, d, past, meta)
     else:
         b.update(title=word + " analysée en partie.", made=_plain("Il manque trop de données pour un résumé."))
-        _keep_goal(b, past, jungle)
+        _keep_goal(b, past, role)
     b["last"] = None                               # cette partie ne compte pas : on ne dit pas « tenu »
     b["missing"] = _filmed(a) + ". C'est trop peu : cette partie ne compte pas dans tes habitudes." \
         if why == "cut" else \
@@ -1009,11 +1015,11 @@ def _partial(b: dict, why: str, meta: dict, a: dict, history) -> tuple[dict, lis
     return _finish(b), past, None
 
 
-def _too_short(b: dict, length: float, past: list[dict], jungle: bool) -> None:
+def _too_short(b: dict, length: float, past: list[dict], role: roles.Role | None) -> None:
     b.update(title="Partie trop courte : %s." % fmt_time(length), made=_plain(
         "Moins de %d minutes : trop court pour en tirer une leçon. Cette partie ne compte pas dans tes habitudes."
         % (style.MIN_LENGTH // 60)))
-    _keep_goal(b, past, jungle)
+    _keep_goal(b, past, role)
 
 
 def _plain(text: str, head: str | None = None) -> dict:
@@ -1137,14 +1143,15 @@ def _figures(b: dict, d: dict, past: list[dict], meta: dict) -> None:
     """Remplit le résumé avec les seuls chiffres de fin. L'objectif ne bouge pas avant l'analyse complète."""
     d["marks"] = m = marks(d)
     habits = {k: habit(k, past) for k in DOMAINS}
-    goal = None if d["jungle"] else _follow(past, None)[0]
+    role = roles.of(d)
+    goal = None if role else _follow(past, None)[0]
     good, bad = _both(m, habits, goal["domain"] if goal else None)
     text = _totals(meta, d["team"]) or "Les chiffres de fin des équipes ne sont pas dans le fichier du replay."
     b.update(result=_result(d["win"]), title=_title("simple", d["win"], d["length"]), sub=_sub(d),
              champion=d["champion"], champion_name=d["champion_name"], made=_plain(text, HEADS["figures"]),
              good=_point(good, "good", d, habits) if good else None, bad=_point(bad, "bad", d, habits) if bad else None,
              details=_details(d, m, habits, d["stats"]))
-    _keep_goal(b, past, d["jungle"])
+    _keep_goal(b, past, role)
     if goal:
         ok, seen = _measure(goal["key"], goal["target"], d)
         if ok is not None:
@@ -1177,7 +1184,7 @@ def _first(meta: dict, history) -> tuple[dict, list[dict], dict | None]:
     if d["length"] < style.MIN_LENGTH:
         b.update(case="courte", result=_result(d["win"]), sub=_sub(d), champion=d["champion"],
                  champion_name=d["champion_name"])
-        _too_short(b, d["length"], past, d["jungle"])
+        _too_short(b, d["length"], past, roles.of(d))
         return _finish(b), past, None
     b["case"] = "premier"
     _figures(b, d, past, meta)
@@ -1309,7 +1316,7 @@ def payload(sid: str, meta: dict | None, analysis: dict | None, history_rows: li
         return _answer("premier", b, past, d if d and d["length"] >= style.MIN_LENGTH else None, sid)
     b = _blank(meta, "attente")
     past = _past(history, None)
-    _keep_goal(b, past, past[-1]["jungle"] if past else True)
+    _keep_goal(b, past, _role(None, past))
     if pending:
         title, text = "Le résumé arrive.", "Dès que le replay est lu, tes chiffres de fin s'affichent ici."
     else:

@@ -142,9 +142,9 @@ def test_games_are_sorted_by_game_number_then_by_date():
 def test_other_roles_never_get_jungle_statements():
     mid = [game(i, jungle=False, role="MIDDLE", axes={"farm": [0, 0], "farm_all": [7.0, 6.0], "counter": [9, 0]}) for i in range(8)]
     p = style.build(mid)
-    assert p["rival"] == "ton vis-à-vis" and axis(p, "farm")["label"] == "Farm" and "jungl" not in json.dumps(p, ensure_ascii=False).replace(
+    assert p["rival"] == "le mid d'en face" and axis(p, "farm")["label"] == "Farm" and "jungl" not in json.dumps(p, ensure_ascii=False).replace(
         '"jungle": 0', "").lower()
-    assert "Tu farmes plus que ton vis-à-vis" in p["portrait"]["text"]
+    assert "Tu farmes plus que le mid d'en face" in p["portrait"]["text"]
     mixed = style.build(mid + [game(20 + i, path={"clear": ["bot", 6, True, 190.0]}) for i in range(6)])
     assert habit(mixed, "clear_side")["n"] == 6 and axis(mixed, "counter")["n"] == 6
 

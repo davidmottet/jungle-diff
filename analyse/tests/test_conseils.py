@@ -9,7 +9,7 @@ import resumes as R
 from test_longgame import BAD_TEXT, strings
 
 from analyse import axes, conseils
-from analyse.roles import JUNGLE
+from analyse.roles import ALL, JUNGLE
 
 #: ce qu'on n'écrit jamais à l'écran (l'outil d'entraînement et le premier « tour » ne sont pas visés)
 FORBIDDEN = re.compile(
@@ -35,25 +35,26 @@ def shown(block: dict) -> list[str]:
     return [text for where, text in strings(block) if where.rsplit("/", 1)[-1] not in codes]
 
 
-def tables() -> list[str]:
-    rows = [t for step in JUNGLE.CONSEILS.values() for lines in step.values() if lines for t in lines]
-    rows += [t for step in JUNGLE.TITLES.values() for t in step.values()] + list(JUNGLE.EVEN_TITLES.values())
-    rows += list(JUNGLE.UNEVEN_TITLES.values()) + [t.format(foe="Vi") for t in JUNGLE.SILENT.values()]
-    rows += [r[1] for r in JUNGLE.LADDER] + [r[2] for r in JUNGLE.LADDER]
-    return rows + [conseils.MORE, conseils.HOLDS, JUNGLE.WARDS % 3, JUNGLE.WARDS_UNKNOWN, JUNGLE.REFERRAL]
+def tables(role) -> list[str]:
+    rows = [t for step in role.CONSEILS.values() for lines in step.values() if lines for t in lines]
+    rows += [t for step in role.TITLES.values() for t in step.values()] + list(role.EVEN_TITLES.values())
+    rows += list(role.UNEVEN_TITLES.values()) + list(role.HELD_TITLES.values()) + [t.format(foe="Vi") for t in role.SILENT.values()]
+    rows += [r[1] for r in role.LADDER] + [r[2] for r in role.LADDER]
+    return rows + [conseils.MORE, conseils.HOLDS, role.WARDS % 3, role.WARDS_UNKNOWN] + ([role.REFERRAL] if hasattr(role, "REFERRAL") else [])
 
 
-def test_tables_are_complete_and_readable():
-    assert len(JUNGLE.STEPS) == 7
-    assert set(JUNGLE.CONSEILS) == set(JUNGLE.STEPS) == set(JUNGLE.TITLES) == set(JUNGLE.GENERAL)
-    for step, causes in JUNGLE.CONSEILS.items():
-        assert set(causes) | {None} == set(JUNGLE.TITLES[step])
-        assert JUNGLE.GENERAL[step] in causes
+@pytest.mark.parametrize("role", ALL, ids=lambda r: r.role)
+def test_tables_are_complete_and_readable(role):
+    assert len(role.STEPS) == 7
+    assert set(role.CONSEILS) == set(role.STEPS) == set(role.TITLES) == set(role.GENERAL)
+    for step, causes in role.CONSEILS.items():
+        assert set(causes) | {None} == set(role.TITLES[step])
+        assert role.GENERAL[step] in causes
         for cause, lines in causes.items():
             assert (step, cause) == ("ganks", "suivi") or len(lines) == len(conseils.LEVELS)
             for level in conseils.LEVELS:
-                assert JUNGLE.advice(step, cause, level)
-    for text in tables():
+                assert role.advice(step, cause, level)
+    for text in tables(role):
         readable(text)
 
 
@@ -64,12 +65,13 @@ def test_advice_falls_back_without_inventing():
     assert JUNGLE.advice("ganks", "suivi", "pro") == JUNGLE.CONSEILS["pister"]["reparti"][2]
 
 
-def test_a_cause_changes_the_advice():
+@pytest.mark.parametrize("role", ALL, ids=lambda r: r.role)
+def test_a_cause_changes_the_advice(role):
     """Deux causes d'une même étape ne disent jamais la même chose, au même niveau."""
-    for step, causes in JUNGLE.CONSEILS.items():
+    for step, causes in role.CONSEILS.items():
         for i in range(3):
             said = [lines[i] for cause, lines in causes.items() if lines]
-            twins = 1 if step == "avance" and i == 2 else 0        # « camps » et « creux » : la même chose à faire, au plus haut
+            twins = 1 if role is JUNGLE and step == "avance" and i == 2 else 0        # « camps » et « creux » : la même chose à faire, au plus haut
             assert len(set(said)) == len(said) - twins, step
 
 

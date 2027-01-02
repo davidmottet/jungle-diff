@@ -6,9 +6,22 @@ from __future__ import annotations
 
 from .commun import Role
 from .jungle import JUNGLE
+from .mid import MID
 
-ALL: tuple[Role, ...] = (JUNGLE,)
+ALL: tuple[Role, ...] = (JUNGLE, MID)
 DEFAULT: Role = JUNGLE           # quand rien ne dit le rôle : le site est né pour la jungle
+
+
+def named(name: str | None) -> Role | None:
+    """Le module d'un rôle, par son nom dans les données (« JUNGLE »)."""
+    return next((r for r in ALL if r.role == name), None)
+
+
+def seen_in(analysis: dict, champion: str | None) -> Role | None:
+    """Le module du rôle que tient ce champion dans cette partie, d'après la composition."""
+    line = analysis.get("lineup") if isinstance(analysis.get("lineup"), dict) else {}
+    row = (line.get("players") or {}).get(champion or "")
+    return named(row.get("role")) if isinstance(row, dict) else None
 
 
 def of(digest) -> Role | None:

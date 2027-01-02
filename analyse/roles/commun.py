@@ -150,6 +150,8 @@ class Role:
     ALONE = ("pic",)             # montrés seulement par une scène du même genre
     #: l'étape qui passe toujours devant une étape plus loin, même énorme ; celles trop petites pour devenir un travail à égalité
     SOLID: tuple = ()
+    #: étape → causes prouvées par les chiffres comparés sous le constat : elles tiennent sans aucun fait daté
+    BY_NUMBERS: dict = {}
     MINOR: tuple = ()
     #: la cause à utiliser quand deux étapes donneraient le même conseil
     OTHER: dict = {}
@@ -163,8 +165,14 @@ class Role:
     WARDS = "Le replay ne montre pas où sont les balises. On sait seulement que tu en as acheté %s de contrôle sur la partie."
     WARDS_UNKNOWN = "Le replay ne montre pas où sont les balises."
     REFERRAL = ""
+    #: la story : le nom du farm, ce que devient un avantage rendu ({foe}), et le titre de l'écran où ton avance s'en va
+    THINGS = "monstres"
+    STORY_AFTER: dict = {}
+    STORY_TURN: dict = {}
     UNSEEN_OF: dict = {}
     MONSTERS = "Sbires et monstres"
+    FARM = "farm"                # le farm du rôle dans les chiffres de fin
+    ELSEWHERE = "Presque toutes suivent un avantage ou font manquer un objectif."
 
     def __init__(self) -> None:
         self.STEPS = tuple(r[0] for r in self.LADDER)
@@ -175,6 +183,14 @@ class Role:
     def holds(self, digest) -> bool:
         """Cette partie a-t-elle été jouée dans ce rôle ?"""
         return isinstance(digest, dict) and digest.get("role") == self.role
+
+    def block(self, analysis: dict, key: str, team: str | None) -> dict:
+        """Une section mesurée pour ce rôle dans l'analyse entière : `measures` ou `advantage`, pour cette équipe."""
+        return _block(analysis, key, team)
+
+    def claimed(self, done: dict) -> list[float]:
+        """Les heures des morts déjà comptées par une étape propre à ce rôle."""
+        return []
 
     def measures(self, analysis: dict, me: str, team: str) -> dict | None:
         """Ce que le résumé garde pour juger les étapes, tiré de l'analyse entière."""
@@ -288,7 +304,7 @@ class Role:
         mine, theirs = int(pair[0]), int(pair[1])
         rows = [r for r in d.get("deaths") or [] if len(r) >= 5] if d.get("exact") and not d.get("cut") else None
         # Une mort n'a qu'une étape : l'objectif manqué d'abord, puis l'avantage rendu, si ces étapes-là sont à travailler.
-        taken = []
+        taken = list(self.claimed(done))
         if done["objectif"]["state"] == "rate":
             taken += [e["died"] for e in done["objectif"]["events"] if e["state"] == "mort" and e["died"] is not None]
         after = [e["t"] for e in done["avance"]["events"] if e["kind"] == "avantage" and e["verdict"] == "rendu"] \
@@ -360,7 +376,7 @@ class Role:
         if row["state"] == "tenu":
             return "%s%s, %s." % (_deaths(a), " seulement" if a else "", end)
         if f["elsewhere"]:
-            return "%s, %s. Presque toutes suivent un avantage ou font manquer un objectif." % (_deaths(a), end)
+            return "%s, %s. %s" % (_deaths(a), end, self.ELSEWHERE)
         return "Autant de morts %s : %d." % (_que(foe), a) if a == b else "%s, %s." % (_deaths(a), end)
 
     def _say_avance(self, row: dict, f: dict, foe: str, win: bool | None = None) -> str:
@@ -450,7 +466,7 @@ class Role:
         """Les détails que le résumé ne garde pas : par exemple le lieu d'un doublé."""
         e = dict(e)
         if e["kind"] == "avantage":
-            row = next((r for r in _block(analysis, "advantage", team).get("list") or []
+            row = next((r for r in self.block(analysis, "advantage", team).get("list") or []
                         if abs(r.get("t1", -99) - e["t"]) <= 1 and r.get("from") == e["from"]), None)
             e["label"] = (row or {}).get("label")
         return e
@@ -500,7 +516,7 @@ class Role:
         if step == "vie":
             return [("Morts", f["mine"], f["theirs"])]
         if step == "avance" and f["descent"]:
-            fall = _block(analysis, "advantage", team).get("descent") or {}
+            fall = self.block(analysis, "advantage", team).get("descent") or {}
             when = ", de %s à %s" % (fmt_time(f["descent"][0]), fmt_time(f["descent"][1]))
             return [(label + when, (fall.get(key) or {}).get("me"), (fall.get(key) or {}).get("rival"))
                     for key, label in (("cs", self.MONSTERS), ("per_min", "Or par minute"), ("kills", "Éliminations"))]

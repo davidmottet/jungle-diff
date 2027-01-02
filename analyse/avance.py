@@ -3,6 +3,8 @@
 Un avantage est un fait daté (premier tour plus rapide, élimination, doublé, objectif, farm). On regarde ensuite trois
 minutes : l'or face à l'autre jungler dit s'il est creusé, gardé ou rendu, et les faits disent avec quoi. Une avance d'or
 bouge aussi toute seule d'une minute à l'autre : un verdict sans fait à côté ne prouve rien, et `cause` reste alors vide.
+
+Le même suivi sert à tous les rôles. En lane, le farm est celui des sbires, et il n'y a ni tour de jungle ni camps qui attendent.
 """
 from __future__ import annotations
 
@@ -27,10 +29,12 @@ CAMPS_LESS = 0.75            # farm par minute sous les trois quarts de celui de
 CAMPS_GAP = 12               # …et au moins 12 monstres d'écart (environ trois camps)
 CAMPS_UP = 3                 # camps qui attendent encore à la fin des trois minutes
 KINDS = ("clear", "kill", "double", "objectif", "farm")
+#: « camps » : le farm ne suit pas (les camps en jungle, les sbires en lane) ; « ganks_sans » : des passages sur une lane pour rien
 CAUSES = ("mort_or", "mort", "rien_pris", "ganks_sans", "camps", "creux", "objectif_contre", "equipe")
 
 _LANE_AT = {"top": "en haut", "mid": "au milieu", "bot": "en bas"}
 _LABEL = {"clear": "premier tour plus rapide", "farm": "plus de camps que l'autre jungler"}
+_COUNT = "jungle_cs"         # le farm d'un jungler ; `m["count"]` le remplace pour une lane
 
 
 def _kills(ctx: Ctx, champ: str) -> list[dict]:
@@ -105,7 +109,7 @@ def _groups(ctx: Ctx, m: dict, lead: list[int] | None) -> list[dict]:
             if a >= 180 and lead[i + 3] - lead[i] >= MOVE and not any(
                     a < g["t1"] + FOLLOW_UP and g["t0"] <= b for g in groups):
                 groups.append({"from": "farm", "t0": a, "t1": b, "kills": 0, "taken": [], "p": None, "where": None,
-                               "label": _LABEL["farm"]})
+                               "label": m.get("farm_label") or _LABEL["farm"]})
                 i += 3
             else:
                 i += 1
@@ -117,12 +121,12 @@ def _down(ctx: Ctx, team: str, t: float) -> int:
     return sum(1 for c, tm in ctx.team_of.items() if tm == team and ctx.death_covering(c, t) is not None)
 
 
-def _farm(ctx: Ctx, champ: str | None, t0: float, t1: float) -> int | None:
-    """Monstres de jungle pris entre deux instants, au relevé près."""
+def _farm(ctx: Ctx, champ: str | None, t0: float, t1: float, count: str = _COUNT) -> int | None:
+    """Monstres de jungle (ou sbires) pris entre deux instants, au relevé près."""
     if not champ:
         return None
-    a = ctx._series(ctx.minutes, "jungle_cs", champ, t0, GOLD_AGE)
-    b = ctx._series(ctx.minutes, "jungle_cs", champ, t1, GOLD_AGE)
+    a = ctx._series(ctx.minutes, count, champ, t0, GOLD_AGE)
+    b = ctx._series(ctx.minutes, count, champ, t1, GOLD_AGE)
     return None if a is None or b is None else int(b - a)
 
 
@@ -157,9 +161,9 @@ def _facts(ctx: Ctx, m: dict, j: dict, up: dict, t0: float, t1: float) -> dict:
         left.append({"t": round(d["t"]), "kind": "death", "text": "tu meurs" + (
             " avec environ %s po en poche" % "{:,}".format(d["gold"]).replace(",", "\u202f")
             if (d["gold"] or 0) >= DEAD_GOLD else "")})           # moins que ça : l'or était dépensé, on n'en parle pas
-    dry = [g for g in m["ganks"] if inside(g["t0"]) and g["result"] == "sans"]
+    dry = [g for g in m["ganks"] or [] if inside(g["t0"]) and g["result"] == "sans" and not g.get("objective")]
     for g in dry:
-        left.append({"t": round(g["t0"]), "kind": "gank", "text": "passage %s sans élimination" % _LANE_AT[g["lane"]]})
+        left.append({"t": round(g["t0"]), "kind": "gank", "text": "passage %s sans élimination" % _LANE_AT.get(g["lane"], "hors de ta lane")})
     idle = [i for i in m["idle"] if t0 <= i["t0"] < t1]
     for i in idle:
         left.append({"t": i["t0"], "kind": "idle", "text": "%d s sans camp ni combat" % (i["t1"] - i["t0"])})
@@ -172,7 +176,7 @@ def _facts(ctx: Ctx, m: dict, j: dict, up: dict, t0: float, t1: float) -> dict:
             left.append({"t": round(k["t"]), "kind": "rival", "text": "%s participe à une élimination" % ctx.label[rival]})
     return {"took": sorted(took, key=lambda r: r["t"]), "left": sorted(left, key=lambda r: r["t"]), "camps": camps, "paid": paid,
             "deaths": deaths, "dry": dry, "idle": idle, "waiting": waiting,
-            "cs": {"me": _farm(ctx, me, t0, t1), "rival": _farm(ctx, rival, t0, t1)}}
+            "cs": {"me": _farm(ctx, me, t0, t1, m.get("count") or _COUNT), "rival": _farm(ctx, rival, t0, t1, m.get("count") or _COUNT)}}
 
 
 def _slow_farm(cs: dict) -> bool:
@@ -312,7 +316,7 @@ def _team(ctx: Ctx, m: dict, j: dict, up: dict, moments: list[dict]) -> dict:
            "counts": {"all": 0, "creuse": 0, "garde": 0, "rendu": 0, "inconnu": 0}}
     if lead:
         ts, team = ctx.minutes["t"], ctx.team_of[me]
-        cs = ctx.minutes.get("jungle_cs") or {}
+        cs = ctx.minutes.get(m.get("count") or _COUNT) or {}
         out["series"] = {"t": [round(t) for t in ts], "gold": lead, "team": [round(ctx.team_gold_diff(team, t) or 0) for t in ts],
                          "cs": [int(a - b) for a, b in zip(cs[me], cs[rival])] if me in cs and rival in cs else None}
         out["phases"], out["peak"] = _phases(ts, lead), _peak(ctx, m, lead)
@@ -336,3 +340,9 @@ def build(ctx: Ctx, measures: dict, jungle_teams: dict, told: dict | None) -> di
     return {"v": VERSION, "teams": {
         team: _team(ctx, m, jungle_teams[team], standing(team, visits, ctx.length), moments)
         for team, m in measures["teams"].items()}}
+
+
+def build_lane(ctx: Ctx, teams: dict, told: dict | None, farm_label: str) -> dict:
+    """La même chose pour une lane. `teams` : les fiches de `lane.py`, par équipe."""
+    moments = (told or {}).get("moments") or []
+    return {"v": VERSION, "teams": {team: _team(ctx, dict(m, count="cs", farm_label=farm_label), {}, {}, moments) for team, m in teams.items()}}

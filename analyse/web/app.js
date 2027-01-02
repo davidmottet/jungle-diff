@@ -277,7 +277,7 @@ function tipRow(color, ...content) {
 // L'adresse d'une partie : #/d/<id> (Résumé), #/d/<id>/story[/n], #/d/<id>/avance[/onglet[/scène]]. Les anciennes adresses
 // (#/bref/<id>, #/d/<id>/<onglet>[/n]) mènent à la bonne vue : `to` est alors l'adresse à mettre à la place.
 const GAME_TABS = [["conclusion", "Conclusion"], ["bilan", "Bilan de fin"], ["duels", "Duels"], ["moments", "Moments clés"], ["or", "Or et objets"],
-  ["jungle", "Ta jungle"], ["fiabilite", "Fiabilité"]];
+  ["lane", "Ta lane"], ["jungle", "Ta jungle"], ["fiabilite", "Fiabilité"]];
 function gameRoute(hash) {
   const m = String(hash).match(/^#\/(d|bref)\/([A-Za-z0-9_-]+)(?:\/([^?]*))?(?:\?.*)?$/);
   if (!m) return null;
@@ -609,7 +609,11 @@ async function renderDebrief(id, keep) {
   const period = () => PERIODS.find(p => p.id === view.period);
   const tEnd = () => Math.min(length, period().end);
   const J = team => A.teams[team];
-  // La carte et la frise suivent les junglers : « toi » seulement si tu jouais jungle.
+  // Ton rôle en lane, s'il a ses mesures : elles parlent de toi, et non du jungler de ton équipe.
+  const laneOf = Object.values(A.lanes || {}).find(q => A.me && q.measures && ((q.measures.teams || {})[view.team] || {}).who === A.me.champion) || null;
+  const laneM = laneOf && laneOf.measures.teams[view.team];
+  const facingName = laneM ? (laneM.rival ? cname(laneM.rival) : "la personne d'en face") : "l'autre jungler";
+  // La frise suit les junglers : « toi » seulement si tu jouais jungle.
   const who = team => (team !== view.team ? "En face" : A.me && J(team) && A.me.champion !== J(team).champion ? "Ton jungler" : "Toi");
   // Moments clés, or et objets (absents des débriefs faits avec la version 0.1)
   const S = A.story || null, E = A.economy || null, SRC = A.sources || {};
@@ -708,7 +712,7 @@ async function renderDebrief(id, keep) {
       onclick: () => toggleWho(whoCard.hidden || whoCard.parentNode !== line, line, btn)});
     put(line, h("p", {class: "small muted"}, p && !full ? null : p ? "Partie lue du point de vue " + of(cname(p.champion))
       + (A.me.source === "choice" ? ", choisi par toi" : A.me.source === "name" ? ", reconnu à ton pseudo" : "") + ". " : "On ne sait pas encore qui tu étais. ",
-      p && j && p.champion !== j ? "« Ta jungle » suit " + cname(j) + ", le jungler de ton équipe. " : null,
+      p && j && p.champion !== j ? "« " + (laneM ? "La" : "Ta") + " jungle » suit " + cname(j) + ", le jungler de ton équipe. " : null,
       canChoose ? btn : "Ça se change dans l'appli."));
     return line;
   }
@@ -807,6 +811,7 @@ async function renderDebrief(id, keep) {
   const argueCard = h("section", {class: "card"}), goldCard = h("section", {class: "card"}), weighCard = h("section", {class: "card"});
   const invasionCard = h("section", {class: "card"}), objectivesCard = h("section", {class: "card"}), advanceCard = h("section", {class: "card"}), routeCard = h("section", {class: "card"});
   const advanceBox = h("div", {class: "chart"});
+  const farmCard = h("section", {class: "card"}), fallsCard = h("section", {class: "card"}), roamsCard = h("section", {class: "card"}), leftCard = h("section", {class: "card"});
   const duelCard = h("section", {class: "card"}), playersCard = h("section", {class: "card"});
   const boardCard = h("section", {class: "card"}), boardAllCard = h("section", {class: "card"});
 
@@ -817,6 +822,7 @@ async function renderDebrief(id, keep) {
     duels: [duelCard],
     moments: [storyCard, objectivesCard, momentsCard],
     or: [advanceCard, invasionCard, ecoCard],
+    lane: [farmCard, fallsCard, roamsCard, leftCard],
     jungle: [
       h("div", {class: "part"},
         h("p", {class: "muted small", text: "Parcours, camps et passages en lane, lus sur la minimap. Cet onglet porte sur la période choisie ici ; les autres couvrent toute la partie. "}, ruleLink("jungle")),
@@ -824,7 +830,7 @@ async function renderDebrief(id, keep) {
       tiles, findingsCard, routeCard, timelineCard, zonesCard, clearCard, lanesCard, theirLanesCard, deathsCard, campsCard],
     fiabilite: [trustCard],
   };
-  const TABS = GAME_TABS.map(([key, label]) => [key, label, cards[key]]);
+  const TABS = GAME_TABS.filter(([key]) => laneM || key !== "lane").map(([key, label]) => [key, laneM && key === "jungle" ? "La jungle" : label, cards[key]]);
   const tabBtns = {}, panels = {};
   const tabBar = h("div", {class: "tabs", role: "tablist", "aria-label": "Parties du débrief"}, ...TABS.map(([key, label], i) => {
     tabBtns[key] = h("button", {role: "tab", id: "tab-" + key, "aria-controls": "panel-" + key, text: label, onclick: () => showTab(key),
@@ -854,19 +860,21 @@ async function renderDebrief(id, keep) {
   const versus = J(other(view.team));
   const mapOf = {id, tracks, players, camps, team: view.team, length, name: cname, me: jungler.champion, rival: versus && versus.champion,
     you: who(view.team) === "Toi"};
+  if (laneM) Object.assign(mapOf, {me: laneM.who, rival: laneM.rival, you: true});
   const scenes = (A.scenes && A.scenes.team === view.team && A.scenes.list) || [];
-  const gained = A.advantage && A.advantage.teams && A.advantage.teams[view.team], leadOf = gained && gained.series;
+  const mineAlone = laneM || !A.me || A.me.team !== view.team || A.me.champion === jungler.champion;       // sinon, l'avance mesurée est celle d'un autre
+  const gained = mineAlone && ((((laneOf || A).advantage || {}).teams || {})[view.team] || null), leadOf = gained && gained.series;
   const slides = (told && told.brief.story && told.brief.story.slides) || [];
   const hasStory = !!JD.story && slides.length >= 3;             // en dessous, il n'y a pas de quoi raconter
   if (!told) {
     const C = A.lineup && A.lineup.teams && A.lineup.teams[view.team] && A.lineup.teams[view.team].conclusion;
     told = {stage: "complet", brief: {title: C && C.headline, made: C && C.sub ? {text: C.sub} : null}};
   }
-  // Le Résumé suit la personne, quel que soit son rôle ; les scènes et la carte libre suivent les junglers.
+  // Le Résumé suit la personne, quel que soit son rôle ; la carte libre suit les junglers, sauf si ton rôle en lane a ses mesures.
   const us = A.me && A.me.team === view.team && A.me.champion !== jungler.champion && tracks[A.me.champion] ? A.me.champion : null;
   const facing = us && ((((A.lineup || {}).teams || {})[view.team] || {}).duels || []).find(d => d.us === us);
-  const R = JD.resume({id, told, map: us ? {...mapOf, me: us, rival: facing && facing.them, you: true} : mapOf, scenes, rival: versus && cname(versus.champion), detail: true, story: hasStory,
-    jungle: !A.me || A.me.champion === jungler.champion, who: whoLine()}, keep !== undefined);
+  const R = JD.resume({id, told, map: us ? {...mapOf, me: us, rival: facing && facing.them, you: true} : mapOf, scenes, rival: facing ? cname(facing.them) : versus && cname(versus.champion), detail: true, story: hasStory,
+    jungle: !A.me || !!laneM || A.me.champion === jungler.champion, who: whoLine()}, keep !== undefined);
   cleanups.push(R.stop);
   const storyBox = h("div", {class: "story-host"});
   const PAGES = {resume: ["Résumé", small.length ? h("div", {}, R.root, ...small.map(w => h("p", {class: "small muted doubt", text: "Capture : " + w.charAt(0).toLowerCase() + w.slice(1)}))) : R.root, ""], story: ["Story", storyBox, "/story"], avance: ["Avancé", h("div", {}, layout, mapBar), "/avance"]};
@@ -881,6 +889,7 @@ async function renderDebrief(id, keep) {
     ...Object.entries(PAGES).map(([key, v]) => { v[1].classList.add("view", "view-" + key); return v[1]; })));
   let shownView = null, tale = null;
   function showView(g) {
+    if (g.tab && !panels[g.tab]) g = {...g, tab: "jungle"};        // « Ta lane » dans une partie où ce rôle n'est pas mesuré
     const key = PAGES[g.view] ? g.view : "resume", before = shownView, active = document.activeElement;
     const lost = before && before !== key && PAGES[before][1].contains(active);
     if (carte.playing) carte.stop();
@@ -942,18 +951,18 @@ async function renderDebrief(id, keep) {
     view.time = t;
     scrub.value = String(Math.round(t));
     clock.textContent = fmt(t);
-    const me = J(view.team), them = J(other(view.team));
+    const me = J(view.team), them = J(other(view.team)), ours = who(view.team);
     const am = activeMoment(t);
     put(nowText,
-      h("div", {}, h("strong", {text: who(view.team) + " (" + (me ? cname(me.champion) : "non reconnu") + ") : "}), activityAt(view.team, t)),
-      them ? h("div", {class: "muted"}, h("strong", {text: "En face (" + cname(them.champion) + ") : "}), activityAt(other(view.team), t)) : null,
+      h("div", {}, h("strong", {text: ours + " (" + (me ? cname(me.champion) : "non reconnu") + ") : "}), activityAt(view.team, t)),
+      them ? h("div", {class: "muted"}, h("strong", {text: (ours === "Toi" ? "En face (" : "Jungler d'en face (") + cname(them.champion) + ") : "}), activityAt(other(view.team), t)) : null,
       am ? h("div", {}, h("strong", {text: "Moment clé de " + fmt(am.t0) + " : "}), mview(am).title) : null);
     moveNow();
   }
   carte.options({onTime, onStop: () => { playBtn.textContent = "Lecture"; readBtn.textContent = "Lire ce passage"; },
     marks: t => { const m = activeMoment(t); return m ? m.marks : []; },
     // ordre du premier clear : utile tant qu'on regarde le début de partie, du bruit ensuite
-    order: t => (jungler.first_clear && t <= jungler.first_clear.t_end + 60
+    order: t => (!laneM && jungler.first_clear && t <= jungler.first_clear.t_end + 60
       ? jungler.first_clear.camps.map((c, i) => camps[c.camp] && {x: camps[c.camp].x, y: camps[c.camp].y, n: i + 1}).filter(Boolean) : [])});
   const FILTERS = [["all", "Toutes", () => true], ["axis", "À travailler", q => (q.steps || []).includes(axisId)],
     ["good", "Bonnes", q => q.tone === "good"], ["bad", "Coûteuses", q => q.tone === "bad"]];
@@ -2083,7 +2092,7 @@ async function renderDebrief(id, keep) {
   }
   // ---- ton avance, ta jungle en route, les objectifs (absents des débriefs faits avant ces mesures)
   const measured = A.measures && A.measures.teams && A.measures.teams[view.team] || null;
-  const lead = A.advantage && A.advantage.teams && A.advantage.teams[view.team] || null;
+  const lead = gained || null;
   const USED = {creuse: ["▲", "creusé"], garde: ["◆", "gardé"], rendu: ["▼", "rendu"], inconnu: ["·", "on ne sait pas"]};
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
   function drawAdvance() {
@@ -2096,14 +2105,14 @@ async function renderDebrief(id, keep) {
       return [...n].map(([t, k]) => (k > 1 ? t + " ×" + k : t)).join(", ");
     };
     put(advanceCard, h("div", {class: "row between"}, h("h2", {text: "Ton avance, et ce que tu en as fait"}), ruleLink("mesures")),
-      lead.why === "sans_or" ? h("p", {class: "small muted", text: "Sans l'or minute par minute, on suit tes avantages avec les éliminations, les objectifs et tes camps."})
-        : lead.why === "rival_non_vu" ? h("p", {class: "small muted", text: "L'autre jungler n'est pas assez visible pour suivre ton avance."})
+      lead.why === "sans_or" ? h("p", {class: "small muted", text: "Sans l'or minute par minute, on suit tes avantages avec les éliminations, les objectifs et " + (laneM ? "tes sbires." : "tes camps.")})
+        : lead.why === "rival_non_vu" ? h("p", {class: "small muted", text: cap(facingName) + " n'est pas assez visible pour suivre ton avance."})
         : lead.why ? h("p", {class: "small muted", text: "Il manque les évènements de la partie pour suivre tes avantages."}) : null,
       top ? h("p", {}, "Ton plus haut : ", h("strong", {text: signed(top.gold) + " po"}), " à ", jumpBtn(top.t), ".",
         down ? [" De ", jumpBtn(down.t0), " à " + fmt(down.t1) + ", il passe de " + signed(down.gold0) + " à " + signed(down.gold1) + " po"
           + (known(cs.me) && known(cs.rival) ? ", avec " + plural(cs.me, "monstre ou sbire", "monstres et sbires") + " contre " + cs.rival : "") + "."] : null) : null,
       seriesUsed ? advanceBox : null,
-      seriesUsed ? h("div", {class: "legend"}, h("span", {class: "key", text: "Ton or, moins celui de l'autre jungler. Avantages : ▲ creusé, ◆ gardé, ▼ rendu"})) : null,
+      seriesUsed ? h("div", {class: "legend"}, h("span", {class: "key", text: "Ton or, moins celui " + of(facingName) + ". Avantages : ▲ creusé, ◆ gardé, ▼ rendu"})) : null,
       seriesUsed ? seriesTable(["Ton avance", "Avance de ton équipe"], lead.series.t, [lead.series.gold, lead.series.team || []], "po") : null,
       table(["Heure", "Avantage", "Ton écart d'or", "Ce que tu en as fait", "Ensuite, contre toi"], lead.list.map(q => {
         const [glyph, word] = USED[q.verdict] || USED.inconnu;
@@ -2114,7 +2123,7 @@ async function renderDebrief(id, keep) {
   }
   function drawAdvanceChart() {
     if (!lead || !lead.series || !lead.series.gold.some(known)) return;
-    lineChart(advanceBox, {t1: length, signed: true, unit: "po", aria: "Ton avance d'or sur l'autre jungler au fil de la partie",
+    lineChart(advanceBox, {t1: length, signed: true, unit: "po", aria: "Ton avance d'or sur " + facingName + " au fil de la partie",
       marks: lead.list.map(q => ({t: q.t0, glyph: (USED[q.verdict] || USED.inconnu)[0]})),
       series: [{name: "ton avance", t: lead.series.t, v: lead.series.gold, color: cssVar("--text")}],
       fills: {pos: teamColor(view.team), neg: teamColor(other(view.team))}, onPick: t => goTo(t),
@@ -2142,12 +2151,43 @@ async function renderDebrief(id, keep) {
       fold("Tes passages en lane, et les camps laissés", ganks, table(["Heure", "Lane", "Suite", "Camps qui attendent"],
         ganks.map(q => [jumpBtn(q.t0), LANE_NAMES[q.lane] || q.lane, RESULT[q.result] || "–", campNames(q.up) || "aucun"]), "Aucun passage en lane repéré sur cette période.")));
   }
+  // ---- ta lane : sbires, morts, départs, et ceux de la personne d'en face
+  function drawLane() {
+    if (!laneM) return;
+    const F = laneM.farm, T = laneM.there, falls = laneM.falls, end = fmt(A.measures && A.measures.end || 840);
+    const two = (label, a, b, unit) => (known(a) || known(b) ? [label, known(a) ? a + (unit || "") : "–", known(b) ? b + (unit || "") : "–"] : null);
+    const share = v => (known(v) ? pct(v) : null), BY = {jungler: "leur jungler est là", autre: "quelqu'un arrive d'ailleurs", duel: "en duel", sbires: "sans champion en face"};
+    const doubt = laneM.why === "trop_peu_vu" ? h("p", {class: "small muted", text: "Ton icône n'est pas assez visible dans cette partie : ces chiffres sont incomplets."}) : null;
+    put(farmCard, h("div", {class: "row between"}, h("h2", {text: "Tes sbires et ton temps en lane"}), ruleLink("lane")), doubt,
+      F.exact ? null : h("p", {class: "small muted", text: "Sans le relevé minute par minute du client, le jeu ne donne les sbires que de 10 en 10."}),
+      table(["Avant " + end, "Toi", cap(facingName)], [two("Sbires et monstres à 10:00", F.cs10.me, F.cs10.rival), two("Sbires et monstres à 14:00", F.cs14.me, F.cs14.rival),
+        two("Temps passé dans la lane", share(T.me), share(T.rival)), two("Retours en base", laneM.backs.length, laneM.rival ? laneM.rival_backs : null)].filter(Boolean), "Ces chiffres manquent dans cette partie."),
+      laneM.backs.length ? table(["Retour en base", "Or en poche", "De retour en lane après"], laneM.backs.map(q => [jumpBtn(q.t), known(q.gold) ? "environ " + po(q.gold) + " po" : "non connu",
+        known(q.out) ? "environ " + q.out + " s" : "–"]), "") : null);
+    put(fallsCard, h("div", {class: "row between"}, h("h2", {text: "Tes morts en lane"}), ruleLink("lane")),
+      falls.me ? h("p", {}, "Avant " + end + ", tu meurs ", h("strong", {text: falls.me.length + " fois"}), " dans ta lane", falls.rival && laneM.rival ? [" ; " + facingName + ", ", h("strong", {text: falls.rival.length + " fois"})] : null, ".") : null,
+      table(["Heure", "Qui", "Où", "Or en poche"], (falls.me || []).map(q => [jumpBtn(q.t), BY[q.by] || "–", q.forward ? "après la rivière" : "de ton côté ou au milieu", known(q.gold) ? "environ " + po(q.gold) + " po" : "non connu"]),
+        falls.me ? "Aucune mort dans ta lane avant " + end + "." : "Il manque les évènements de la partie."));
+    const RESULT = {elimination: ["ok", "✓", "élimination"], assistance: ["ok", "✓", "assistance"], echange: ["unknown", "=", "échange"], mort: ["bad", "×", "tu meurs"], sans: ["unknown", "=", "sans élimination"]};
+    put(roamsCard, h("div", {class: "row between"}, h("h2", {text: "Quand tu quittes ta lane"}), ruleLink("lane")),
+      h("p", {class: "small muted", text: "Avant " + end + ". L'écart de sbires est celui qui se creuse entre vous deux autour du départ, à la minute près."}),
+      table(["Départ", "Vers", "Durée", "Résultat", "Écart de sbires"], (laneM.ganks || []).map(q => {
+        const [cls, sym, word] = RESULT[q.result] || RESULT.sans;
+        return [jumpBtn(q.t0), q.objective ? "un objectif" : LANE_NAMES[q.lane] || "la rivière ou la jungle", fmt(q.t1 - q.t0), h("span", {class: "verdict"}, mark(cls, sym), word),
+          known(q.cost) ? (q.cost > 0 ? "−" + q.cost : q.cost < 0 ? "+" + -q.cost : "0") : "non connu"];
+      }), laneM.ganks ? "Aucun départ repéré avant " + end + "." : "Il manque les évènements de la partie."));
+    const CASE = {reste: "tu es dans ta lane", ailleurs: "tu es ailleurs", base: "tu es en base", sur_place: "tu es sur place", mort: "tu attends de réapparaître", inconnu: "non connu"};
+    put(leftCard, h("div", {class: "row between"}, h("h2", {text: "Quand " + facingName + " quitte la lane"}), ruleLink("lane")),
+      table(["Un allié tombe à", "Vers", "Sa lane est vide depuis", "Toi"], (laneM.left || []).map(q => [jumpBtn(q.t), LANE_NAMES[q.lane] || "la rivière ou la jungle",
+        known(q.gone) ? "environ " + q.gone + " s" : "non connu", CASE[q.case] || "non connu"]),
+        laneM.left ? cap(facingName) + " ne fait tomber personne ailleurs avant " + end + "." : "Il manque les évènements de la partie."));
+  }
   const DEAD_RIVAL = {pris: ["ok", "✓", "tu prends"], laisse: ["bad", "×", "tu n'y vas pas"], mort: ["", "", "tu meurs aussi"],
     inferieur: ["", "", "ton équipe est en moins grand nombre"], risque: ["", "", "ses camps sont gardés"], loin: ["", "", "ses camps sont trop loin"],
     vide: ["", "", "ses camps sont déjà pris"], autre: ["", "", "tu prends autre chose"], base: ["", "", "tu rentres en base"],
     tes_camps: ["", "", "tu fais tes camps"], inconnu: ["", "", "non connu"]};
   function drawInvasions() {
-    const V = A.invasions && A.invasions.teams, mine = V && V[view.team], his = V && V[other(view.team)];
+    const V = !laneM && A.invasions && A.invasions.teams, mine = V && V[view.team], his = V && V[other(view.team)];
     invasionCard.hidden = !mine || mine.why === "sans_evenements" || !mine.list.length;
     if (invasionCard.hidden) return;
     const chances = mine.taken + mine.left, back = his && !his.why ? his.taken + his.left : 0;
@@ -2163,14 +2203,14 @@ async function renderDebrief(id, keep) {
       }), ""));
   }
   function drawObjectives() {
-    const rows = measured && measured.objectives || [];
+    const rows = (laneM || measured || {}).objectives || [];
     objectivesCard.hidden = !rows.length;
     const AT = {place: "en place", retard: "en route", loin: "loin", inconnu: "non connu"};
     put(objectivesCard, h("div", {class: "row between"}, h("h2", {text: "Les objectifs, et où tu étais"}), ruleLink("mesures")),
       h("p", {class: "small muted", text: "30 secondes avant chaque prise : où tu te trouves, et combien de joueurs sont en vie."}),
-      table(["Heure", "Objectif", "Pris par", "Toi", "L'autre jungler", "En vie"], rows.map(q => [jumpBtn(q.t), q.label + (q.count > 1 ? " ×" + q.count : ""),
+      table(["Heure", "Objectif", "Pris par", mineAlone ? "Toi" : "Ton jungler", cap(facingName), "En vie"], rows.map(q => [jumpBtn(q.t), q.label + (q.count > 1 ? " ×" + q.count : ""),
         h("span", {class: "verdict"}, q.ours ? mark("ok", "✓") : mark("bad", "×"), q.ours ? "ton équipe" : "l'équipe adverse"),
-        q.me && (q.me.state === "mort" ? "tu attendais de réapparaître" : AT[q.me.state]) || "non connu",
+        q.me && (q.me.state === "mort" ? (mineAlone ? "tu attendais" : "attendait") + " de réapparaître" : AT[q.me.state]) || "non connu",
         q.rival && (q.rival.state === "mort" ? "attendait de réapparaître" : AT[q.rival.state]) || "non connu",
         q.alive ? q.alive.us + " contre " + q.alive.them : "–"]), ""));
   }
@@ -2219,7 +2259,7 @@ async function renderDebrief(id, keep) {
     drawHead(); drawConclusion(); drawDuels(); drawBoard(); drawPlayers();
     drawStory(); drawMoments(); drawEconomy();
     drawTiles(); drawFindings(); drawZones(); drawTables(); drawTrust(); drawMapLegend();
-    drawAdvance(); drawInvasions(); drawRoute(); drawObjectives();
+    drawAdvance(); drawInvasions(); drawRoute(); drawLane(); drawObjectives();
   }
   renderAll();
   if (scenes.length) showScene(firstScene());

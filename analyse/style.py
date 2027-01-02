@@ -20,6 +20,7 @@ import re
 import statistics
 
 from . import roles
+from .conseils import to
 from .economy import UNSPENT, UNSPENT_AT_DEATH
 from .geo import fmt_time
 from .jungle import EARLY_END
@@ -634,7 +635,7 @@ def _metrics(all_jungle: bool, rival: str) -> list[tuple]:
         farm,
         ("early", "Écart d'or à %s" % until, lambda g: None if g["axes"]["early"] is None else
          g["axes"]["early"][0] - g["axes"]["early"][1], lambda v: ("+" if round(v) > 0 else "") + _po(v) + " po",
-         "ton écart d'or à %s face à %s est de {v}" % (until, rival), 1),
+         "ton écart d'or à %s face %s est de {v}" % (until, to(rival)), 1),
         ("deaths_early", "Morts avant %s" % until, lambda g: sum(1 for d in g["deaths"] if d[0] < EARLY_END)
          if g["length"] >= EARLY_END else None, _dec, "tu comptes {v} mort(s) avant %s" % until, -1),
         ("deaths", "Morts toutes les 10 minutes", lambda g: None if g["kda"] is None
@@ -733,9 +734,9 @@ def _portrait(axes: list[dict], habits: _Habits, rival: str) -> dict:
         text = "%s." % _join(ahead or behind)
         rest = "Aucun chiffre suivi ne te met le plus souvent %s." % ("derrière" if ahead else "devant")
     elif judged:
-        text = "Face à %s, aucun chiffre ne penche nettement d'un côté." % rival
+        text = "Face %s, aucun chiffre ne penche nettement d'un côté." % to(rival)
     else:
-        text = "Il manque les chiffres de fin de partie pour te comparer à %s." % rival
+        text = "Il manque les chiffres de fin de partie pour te comparer %s." % to(rival)
     proof = ["%s : %s %s" % (a["label"], "devant" if side == "ahead" else "derrière", _games(a[side], a["n"]))
              for side in ("ahead", "behind") for a in picks[side]]
     kept = {h["key"]: h for h in habits.found}
@@ -803,7 +804,9 @@ def build(digests: list[dict]) -> dict:
     games = _sorted([dict(d, i=i) for i, d in ((i, _clean(d)) for i, d in enumerate(rows)) if d])
     jungle = sum(1 for g in games if g["jungle"])
     all_jungle = jungle == len(games)
-    rival = "l'autre jungler" if all_jungle else "ton vis-à-vis"
+    held = {roles.of(g) for g in games}
+    one = next(iter(held)) if len(held) == 1 else None        # toutes dans le même rôle, et il a son module
+    rival = one.foe if one else "ton vis-à-vis"
     out = dict(_tally(games), v=FORMAT, ignored=len(rows) - len(games), jungle=jungle, rival=rival, least=MIN_GAMES,
                enough=len(games) >= MIN_GAMES, order=[g["i"] for g in games], figures=_figures(games, all_jungle)
                if games else None,
@@ -817,16 +820,20 @@ def build(digests: list[dict]) -> dict:
     return out
 
 
-def report(rows: list[dict], champion: str | None = None, role: str = "jungle",
+def report(rows: list[dict], champion: str | None = None, role: str | None = None,
            skipped: list[dict] | None = None) -> dict:
     """La réponse complète de /api/style, à partir de lignes {"id", "digest"} dans n'importe quel ordre.
 
     « games » est dans le même ordre que ce qu'a reçu build : les numéros du profil y renvoient.
+    `role` : « all », ou un rôle qui a son module (« jungle », « middle ») ; sans lui, celui que tu joues le plus.
     `skipped` : parties qui ne peuvent pas compter ({"id", "reason", …}), reprises telles quelles.
     """
     known = played(rows)
-    role = "all" if role == "all" else "jungle"
-    in_role = [d for d in known if role == "all" or d["jungle"]]
+    counts = {r.role.lower(): sum(1 for d in known if r.holds(d)) for r in roles.ALL}
+    most = max(counts, key=lambda k: counts[k])              # à égalité, le premier de la liste
+    role = role if role == "all" or role in counts else most
+    mine = roles.named((most if role == "all" else role).upper())
+    in_role = [d for d in known if role == "all" or mine.holds(d)]
     from . import axes                             # `axes` se sert de ce module : on ne le charge qu'ici
     champions: dict[str, dict] = {}
     for d in in_role:
@@ -840,9 +847,9 @@ def report(rows: list[dict], champion: str | None = None, role: str = "jungle",
                    "created": d["created"], "length": d["length"], "rival": d["rival"], "rival_name": d["rival_name"],
                    "role": d["role"], "kda": d["kda"]} for d in kept],
         "filters": {"champion": champion or None, "role": role, "total": len(known),
-                    "jungle": sum(1 for d in known if d["jungle"]),
+                    "jungle": sum(1 for d in known if d["jungle"]), "roles": {k: n for k, n in counts.items() if n},
                     "champions": sorted(champions.values(), key=lambda c: (-c["games"], c["champion_name"]))},
-        "axes": axes.overview(known),     # toutes tes parties en jungle : le même travail que sur chaque résumé
+        "axes": axes.overview(known, mine),     # toutes tes parties dans ce rôle : le même travail que sur chaque résumé
         "skipped": skipped or []}
 
 
@@ -861,7 +868,7 @@ def row(sid: str, meta: dict, analysis: dict | None) -> dict:
     return out
 
 
-def from_rows(rows: list[dict], champion: str | None = None, role: str = "jungle") -> dict:
+def from_rows(rows: list[dict], champion: str | None = None, role: str | None = None) -> dict:
     """La réponse de /api/style. Une partie capturée plusieurs fois ne compte qu'une fois : la capture la plus récente."""
     latest: dict = {}
     for row in sorted(rows, key=lambda r: (r["digest"] is not None, r["created"] or 0)):

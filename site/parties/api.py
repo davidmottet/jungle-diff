@@ -250,12 +250,12 @@ def portrait(request, pk, champion):
 
 @require_GET
 def style_page(request):
-    """Le style de jeu, comme dans l'appli. Filtres : `?champion=X&role=jungle|all`."""
+    """Le style de jeu, comme dans l'appli. Filtres : `?champion=X&role=jungle|middle|all` ; sans rôle, celui que tu joues le plus."""
     champion = request.GET.get("champion", "")
     if champion and not _CHAMPION.fullmatch(champion):
         champion = ""
     games = with_me(with_state(request.user.games.only("id", "created", "digest", "skipped")).order_by("-created"))
-    out = style.report(games, champion or None, request.GET.get("role", "jungle"))
+    out = style.report(games, champion or None, request.GET.get("role"))
     if out is None:
         return JsonResponse({"ok": False, "error": "Le style de jeu n'a pas pu être calculé."}, status=500)
     return JsonResponse(out)

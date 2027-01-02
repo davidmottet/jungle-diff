@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import traceback
 
-from . import (__version__, avance, buildings, economy, gamedata, geo, invasion, jungle, lineup, mesures, releve as reader,
+from . import (__version__, avance, buildings, economy, gamedata, geo, invasion, jungle, lane, lineup, mesures, releve as reader,
                saison, scenes, scoreboard, story, style, track)
 
 LOW_QUALITY = 0.6          # en dessous, les icônes ont été mal reconnues
@@ -128,6 +128,7 @@ def _analyse(releve: dict, log=None) -> dict:
                  lambda: avance.build(ctx, counted, out["teams"], told))
         _section(out, "invasions", log, "Morts de l'autre jungler", "Ce que tu fais quand l'autre jungler meurt n'a pas pu être regardé",
                  lambda: invasion.build(ctx, counted, out["teams"]))
+    _section(out, "lanes", log, "Mesures des lanes", "Les mesures de ta lane n'ont pas pu être calculées", lambda: lane.build(ctx, line, told))
     _section(out, "scenes", log, "Scènes", "Les scènes n'ont pas pu être choisies", lambda: scenes.build(out, tracks))
     out["app_version"] = __version__
     out["final_stats"] = {champ: {k: st.get(k) for k in ("kills", "deaths", "assists", "win")}

@@ -68,9 +68,9 @@ JD.story = (() => {
           face(o.id, r.me ? o.map.me : o.map.rival, r.label)))))));
       return true;
     }
-    // Ton or moins celui de l'autre jungler, minute par minute ; le passage raconté est mis en avant.
+    // Ton or moins celui de la personne d'en face, minute par minute ; le passage raconté est mis en avant.
     function curve(slide, art) {
-      const L = o.lead, span = slide.span;
+      const L = o.lead, span = slide.span, foe = o.map.rival && o.map.name ? o.map.name(o.map.rival) : "la personne d'en face";
       if (!L || !L.t || L.t.length < 3 || !span) return false;
       const W = 520, H = 340, top = 34, low = 40, left = 14, right = 14;
       const max = Math.max(200, ...L.gold), min = Math.min(-200, ...L.gold), end = L.t[L.t.length - 1];
@@ -82,14 +82,14 @@ JD.story = (() => {
       const point = (p, side) => [s("circle", {cx: x(p[0]), cy: y(p[1]), r: 6, class: "sy-dot"}),
         s("text", {x: Math.max(30, Math.min(W - 30, x(p[0]) + side)), y: y(p[1]) + (p === first ? -14 : 26), "text-anchor": "middle", class: "sy-num", text: signed(p[1])})];
       put(art, h("div", {class: "sy-curve"},
-        s("svg", {viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Ton or face à l'autre jungler : " + signed(first[1]) + " po à " + fmt(first[0]) + ", " + signed(last[1]) + " po à " + fmt(last[0]) + "."},
+        s("svg", {viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Ton or face à " + foe + " : " + signed(first[1]) + " po à " + fmt(first[0]) + ", " + signed(last[1]) + " po à " + fmt(last[0]) + "."},
           s("rect", {x: x(first[0]), y: top - 26, width: Math.max(2, x(last[0]) - x(first[0])), height: H - top - low + 40, rx: 8, class: "sy-span"}),
           s("line", {x1: left, x2: W - right, y1: y(0), y2: y(0), class: "sy-zero"}),
           s("path", {d: path(all), class: "sy-line"}), s("path", {d: path(part), class: "sy-line on"}),
           ...point(first, -6), ...point(last, 6),
           s("text", {x: x(first[0]), y: H - 8, "text-anchor": "middle", class: "sy-tick", text: fmt(first[0])}),
           s("text", {x: x(last[0]), y: H - 8, "text-anchor": "middle", class: "sy-tick", text: fmt(last[0])})),
-        h("p", {class: "sy-cap", text: "Ton or moins celui de l'autre jungler. Au-dessus du trait, tu es devant."})));
+        h("p", {class: "sy-cap", text: "Ton or moins celui de " + foe + ". Au-dessus du trait, tu es devant."})));
       return true;
     }
     const SIGNS = {good: "✓", bad: "×", even: "=", next: "→"};

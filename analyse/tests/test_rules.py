@@ -5,7 +5,7 @@ import json
 import re
 
 from analyse import avance, axes, economy, jungle, lineup, rules, scoreboard, story, style
-from analyse.roles import JUNGLE, commun, jungle as role_jungle
+from analyse.roles import JUNGLE, MID, commun, jungle as role_jungle, lane as role_lane
 from test_longgame import BAD_TEXT, strings
 
 
@@ -45,7 +45,7 @@ def test_changing_a_threshold_changes_the_page(monkeypatch):
             (style, "SPLIT_SHARE", "style", 0.91, "91\u00a0%"), (style, "MIN_GAMES", "style", 23, "Sous 23 parties"),
             (role_jungle, "GANKS_BAD", "echelle", 0.77, "77\u00a0%"), (axes, "GOAL_STREAK", "echelle", 13, "Tenue 13 fois de suite"),
             (axes, "LEVEL_GAMES", "niveau", 17, "au moins 17"), (avance, "MOVE", "avance", 456, "456 po"),
-            (commun, "LEAD", "avance", 1234, "1\u202f234 po")):
+            (commun, "LEAD", "avance", 1234, "1\u202f234 po"), (role_lane, "ROAM_COST", "lane", 19, "au moins 19 sbires")):
         assert shown not in _section(sid)
         monkeypatch.setattr(module, name, value)
         assert shown in _section(sid), name
@@ -54,6 +54,8 @@ def test_changing_a_threshold_changes_the_page(monkeypatch):
 def test_the_seven_steps_are_all_explained_with_their_sources():
     text = _section("echelle")
     assert all("%d. %s" % (JUNGLE.NUMBER[s], JUNGLE.NAME[s]) in text for s in JUNGLE.STEPS)
+    mid = _section("lane")
+    assert all("%d. %s" % (MID.NUMBER[s], MID.NAME[s]) in mid for s in MID.STEPS) and "http" not in mid
     told = _section("conseils")
     assert all(name in told for name in ("Fogbreak", "PerryJG", "Rift Kingdom", "eXyu", "MrBridge", "Wiki officiel"))
     assert "http" not in told and "%" not in told and "www" not in told      # leur nom seulement : ni adresse, ni chiffre

@@ -35,6 +35,7 @@ Moins d'une minute, sans le plugin ni le site.
 | Lire et contrôler un relevé | `releve.py` |
 | L'ordre des étapes, les mises en garde | `run.py` |
 | Camps, ganks, trajets | `jungle.py`, `geo.py`, `track.py`, `buildings.py` |
+| Une lane : sbires, morts en lane, départs | `lane.py` |
 | Or, objets, moments clés, duels, bilan | `economy.py`, `story.py`, `lineup.py`, `scoreboard.py` |
 | Étapes, seuils et conseils d'un rôle | `roles/`, un fichier par rôle ; ce qui vaut pour tous est dans `roles/commun.py` |
 | Choisir l'étape à travailler, la suivre | `axes.py`, qui ne connaît aucun rôle |

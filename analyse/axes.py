@@ -25,7 +25,7 @@ from .conseils import LEVELS
 from .geo import fmt_time
 from .jungle import EARLY_END
 from .lineup import SECTOR_WHERE
-from .roles.commun import LEAD, _at, _block, _far_behind, _ratio, _rows, _team, carry
+from .roles.commun import LEAD, _at, _far_behind, _ratio, _rows, _team, carry
 from .story import _pl
 
 VERSION = 1
@@ -343,8 +343,8 @@ def _streak(walk: _Walk) -> dict | None:
     many = {3: "Trois", 4: "Quatre", 5: "Cinq", 6: "Six"}.get(run, str(run))
     text = "%s défaites de suite" % many
     if even >= STREAK_EVEN:
-        text += ", et dans %s tu tiens tête à %s. Ce n'est pas ton niveau qui baisse." % (
-            {2: "deux", 3: "trois", 4: "quatre"}.get(even, str(even)), walk.role.foe)
+        text += ", et dans %s tu tiens tête %s. Ce n'est pas ton niveau qui baisse." % (
+            {2: "deux", 3: "trois", 4: "quatre"}.get(even, str(even)), conseils.to(walk.role.foe))
     else:
         text += "."
     if back:
@@ -367,9 +367,9 @@ def overview(past: list[dict], role: roles.Role = roles.DEFAULT) -> dict:
 # Le verdict
 # ---------------------------------------------------------------------------
 
-def _team_lead(analysis: dict, team: str | None) -> list[float] | None:
+def _team_lead(role: roles.Role, analysis: dict, team: str | None) -> list[float] | None:
     """L'avance d'or de ton équipe, minute par minute."""
-    series = (_block(analysis, "advantage", team).get("series") or {}).get("team")
+    series = (role.block(analysis, "advantage", team).get("series") or {}).get("team")
     if not series:
         eco = analysis.get("economy") if isinstance(analysis.get("economy"), dict) else {}
         series = (((eco.get(team) or {}).get("lead") or {}).get("gold") or {}).get("v")
@@ -377,12 +377,12 @@ def _team_lead(analysis: dict, team: str | None) -> list[float] | None:
     return rows if len(rows) >= 4 else None
 
 
-def _ahead_until(analysis: dict, team: str | None, mes: dict) -> tuple[float | None, bool]:
+def _ahead_until(role: roles.Role, analysis: dict, team: str | None, mes: dict) -> tuple[float | None, bool]:
     """(heure, « jusqu'à » ?) : la fin de ton plus long passage devant ; sans le détail, l'heure de ton plus haut."""
     peak = mes.get("peak")
     if not isinstance(peak, (list, tuple)) or len(peak) < 4 or (peak[1] or 0) < LEAD:
         return None, False
-    phases = _block(analysis, "advantage", team).get("phases")
+    phases = role.block(analysis, "advantage", team).get("phases")
     if phases:
         led = max((p for p in phases if p.get("state") == "devant"), key=lambda p: (p["t1"] - p["t0"], p["t1"]), default=None)
         # Devant deux minutes, ce n'est pas mener ; et devant jusque dans les dernières minutes, rien n'est « parti ».
@@ -392,17 +392,17 @@ def _ahead_until(analysis: dict, team: str | None, mes: dict) -> tuple[float | N
     return peak[0], False
 
 
-def _passed_at(analysis: dict, team: str | None) -> float | None:
+def _passed_at(role: roles.Role, analysis: dict, team: str | None) -> float | None:
     """L'heure où celui d'en face passe devant : le début de son plus long passage, s'il dure."""
-    rows = [p for p in _block(analysis, "advantage", team).get("phases") or [] if p.get("state") == "derriere"
+    rows = [p for p in role.block(analysis, "advantage", team).get("phases") or [] if p.get("state") == "derriere"
             and p["t1"] - p["t0"] >= LED_LEAST]
     return max(rows, key=lambda p: p["t1"] - p["t0"])["t0"] if rows else None
 
 
-def _no_gold(d: dict) -> str | None:
+def _no_gold(role: roles.Role, d: dict) -> str | None:
     """Sans l'or : le farm et la participation, s'ils ne se contredisent pas."""
     ax = d.get("axes") or {}
-    ratios = [r for r in (_ratio(ax.get("farm")), _ratio(ax.get("kp"))) if r is not None]
+    ratios = [r for r in (_ratio(ax.get(role.FARM)), _ratio(ax.get("kp"))) if r is not None]
     signs = [0 if abs(r) <= END_GAP else 1 if r > 0 else -1 for r in ratios]
     if not signs:
         return None
@@ -422,7 +422,7 @@ def verdict(meta: dict | None, analysis: dict | None, digest: dict, main: str | 
     other, foe, win = role.foe, role.foe_name(d.get("rival_name")), d.get("win")
     early, end = _lead(d), _lead(d, True)
     if early is None and end is None:
-        end = _no_gold(d)
+        end = _no_gold(role, d)
     known = [s for s in (early, end) if s]
     clash = early and end and early != end
     state = None if not known else known[0] if len(set(known)) == 1 else \
@@ -431,8 +431,8 @@ def verdict(meta: dict | None, analysis: dict | None, digest: dict, main: str | 
     told = line.get("conclusion") or {}
     sector = told.get("sector") if told.get("confidence") in ("clear", "shared") and told.get("sector") != role.sector else None
     where = SECTOR_WHERE.get(sector or "")
-    lead = _team_lead(a, team)
-    last, until = _ahead_until(a, team, mes)
+    lead = _team_lead(role, a, team)
+    last, until = _ahead_until(role, a, team, mes)
     after = " Voilà ce qui dépend de toi." if main else ""
     hours = "À %s, tu es %s ; à la fin, %s." % (fmt_time(EARLY_END), _AT[early], _AT[end]) if clash else None
     out = {"case": "inconnu", "tone": "even", "title": "Voici ce qu'on sait de cette partie.", "sub": hours, "state": state,
@@ -458,12 +458,12 @@ def verdict(meta: dict | None, analysis: dict | None, digest: dict, main: str | 
             ("La partie se perd surtout %s." % where if where else "") + after)
     elif where and "derriere" not in known:
         put("ailleurs", "even", "%s %s. La partie se perd %s." % (
-            "Tu es devant" if state == "devant" else "Tu tiens tête à", other, where),
+            "Tu es devant" if state == "devant" else "Tu tiens tête", other if state == "devant" else conseils.to(other), where),
             "Ça n'explique pas tout%s" % (", mais voilà ce qui dépend de toi :" if main else "."))
     elif state == "devant" and lead is not None and max(lead) < TEAM_LEAD:
         put("equipe_seule", "even", "Tu étais devant, ton équipe non.", (hours or "") + after)
     elif state == "derriere":
-        since = _passed_at(a, team)
+        since = _passed_at(role, a, team)
         when = " vers %s" % fmt_time(since) if since else " avant %s" % fmt_time(EARLY_END) if early == "derriere" else \
             " après %s" % fmt_time(EARLY_END) if early else ""
         put("derriere", "bad", "%s a pris l'avantage%s." % (conseils.cap(other), when), (hours or "") + after)
@@ -471,11 +471,11 @@ def verdict(meta: dict | None, analysis: dict | None, digest: dict, main: str | 
         put("serree", "even", "Partie serrée jusqu'au bout.", after)
     else:                                          # pas derrière, et aucun endroit ne ressort : on le dit tel quel
         put("sans_lieu", "even", "%s %s. La partie se perd sans endroit précis." % (
-            "Tu es devant" if state == "devant" else "Tu tiens tête à", other), (hours or "") + after)
+            "Tu es devant" if state == "devant" else "Tu tiens tête", other if state == "devant" else conseils.to(other)), (hours or "") + after)
     gaps = mes.get("lead") or [None, None]
     for label, gap, s in (("à %s" % fmt_time(EARLY_END), _at(gaps, 0), early), ("à la fin", _at(gaps, 1), end)):
         if gap is not None:
-            out["figures"].append({"label": "Toi face à %s, %s" % (foe, label), "value": _short(gap),
+            out["figures"].append({"label": "Toi face %s, %s" % (conseils.to(foe), label), "value": _short(gap),
                                    "tone": {"devant": "good", "derriere": "bad"}.get(s or "", "even")})
     return out
 
@@ -500,7 +500,7 @@ def _axis(step: str, rows: dict, walk: _Walk, analysis: dict, digest: dict, rank
         else:
             easier = job["angle"]
     events = [R.enrich(e, analysis, team) for e in R.events(step, row, analysis, team)]
-    if row["cause"] and not events:                # une cause sans aucun fait daté à montrer : on garde le constat seul
+    if row["cause"] and not events and row["cause"] not in R.BY_NUMBERS.get(step, ()):         # une cause sans aucun fait daté à montrer : on garde le constat seul
         row = dict(row, cause=None, causes=[])
         events = [R.enrich(e, analysis, team) for e in R.events(step, row, analysis, team)]
     cause, used = row["cause"], LEVELS[max(0, LEVELS.index(level["id"]) - easier)]
