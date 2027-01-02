@@ -289,10 +289,9 @@ def _runes(session_dir: str, meta: dict, players: list[dict]) -> list[dict | Non
         found = {c: _picks(row.get("runes")) for c, row in _reread(meta, players).items()}
     if not any(found.values()):
         final = settings.read_json(os.path.join(session_dir, "live_final.json"))
-        known = {_norm(p["champion"]): p["champion"] for p in players}
-        for row in _dicts((final or {}).get("allPlayers")) if isinstance(final, dict) else []:
-            champ, runes = _champion_of(row, known), row.get("runes")
-            if champ and isinstance(runes, dict):
+        for champ, row in _by_player(_dicts(final.get("allPlayers")), players).items() if isinstance(final, dict) else ():
+            runes = row.get("runes")
+            if isinstance(runes, dict):
                 number = lambda k: (runes.get(k) or {}).get("id") if isinstance(runes.get(k), dict) else None     # noqa: E731
                 found[champ] = _picks({"picks": [number("keystone")], "trees": [number("primaryRuneTree"), number("secondaryRuneTree")],
                                        "shards": []})
@@ -328,17 +327,39 @@ def score_of(session_dir: str, champion: str, players: list[dict], champion_keys
 
 # --------------------------------------------- ce que le jeu a dit au replay
 def _champion_of(row: dict, known: dict[str, str]) -> str | None:
-    return known.get(_norm(str(row.get("rawChampionName") or row.get("championName") or "").rsplit("_", 1)[-1]))
+    return known.get(_norm(str(row.get("rawChampionName") or row.get("championName") or row.get("champion") or "").rsplit("_", 1)[-1]))
+
+
+def _name_of(name) -> str:
+    """Un pseudo sans son « #tag », ses espaces ni ses majuscules."""
+    return "".join(str(name or "").split("#")[0].split()).casefold()
+
+
+def _by_player(rows: list[dict], players: list[dict]) -> dict[str, dict]:
+    """Champion → sa ligne. Le pseudo passe avant le champion affiché : le jeu donne à Neeko déguisée et à Viego dans un
+    corps le nom de l'autre champion, qui figure alors deux fois. Un pseudo porté par deux joueurs ne désigne personne."""
+    known = {_norm(p["champion"]): p["champion"] for p in players}
+    names = [_name_of(p.get("name")) for p in players]
+    owner = {n: p["champion"] for n, p in zip(names, players) if n and names.count(n) == 1}
+    out: dict[str, dict] = {}
+    rest = []
+    for row in rows:
+        champ = owner.get(_name_of(row.get("riotIdGameName") or row.get("name") or row.get("summonerName")))
+        if champ:
+            out[champ] = row
+        else:
+            rest.append(row)
+    for row in rest:
+        champ = _champion_of(row, known)
+        if champ:
+            out.setdefault(champ, row)
+    return out
 
 
 def _live_names(live: dict, players: list[dict]) -> dict[str, str]:
     """Pseudo (en minuscules) → champion."""
-    known = {_norm(p["champion"]): p["champion"] for p in players}
     by_name: dict[str, str] = {}
-    for p in _dicts(live.get("allPlayers")):
-        champ = _champion_of(p, known)
-        if not champ:
-            continue
+    for champ, p in _by_player(_dicts(live.get("allPlayers")), players).items():
         riot = str(p.get("riotId") or "")
         for n in (p.get("riotIdGameName"), p.get("summonerName"), riot, riot.split("#")[0]):
             if n:
@@ -359,16 +380,13 @@ def _live(session_dir: str, players: list[dict]) -> dict | None:
         who = lambda name: by_name.get(str(name or "").lower())                                  # noqa: E731
         out["events"] = [_live_event(e, who) for e in _dicts(events)
                          if _number(e.get("EventTime")) is not None and _word(e.get("EventName"))]
-        known = {_norm(p["champion"]): p["champion"] for p in players}
         out["final"] = {}
-        for p in _dicts(told.get("allPlayers")):
-            champ = _champion_of(p, known)
-            if champ:
-                scores = p.get("scores") if isinstance(p.get("scores"), dict) else {}
-                row = {k: _number(scores.get(k)) for k in ("kills", "deaths", "assists")}
-                row.update(cs=_number(scores.get("creepScore")), level=_number(p.get("level")))
-                out["final"][champ] = {k: v for k, v in row.items() if v is not None}
-                out["final"][champ]["items"] = [int(i["itemID"]) for i in _dicts(p.get("items")) if _integer(i.get("itemID"))]
+        for champ, p in _by_player(_dicts(told.get("allPlayers")), players).items():
+            scores = p.get("scores") if isinstance(p.get("scores"), dict) else {}
+            row = {k: _number(scores.get(k)) for k in ("kills", "deaths", "assists")}
+            row.update(cs=_number(scores.get("creepScore")), level=_number(p.get("level")))
+            out["final"][champ] = {k: v for k, v in row.items() if v is not None}
+            out["final"][champ]["items"] = [int(i["itemID"]) for i in _dicts(p.get("items")) if _integer(i.get("itemID"))]
     return out if any(v is not None for v in out.values()) else None
 
 
@@ -391,12 +409,6 @@ def _samples(path: str, players: list[dict]) -> dict | None:
     """Niveau, score, sbires et objets de chaque joueur, relevés toutes les 5 secondes, rangés par joueur."""
     if not os.path.exists(path):
         return None
-    known = {_norm(p["champion"]): p["champion"] for p in players}
-    by_name: dict[str, str] = {}
-    for p in players:
-        if p.get("name"):                      # « Pseudo#TAG » dans le fichier du replay, « Pseudo » dans le jeu
-            by_name[str(p["name"]).lower()] = p["champion"]
-            by_name.setdefault(str(p["name"]).split("#")[0].lower(), p["champion"])
     champs = [p["champion"] for p in players]
     columns = ("level", "cs", "kills", "deaths", "assists", "dead")
     times: list[float] = []
@@ -410,11 +422,7 @@ def _samples(path: str, players: list[dict]) -> dict | None:
                 continue
             if not isinstance(row, dict):
                 continue
-            seen = {}
-            for p in _dicts(row.get("players")):
-                champ = known.get(_norm(p.get("champion"))) or by_name.get(str(p.get("name") or "").lower())
-                if champ:
-                    seen[champ] = p
+            seen = _by_player(_dicts(row.get("players")), players)
             # Un champion non reconnu (nom inattendu) ne doit pas faire perdre le relevé des neuf autres.
             if len(seen) < max(2, (len(champs) + 1) // 2) or _number(row.get("t")) is None:
                 continue

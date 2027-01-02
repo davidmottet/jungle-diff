@@ -209,3 +209,34 @@ def test_a_player_named_like_a_rune_does_not_block_the_game():
     d = add_game(SID)
     edit(d, "analysis.json", lambda m: m["players"][0].update(runes=RUNES, name="Domination#EUW"))
     assert write(d, named)[0]["runes"]["8100"]["name"] == "Domination"
+
+
+def test_a_disguised_champion_does_not_take_the_numbers_of_another():
+    """Le jeu affiche Neeko déguisée, ou Viego dans un corps, sous le champion copié : le pseudo dit qui est qui."""
+    names = {"Evelynn": "Une Ombre#EUW", "LeeSin": "Le Moine#1", "Neeko": "Cam Éléon#FR", "Tristana": "Petit Canon#EUW"}
+    players = [{"champion": c, "name": n, "team": "blue" if i < 2 else "red", "me": not i} for i, (c, n) in enumerate(names.items())]
+
+    def row(champ, cs, shown=None, **more):
+        return dict({"rawChampionName": "game_character_displayname_%s" % (shown or champ), "riotIdGameName": names[champ].split("#")[0],
+                     "level": 9, "scores": {"creepScore": cs, "kills": cs // 10}, "items": []}, **more)
+
+    def live(t, shown, order=1):
+        rows = [row("Evelynn", 20), row("LeeSin", 30), row("Neeko", 40, shown), row("Tristana", 90)]
+        return {"t": t, "players": [{"champion": (r["rawChampionName"]).rsplit("_", 1)[-1], "name": r["riotIdGameName"], "level": r["level"],
+                                     "scores": r["scores"], "items": []} for r in rows[::order]]}
+
+    d = add_game(SID)
+    edit(d, "meta.json", lambda m: m.update({"players": players, "me": names["Evelynn"]}))
+    settings.write_json(os.path.join(d, "positions.json"), {"length": 60.0, "frames": 1, "seen": {}, "calibration": {},
+                                                          "champions": {c: {"x": [1.0], "y": [1.0], "inf": [0]} for c in names}})
+    with open(os.path.join(d, "live.jsonl"), "w", encoding="utf-8") as f:
+        f.write("\n".join(json.dumps(x) for x in (live(5, None), live(10, "Tristana"), live(15, "Tristana", -1), live(20, None))))
+    settings.write_json(os.path.join(d, "live_final.json"), {
+        "allPlayers": [row("Evelynn", 20), row("LeeSin", 30), row("Tristana", 90), row("Neeko", 40, "Tristana")],
+        "events": {"Events": [{"EventName": "ChampionKill", "EventTime": 12.0, "KillerName": "Cam Éléon", "VictimName": "Petit Canon",
+                               "Assisters": []}]}})
+    told = releve.write(SID, d, nothing)["live"]
+    assert {c: told["samples"]["champions"][c]["cs"] for c in names} == {
+        "Evelynn": [20] * 4, "LeeSin": [30] * 4, "Neeko": [40] * 4, "Tristana": [90] * 4}
+    assert (told["final"]["Neeko"]["cs"], told["final"]["Tristana"]["cs"]) == (40, 90)
+    assert (told["events"][0]["killer"], told["events"][0]["victim"]) == ("Neeko", "Tristana")

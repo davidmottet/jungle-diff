@@ -101,7 +101,8 @@ d'abord, dans l'ordre de `STRUCTURES` (`analyse/structures.py`). L'analyse en d�
 - `final` : champion → derniers chiffres vus.
 - `samples` : `{"t": […], "champions": {…}}`, un relevé toutes les 5 secondes. Pour chaque champion : `level`, `cs`,
   `kills`, `deaths`, `assists`, `dead`, une valeur par relevé. `items` ne garde que les changements :
-  `[[rang du relevé, [[numéro de l'objet, nombre, prix], …]], …]`.
+  `[[rang du relevé, [[numéro de l'objet, nombre, prix], …]], …]`. `cs` va de 10 en 10 : c'est ainsi que le jeu le donne.
+  Neeko déguisée et Viego dans un corps gardent leurs propres chiffres : l'appli suit le joueur, pas le champion affiché.
 
 ### `client`
 
