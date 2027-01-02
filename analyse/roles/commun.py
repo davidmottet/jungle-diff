@@ -21,6 +21,7 @@ SEVERITY_MAX = 3.0           # une ampleur de 1 : juste au seuil ; un écart én
 # Les morts
 DEATHS_GAP, DEATHS_FEW, DEATHS_MANY = 2, 3, 6
 TIMES = 2                    # une cause compte à partir de deux fois
+DEATHS_SHARE = 0.25          # …et, pour tes morts, si elle en explique au moins une sur quatre : deux sur dix-sept ne disent rien
 # L'avance
 FOLLOW_UP = avance.FOLLOW_UP # ce que devient un avantage se regarde pendant trois minutes
 LEAD = avance.AHEAD          # po d'avance à partir desquels tu es devant
@@ -165,7 +166,7 @@ class Role:
     WARDS = "Le replay ne montre pas où sont les balises. On sait seulement que tu en as acheté %s de contrôle sur la partie."
     WARDS_UNKNOWN = "Le replay ne montre pas où sont les balises."
     REFERRAL = ""
-    #: la story : le nom du farm, ce que devient un avantage rendu ({foe}), et le titre de l'écran où ton avance s'en va
+    #: la story : le nom du farm, ce que devient un avantage rendu ({foe}, {que}), et le titre de l'écran où ton avance s'en va
     THINGS = "monstres"
     STORY_AFTER: dict = {}
     STORY_TURN: dict = {}
@@ -325,7 +326,7 @@ class Role:
             if rows is not None and len(rows) >= mine and len(own) < TIMES:
                 return _row("egal", events=events, **dict(facts, elsewhere=True))
             counts = {c: sum(1 for e in events if c in e["why"]) for c in self.CONSEILS["vie"]}
-            proven = _top({c: n for c, n in counts.items() if n >= TIMES}, self.CONSEILS["vie"])
+            proven = _top({c: n for c, n in counts.items() if n >= TIMES and n >= DEATHS_SHARE * mine}, self.CONSEILS["vie"])
             cause = proven[0] if proven else None
             return _row("rate", (mine - theirs) / float(DEATHS_GAP), cause, events, causes=proven,
                         **dict(facts, per=counts))

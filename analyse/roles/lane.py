@@ -18,6 +18,7 @@ FARM_GAP = 0.15              # écart de sbires à 14:00 : environ deux vagues
 FARM_LEAST = 10
 FARM_ROUGH = 20              # …sans le relevé minute par minute : le direct compte les sbires de 10 en 10, de chaque côté
 THERE_LESS = 0.06            # part du temps en lane en moins que la personne d'en face
+THERE_SHARE = 1 / 3.0        # …et ce temps, au rythme de l'autre, doit expliquer au moins cette part de l'écart de sbires
 BACKS_MORE = 1               # retours en base de plus
 # Étape 2 : les morts en lane, avant 14:00
 FALLS = 2
@@ -39,7 +40,7 @@ class Lane(Role):
     #: « le mid d'en face » : tous les textes s'en servent quand le nom du champion manque
     FARM = "farm_all"
     THINGS = "sbires"
-    STORY_AFTER = {"ganks_sans": "Ensuite, des départs sans élimination", "camps": "Beaucoup moins de sbires que {foe} ensuite"}
+    STORY_AFTER = {"ganks_sans": "Ensuite, des départs sans élimination", "camps": "Beaucoup moins de sbires {que} ensuite"}
     STORY_TURN = {"camps": "Puis tes vagues passent sans toi.", "ganks_sans": "Puis des départs sans élimination."}
     ELSEWHERE = "Presque toutes sont déjà comptées plus haut : en lane, après un avantage ou avant un objectif."
     LADDER = (
@@ -166,12 +167,15 @@ class Lane(Role):
                  "behind": ratio <= -FARM_GAP and -gap >= least, "ahead": ratio >= FARM_GAP and gap >= least, "exact": exact}
         if facts["behind"]:
             less = bool(facts["there"] and there[1] - there[0] >= THERE_LESS - 1e-9)
+            # Ce que ce temps en moins a pu coûter, au rythme de l'autre quand il est en lane.
+            facts["away"] = round(pair[1] * (there[1] - there[0]) / there[1]) if less else 0
+            less = less and facts["away"] >= THERE_SHARE * -gap
             counts = {"mort": len(falls) if len(falls) >= FALLS and len(falls) > (foes or 0) else 0,
                       "decale": len(lost) if len(lost) >= TIMES else 0,
                       "base": backs[0] if facts["backs"] and less and backs[0] - backs[1] >= BACKS_MORE else 0,
                       # Moins de temps en lane, sans que l'une des raisons d'au-dessus l'explique à elle seule.
                       "absent": 0.5 if less else 0,
-                      # Autant de temps en lane que l'autre, et moins de sbires : ils étaient là, tu ne les as pas eus.
+                      # Autant de temps en lane que l'autre, ou presque, et moins de sbires : ils étaient là, tu ne les as pas eus.
                       "rates": 0.5 if facts["there"] and not less else 0}
             proven = _top(counts, self.CONSEILS["farm"])
             events = [self._fall(r, ("mort", "absent")) for r in falls] + [
@@ -248,8 +252,11 @@ class Lane(Role):
                     "decale": "%d départs sans élimination te coûtent chacun environ une vague." % f["n"],
                     "base": "Tu rentres %d fois en base avant 14:00, contre %s." % tuple(f["backs"]) if f["backs"] else "",
                     "absent": "Tu passes moins de temps dans ta lane : %s, contre %s." % tuple(map(share, f["there"])) if f["there"] else "",
-                    "rates": "Tu passes autant de temps en lane : ces sbires étaient à ta portée." if f["there"] and abs(f["there"][0] - f["there"][1]) < THERE_LESS
-                    else "Tu passes même plus de temps en lane (%s, contre %s)." % tuple(map(share, f["there"])) if f["there"] else ""}
+                    "rates": "" if not f["there"] else
+                    "Tu passes moins de temps en lane (%s, contre %s), mais ça n'explique qu'environ %s." % (
+                        *map(share, f["there"]), _pl(f["away"], "sbire", "sbires")) if f.get("away")
+                    else "Tu passes autant de temps en lane : ces sbires étaient à ta portée." if abs(f["there"][0] - f["there"][1]) < THERE_LESS
+                    else "Tu passes même plus de temps en lane (%s, contre %s)." % tuple(map(share, f["there"]))}
             return text + (" " + more[row["cause"]] if row["cause"] else "")
         if row["state"] == "tenu":
             return text
@@ -277,8 +284,9 @@ class Lane(Role):
         if row["state"] == "tenu":
             return "%s rapporte%s une élimination." % ("Tes %d départs" % f["all"] if f["paid"] == f["all"] else "%d de tes %d départs" % (
                 f["paid"], f["all"]), "nt" if f["paid"] > 1 else "")
-        return "%s sur %d rapporte%s une élimination." % (_pl(f["paid"], "départ", "départs") if f["paid"] else "Aucun départ", f["all"],
-                                                         "nt" if f["paid"] > 1 else "")
+        if not f["paid"]:
+            return "Aucun de tes %d départs ne rapporte une élimination." % f["all"]
+        return "%s sur %d rapporte%s une élimination." % (_pl(f["paid"], "départ", "départs"), f["all"], "nt" if f["paid"] > 1 else "")
 
     def _say_suivre(self, row: dict, f: dict, foe: str) -> str:
         if row["state"] == "rate":

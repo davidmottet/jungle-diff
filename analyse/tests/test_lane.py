@@ -121,6 +121,7 @@ def test_the_role_picks_its_module():
     ([50, 70, 80, 100, 0.8, 0.8, 2, 2], True, "rate", "rates"),                 # autant de temps en lane : ils étaient à portée
     ([50, 70, 80, 100, 0.6, 0.8, 2, 2], True, "rate", "absent"),
     ([50, 70, 80, 100, 0.6, 0.8, 4, 2], True, "rate", "base"),
+    ([40, 70, 60, 120, 0.74, 0.8, 4, 2], True, "rate", "rates"),                # 6 % de temps en moins : 9 sbires sur 60, pas la raison
     ([50, 70, 80, 100, None, 0.8, 2, 2], True, "rate", None),                   # on ne sait pas pourquoi : on ne le dit pas
     ([20, 29, 30, 39, 0.8, 0.8, 2, 2], True, "egal", None),                     # moins de 10 sbires
     ([50, 70, 80, 98, 0.8, 0.8, 2, 2], False, "egal", None),                    # compté de 10 en 10 : trop peu pour conclure
@@ -268,6 +269,20 @@ def test_the_style_page_reads_the_role_you_play_most(played, jungler):
     other = style.report(rows, role="jungle")
     assert len(other["games"]) == 1 and [s["id"] for s in other["axes"]["ladder"]] == list(JUNGLE.STEPS)
     assert len(style.report(rows, role="all")["games"]) == 4 and style.report(rows, role="n'importe quoi")["filters"]["role"] == "middle"
+
+
+def test_time_away_is_only_a_reason_when_it_weighs():
+    f = lambda there: MID.states(mes(farm=[40, 70, 60, 120, there, 0.8, 2, 2]), digest(mes(farm=[40, 70, 60, 120, there, 0.8, 2, 2])))["farm"]      # noqa: E731
+    say = lambda r: MID.say("farm", r, "Lux")                                                                          # noqa: E731
+    assert "n'explique qu'environ 9 sbires." in say(f(0.74)) and "autant de temps" in say(f(0.8)) and "même plus" in say(f(0.9))
+
+
+def test_two_deaths_out_of_seventeen_are_not_a_reason():
+    """Une raison vue deux fois ne fait pas le titre quand elle laisse de côté presque toutes les morts."""
+    rows = lambda n: [[300.0 * k, "mid", int(k < 3), 0, 0] for k in range(1, n + 1)]                                       # noqa: E731
+    cause = lambda n: MID.states(mes(falls=[], foe_falls=[0]), digest(mes(falls=[], foe_falls=[0]), deaths=rows(n), axes={             # noqa: E731
+        "survival": [n, 3]}))["vie"]["cause"]
+    assert cause(8) == "seul" and cause(9) is None
 
 
 def test_a_cause_read_in_the_numbers_needs_no_dated_fact():

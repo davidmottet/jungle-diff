@@ -467,6 +467,8 @@ Non. Pour un dragon perdu, le conseil change selon que tu attendais de réappara
 
 Une raison n'est donnée que si un fait daté la montre. Sinon la page garde le constat, et le conseil est écrit « À essayer ».
 
+Pour tes morts, il en faut au moins 2 pour la même raison, et au moins une sur 4.
+
 Rien à travailler ? L'axe est la première étape à égalité. Si tout est tenu, ou qu'il ne reste qu'un passage de l'autre jungler derrière toi, la page dit « Réussi cette fois » et donne de quoi aller plus haut.
 
 ### Comment l'axe change-t-il d'une partie à l'autre ?
@@ -594,6 +596,8 @@ Avec le relevé minute par minute gardé par le client du jeu. Il compte aussi l
 Sans lui, il reste les données du replay, qui ne montent que de 10 en 10. Un écart ne compte alors qu'à partir de 20.
 
 Le jeu ne dit ni quels sbires tu rates, ni où en est la vague. La page ne le devine pas : si tu passes autant de temps en lane que l'autre avec moins de sbires, elle dit seulement qu'ils étaient à ta portée.
+
+Si tu y passes moins de temps, elle calcule combien de sbires ce temps représente, au rythme de l'autre. C'est donné comme la raison seulement si ça explique au moins 33 % de l'écart.
 
 ### Quand es-tu « en lane » ?
 

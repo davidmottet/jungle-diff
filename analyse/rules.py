@@ -515,6 +515,7 @@ def _ladder() -> dict:
             "retard, en moins grand nombre, ou en place.",
             "Une raison n'est donnée que si un fait daté la montre. Sinon la page garde le constat, et le conseil est écrit « À "
             "essayer ».",
+            "Pour tes morts, il en faut au moins %d pour la même raison, et au moins une sur %d." % (K.TIMES, round(1 / K.DEATHS_SHARE)),
             "Rien à travailler ? L'axe est la première étape à égalité. Si tout est tenu, ou qu'il ne reste qu'un passage de l'autre "
             "jungler derrière toi, la page dit « Réussi cette fois » et donne de quoi aller plus haut."]},
         {"q": "Comment l'axe change-t-il d'une partie à l'autre ?", "a": [
@@ -568,7 +569,9 @@ def _lane() -> dict:
             "Avec le relevé minute par minute gardé par le client du jeu. Il compte aussi les monstres de la jungle.",
             "Sans lui, il reste les données du replay, qui ne montent que de 10 en 10. Un écart ne compte alors qu'à partir de %d." % L.FARM_ROUGH,
             "Le jeu ne dit ni quels sbires tu rates, ni où en est la vague. La page ne le devine pas : si tu passes autant de temps en lane que "
-            "l'autre avec moins de sbires, elle dit seulement qu'ils étaient à ta portée."]},
+            "l'autre avec moins de sbires, elle dit seulement qu'ils étaient à ta portée.",
+            "Si tu y passes moins de temps, elle calcule combien de sbires ce temps représente, au rythme de l'autre. C'est donné comme la raison "
+            "seulement si ça explique au moins %s de l'écart." % _pct(L.THERE_SHARE)]},
         {"q": "Quand es-tu « en lane » ?", "a": [
             "Quand ton icône est à moins de %s du milieu de la lane, en vie et hors de la base, entre %s et %s." % (_u(M.WIDE), fmt_time(M.START), until),
             "Une mort est « après la rivière » à partir d'environ %s au-delà du milieu." % _u(M.FORWARD)]},

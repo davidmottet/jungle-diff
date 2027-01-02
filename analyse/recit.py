@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from . import roles, saison
 from .geo import fmt_time
-from .story import _join, _pl, _po
+from .story import _join, _pl, _po, _que
 
 VERSION = 1
 MOST = 10                    # écrans au plus : la story se lit entre deux parties
@@ -133,12 +133,13 @@ class _Story:
             took = [x["text"] for x in r["took"] if x["kind"] != "kill"][:2] or [x["text"] for x in r["took"]][:1]
             end = "cet avantage est creusé." if r["verdict"] == "creuse" else "tu gardes cet avantage."
             fell = "À %s, tu meurs. " % fmt_time(dead["t"]) if dead and dead["t"] - r["t1"] <= SAME_TIME else fell     # juste après : on la dit
-            return fell + ("%s : %s" % (_cap(_join([t.split(", environ")[0] for t in took])), end) if took else _cap(end))
+            return fell + ("%s : %s" % (_cap(_join(list(dict.fromkeys(t.split(", environ")[0] for t in took)))), end) if took else _cap(end))
         if cause in ("mort", "mort_or") and dead:
             return "%sÀ %s, %s : cet avantage est rendu." % (fell, fmt_time(dead["t"]), dead["text"])
         waits = r["camps"]["up"] or 0
         said = {"rien_pris": "Ni objectif ni tourelle derrière", "objectif_contre": "L'autre équipe prend un objectif loin de toi",
-                "equipe": "Pendant ce temps, ton équipe recule"}.get(cause or "") or self.role.STORY_AFTER.get(cause or "", "").format(foe=self.foe)
+                "equipe": "Pendant ce temps, ton équipe recule"}.get(cause or "") or self.role.STORY_AFTER.get(cause or "", "").format(
+                    foe=self.foe, que=_que(self.foe))
         if cause == "camps" and waits >= 2:
             said = "Pendant ce temps, %d de tes camps attendent" % waits
         return "%s : cet avantage est rendu." % said if said else \
@@ -159,7 +160,7 @@ class _Story:
             cs, dead = f["cs"], f["deaths"]
             title = dict(self.role.STORY_TURN, mort="Puis tu tombes.", mort_or="Puis tu tombes, l'or en poche.").get(
                 f["cause"] or "", "Puis l'avance s'en va.")
-            text = "%s %s contre %s. " % (cs["me"], self.role.THINGS, cs["rival"]) if cs and cs["me"] < cs["rival"] else ""
+            text = "%s %s contre %s. " % (cs["me"] or "Aucun", self.role.THINGS if cs["me"] > 1 else self.role.THINGS[:-1], cs["rival"]) if cs and cs["me"] < cs["rival"] else ""
             kept = f["gold1"] / f["gold0"]
             gone = "l'avance disparaît" if kept < GONE else "presque toute l'avance s'en va" if kept <= NEARLY else "l'avance fond de moitié"
             text += "%s, et %s." % (_cap(_pl(dead, "mort", "morts")), gone) if dead else "%s, sans une seule mort." % _cap(gone)

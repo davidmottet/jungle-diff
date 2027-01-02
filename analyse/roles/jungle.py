@@ -223,7 +223,7 @@ class Jungle(Role):
     OTHER = {"pister": "meme_cote"}              # « ganks » renvoie déjà à « pister » : pas deux fois le même conseil
     UNSEEN_OF = {"clear": "premier tour"}
     MONSTERS = "Monstres"
-    STORY_AFTER = {"ganks_sans": "Ensuite, des ganks sans élimination", "camps": "Moins de monstres que {foe} ensuite",
+    STORY_AFTER = {"ganks_sans": "Ensuite, des ganks sans élimination", "camps": "Moins de monstres {que} ensuite",
                    "creux": "Ensuite, du temps sans camp ni combat"}
     STORY_TURN = {"camps": "Puis tes camps attendent.", "ganks_sans": "Puis des ganks sans élimination."}
     SILENT = {
