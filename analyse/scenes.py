@@ -29,7 +29,7 @@ def build(analysis: dict, tracks: dict | None, team: str | None = None) -> dict:
     a = analysis if isinstance(analysis, dict) else {}
     me = a.get("me") if isinstance(a.get("me"), dict) else {}
     s = _Scenes(a, tracks if isinstance(tracks, dict) else {}, team or me.get("team") or "blue")
-    for family in (s.clear, s.ganks, s.behind, s.left, s.objectives, s.deaths, s.idle, s.backs, s.waits, s.invasions, s.advantages, s.peak, s.moments):
+    for family in (s.clear, s.ganks, s.behind, s.left, s.cover, s.objectives, s.deaths, s.idle, s.backs, s.waits, s.invasions, s.advantages, s.peak, s.moments):
         try:
             family()
         except BROKEN:                             # bloc absent ou d'une autre forme : ses scènes manquent, pas les autres
@@ -159,9 +159,10 @@ class _Scenes:
                 continue
             good, stay, cost = g["result"] in ("elimination", "assistance"), g["t1"] - g["t0"], g["cost"] or 0
             self.add("g%d" % g["id"], "depart", g["t0"], "Départ %s, %s" % (LANE_AT.get(g["lane"], "hors de ta lane"), RESULT[g["result"]]), [
+                "Ton ADC tombe dans la lane pendant ce temps." if g["mate"] and self.role.role == "UTILITY" else None,
                 "Autour de ce départ, tu prends %s de moins %s." % (_pl(cost, "sbire", "sbires"), _que(self.foe)) if cost >= ROAM_COST else None,
                 "Environ %d s hors de ta lane." % stay if stay > 25 else None],
-                "good" if good else "bad" if g["result"] == "mort" or cost >= ROAM_COST else "even",
+                "good" if good else "bad" if g["result"] == "mort" or cost >= ROAM_COST or (g["mate"] and self.role.role == "UTILITY") else "even",
                 1.2 if good or g["result"] == "mort" else 0.8 + min(0.6, max(0, cost) / 20.0), ("decale",), self.tab["decale"],
                 t1=max(g["t0"] + AFTER, g["t1"]))
 
@@ -176,6 +177,14 @@ class _Scenes:
                 "Sa lane est vide depuis environ %d s." % r["gone"] if (r["gone"] or 0) >= 10 else None,
                 {"reste": "Tu es dans ta lane.", "base": "Tu es en base."}.get(r["case"], "Tu es ailleurs.")],
                 "bad", 1.1, ("suivre",), self.tab["suivre"], t0=r["t"] - max(30.0, (r["gone"] or 0) + 15.0))
+
+    def cover(self) -> None:
+        """Le support : son ADC tombe dans la lane pendant qu'il est loin, sans rien prendre ailleurs."""
+        for i, r in enumerate((self.m.get("cover") or {}).get("me") or []):
+            if r["case"] == "loin":
+                self.add("k%d" % i, "couvre", r["t"], "Ton ADC tombe, tu es loin", [
+                    "%s tombe dans la lane." % cap(self.names.get(self.m["mate"]) or "ton ADC"),
+                    "Rien n'est pris de ton côté dans les 30 secondes autour."], "bad", 1.3, ("adc",), self.tab["adc"], t0=r["t"] - 30.0)
 
     def behind(self) -> None:
         for b in self.m["behind"]:
@@ -208,7 +217,7 @@ class _Scenes:
             gold, fall = d.get("gold"), falls.get(round(d["t"]))
             self.add("d%d" % i, "mort", d["t"], "Tu meurs à %s" % fmt_time(d["t"]), [
                 {"jungler": "Dans ta lane : leur jungler est là.", "autre": "Dans ta lane : quelqu'un arrive d'ailleurs.",
-                 "duel": "Dans ta lane, en duel contre %s." % self.foe}.get(fall["by"], "Dans ta lane.") if fall else
+                 "duel": "Dans ta lane, en duel contre %s." % self.foe, "duo": "Dans ta lane, contre le duo d'en face."}.get(fall["by"], "Dans ta lane.") if fall else
                 "Aucun allié à côté de toi." if d.get("alone") else None,
                 "Tu es après la rivière." if fall and fall["forward"] else None,
                 "C'est sous leur tourelle." if d.get("tower") else None,

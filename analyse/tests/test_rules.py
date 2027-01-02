@@ -5,7 +5,7 @@ import json
 import re
 
 from analyse import avance, axes, economy, jungle, lineup, rules, scoreboard, story, style
-from analyse.roles import JUNGLE, MID, commun, jungle as role_jungle, lane as role_lane
+from analyse.roles import ALL, JUNGLE, commun, jungle as role_jungle, lane as role_lane
 from test_longgame import BAD_TEXT, strings
 
 
@@ -54,8 +54,8 @@ def test_changing_a_threshold_changes_the_page(monkeypatch):
 def test_the_seven_steps_are_all_explained_with_their_sources():
     text = _section("echelle")
     assert all("%d. %s" % (JUNGLE.NUMBER[s], JUNGLE.NAME[s]) in text for s in JUNGLE.STEPS)
-    mid = _section("lane")
-    assert all("%d. %s" % (MID.NUMBER[s], MID.NAME[s]) in mid for s in MID.STEPS) and "http" not in mid
+    lanes = _section("lane")
+    assert all("%d. %s" % (R.NUMBER[s], R.NAME[s]) in lanes for R in ALL if R is not JUNGLE for s in R.STEPS) and "http" not in lanes
     told = _section("conseils")
     assert all(name in told for name in ("Fogbreak", "PerryJG", "Rift Kingdom", "eXyu", "MrBridge", "Wiki officiel"))
     assert "http" not in told and "%" not in told and "www" not in told      # leur nom seulement : ni adresse, ni chiffre

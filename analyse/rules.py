@@ -6,7 +6,7 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 from __future__ import annotations
 
 from . import avance, axes, brief, duo, economy, invasion, jungle, lane, lineup, mesures, recit, run, saison, scoreboard, story, style
-from .roles import JUNGLE, MID, commun as K, jungle as role_jungle, lane as role_lane
+from .roles import ADC, JUNGLE, MID, SUPPORT, TOP, adc as role_adc, commun as K, jungle as role_jungle, lane as role_lane, support as role_support
 from .geo import fmt_time, load_camps
 
 SP = "\u202f"
@@ -51,9 +51,8 @@ def _identity() -> dict:
             "Tout le débrief est refait de son point de vue : conclusion, bilan, moments clés.",
             "Ton dernier choix devient le pseudo retenu pour les prochaines captures."]},
         {"q": "Et si je n'ai pas joué jungle ?", "a": [
-            "La conclusion, le bilan et les moments clés te suivent, toi. Au mid, tu as aussi tes propres étapes et un onglet « Ta "
-            "lane ». L'onglet de la jungle suit le jungler de ton équipe.",
-            "Pour le top, l'ADC et le support, les étapes n'existent pas encore."]}]}
+            "La conclusion, le bilan et les moments clés te suivent, toi. Au top, au mid, en ADC et en support, tu as aussi "
+            "tes propres étapes et un onglet « Ta lane ». L'onglet de la jungle suit le jungler de ton équipe."]}]}
 
 
 def _sources() -> dict:
@@ -550,21 +549,33 @@ def _ladder() -> dict:
 
 
 def _lane() -> dict:
-    L, M = role_lane, lane
+    L, M, B, V = role_lane, lane, role_adc, role_support
     until = fmt_time(jungle.EARLY_END)
     rules = {
-        "farm": ("Au moins %s de sbires en moins que lui à %s, et au moins %d" % (_pct(L.FARM_GAP), until, L.FARM_LEAST), "Autant en plus"),
-        "lane": ("Au moins %d morts dans ta lane avant %s, et plus que lui" % (L.FALLS, until), "Aucune, ou moins que lui"),
+        "farm": ("Au moins %s de sbires en moins à %s, et au moins %d" % (_pct(L.FARM_GAP), until, L.FARM_LEAST), "Autant en plus"),
+        "lane": ("Au moins %d morts dans ta lane avant %s, et plus qu'en face" % (L.FALLS, until), "Aucune, ou moins qu'en face"),
         "decale": ("Au moins %d départs sans élimination ou où tu meurs, et %s de tes départs" % (L.ROAMS_LEAST, _pct(L.ROAMS_BAD)),
                    "Au moins %d départs, la moitié paye" % L.ROAMS_LEAST),
-        "vie": ("Au moins %d morts de plus que lui, et plus de %d" % (K.DEATHS_GAP, K.DEATHS_FEW), "%d de moins, et moins de %d" % (K.DEATHS_GAP, K.DEATHS_MANY)),
+        "vie": ("Au moins %d morts de plus qu'en face, et plus de %d" % (K.DEATHS_GAP, K.DEATHS_FEW), "%d de moins, et moins de %d" % (K.DEATHS_GAP, K.DEATHS_MANY)),
         "avance": ("Comme en jungle, avec les sbires à la place des camps", "Comme en jungle"),
         "objectif": ("Comme en jungle", "Comme en jungle"),
-        "suivre": ("%d fois, il quitte la lane, un de tes alliés tombe et tu n'y es pas" % L.LEFT_REPEAT, "Ça n'arrive jamais")}
-    return {"id": "lane", "title": "Si tu joues au mid", "items": [
-        {"q": "Quelles sont les sept étapes du mid ?", "a": [
-            _table(["Étape", "À travailler", "Tenue"], [["%d. %s" % (MID.NUMBER[s], MID.NAME[s]), *rules[s]] for s in MID.STEPS]),
-            "Tu es comparé au mid d'en face, dans la même partie. Le choix de l'axe et son suivi sont les mêmes qu'en jungle."]},
+        "suivre": ("%d fois, la lane se vide en face, un de tes alliés tombe et tu n'y es pas" % L.LEFT_REPEAT, "Ça n'arrive jamais"),
+        "poids": ("Au moins %s de dégâts en moins pour 1\u202f000 po gagnés" % _pct(1 - B.HITS_LESS), "Au moins %s de plus" % _pct(B.HITS_MORE - 1)),
+        "adc": ("%d fois, ton ADC tombe dans la lane avant %s pendant que tu es loin, et plus souvent qu'en face" % (V.ALONE, until), "Ça n'arrive jamais"),
+        "vision": ("Un score de vision plus bas d'au moins %s, et d'au moins %d points" % (_pct(V.VISION_GAP), V.VISION_LEAST), "Autant en plus")}
+    steps = lambda R: _table(["Étape", "À travailler", "Tenue"], [["%d. %s" % (R.NUMBER[s], R.NAME[s]), *rules[s]] for s in R.STEPS])      # noqa: E731
+    return {"id": "lane", "title": "Si tu joues en lane : top, mid, ADC ou support", "items": [
+        {"q": "Quelles sont les étapes du mid ?", "a": [
+            steps(MID), "Tu es comparé au mid d'en face, dans la même partie. Le choix de l'axe et son suivi sont les mêmes qu'en jungle."]},
+        {"q": "Et celles du top ?", "a": [
+            steps(TOP), "Les mesures sont celles du mid, les conseils sont ceux du top. Un dragon joué loin de toi avant %s ne t'est pas reproché : il "
+            "est à l'autre bout de la carte." % until]},
+        {"q": "Et celles de l'ADC ?", "a": [
+            steps(ADC), "Une lane à deux contre deux : quand une mort vient du duo d'en face, l'appli le dit, sans choisir entre les deux.",
+            "Les larves et le héraut joués loin de toi avant %s ne te sont pas reprochés." % until]},
+        {"q": "Et celles du support ?", "a": [
+            steps(SUPPORT), "Tu n'as pas de sbires à prendre : l'appli ne compare jamais ceux d'un support.",
+            "Les larves et le héraut joués loin de toi avant %s ne te sont pas reprochés." % until]},
         {"q": "Comment tes sbires sont-ils comptés ?", "a": [
             "Avec le relevé minute par minute gardé par le client du jeu. Il compte aussi les monstres de la jungle.",
             "Sans lui, il reste les données du replay, qui ne montent que de 10 en 10. Un écart ne compte alors qu'à partir de %d." % L.FARM_ROUGH,
@@ -578,11 +589,24 @@ def _lane() -> dict:
         {"q": "Qu'est-ce qu'un départ ?", "a": [
             "Au moins %d s hors de ta lane, près d'un adversaire d'une autre lane (%s) ou avec une élimination au bout." % (M.AWAY_LEAST, _u(M.NEAR)),
             "Un départ pour un dragon, des larves ou un héraut ne compte pas ici : il se juge avec les objectifs.",
-            "« Une vague perdue » veut dire au moins %d sbires d'écart de plus avec l'autre mid, autour du départ. C'est mesuré à la minute "
-            "près, et seulement avec le relevé du client." % L.ROAM_COST]},
-        {"q": "D'où viennent les conseils du mid ?", "a": [
-            "Des mêmes idées que plusieurs guides connus (Mobalytics, Dignitas, Dodge.gg) : pousser sa vague avant de partir, choisir la vague "
-            "avec le canon, signaler un départ plutôt que suivre à l'aveugle. Les seuils et l'ordre des étapes sont les nôtres."]}]}
+            "« Une vague perdue » veut dire au moins %d sbires d'écart de plus avec la personne d'en face, autour du départ. C'est mesuré à la minute "
+            "près, et seulement avec le relevé du client." % L.ROAM_COST,
+            "Pour un support, l'appli regarde à la place si son ADC tombe dans la lane pendant ce temps."]},
+        {"q": "ADC : comment tes dégâts sont-ils comparés ?", "a": [
+            "Avec plus d'or, on fait plus de dégâts. L'appli compare donc les dégâts pour 1\u202f000 po gagnés, sur toute la partie.",
+            "Certains champions en font moins que d'autres par nature, surtout ceux qui aident leur équipe autrement. Regarde donc si ça revient "
+            "d'une partie à l'autre, plutôt qu'une seule fois."]},
+        {"q": "Support : quand ton ADC tombe « sans toi » ?", "a": [
+            "Quand ton icône est vue à au moins %s de lui, et que rien ne l'explique. Ne comptent pas :" % _u(duo.APART),
+            {"list": ["tu attends de réapparaître, ou tu es en base",
+                      "tu en reviens depuis moins de %s s" % _n(duo.BACK_FROM_BASE),
+                      "tu aides à une élimination ou à un objectif dans les 30 s autour",
+                      "ta position n'est pas lue sur la minimap"]},
+            "Ce n'est pas la preuve d'une faute : l'ADC a pu rester trop loin devant. C'est un passage à revoir."]},
+        {"q": "D'où viennent ces conseils ?", "a": [
+            "Des mêmes idées que plusieurs guides connus (Mobalytics, Dignitas, Dodge.gg, WeCoach, games.gg) : pousser sa vague avant de partir ou de "
+            "rentrer, signaler un départ plutôt que suivre à l'aveugle, pousser à l'opposé de l'objectif au top, taper la personne la plus proche en "
+            "ADC, garder une balise de contrôle sur la carte en support. Les seuils et l'ordre des étapes sont les nôtres."]}]}
 
 
 def _level() -> dict:
@@ -651,7 +675,7 @@ def _style() -> dict:
                 "Celles où tu as dit quel joueur tu es, et qui durent au moins %d minutes." % (S.MIN_LENGTH // 60),
                 "Une partie capturée deux fois ne compte qu'une fois, avec sa dernière capture.",
                 "Une partie analysée avec une ancienne version ne compte pas tant que tu n'as pas relancé son analyse.",
-                "Par défaut, seules comptent les parties du rôle que tu joues le plus, jungle ou mid. Avec « Tous les rôles », les constats propres à la "
+                "Par défaut, seules comptent les parties du rôle que tu joues le plus. Avec « Tous les rôles », les constats propres à la "
                 "jungle (clear, passages en lane, camps) ne regardent toujours que celles-là."]},
             "Attention : si tu te désignes comme quelqu'un d'autre dans un débrief, cette partie compte comme la tienne.",
             "Sous %d parties, l'appli montre tes chiffres mais ne parle pas de style : c'est trop peu." % S.MIN_GAMES]},

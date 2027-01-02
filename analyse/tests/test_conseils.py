@@ -45,7 +45,7 @@ def tables(role) -> list[str]:
 
 @pytest.mark.parametrize("role", ALL, ids=lambda r: r.role)
 def test_tables_are_complete_and_readable(role):
-    assert len(role.STEPS) == 7
+    assert len(role.STEPS) == (6 if role.role == "BOTTOM" else 7)
     assert set(role.CONSEILS) == set(role.STEPS) == set(role.TITLES) == set(role.GENERAL)
     for step, causes in role.CONSEILS.items():
         assert set(causes) | {None} == set(role.TITLES[step])

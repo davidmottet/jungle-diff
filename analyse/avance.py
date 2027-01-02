@@ -176,7 +176,7 @@ def _facts(ctx: Ctx, m: dict, j: dict, up: dict, t0: float, t1: float) -> dict:
             left.append({"t": round(k["t"]), "kind": "rival", "text": "%s participe à une élimination" % ctx.label[rival]})
     return {"took": sorted(took, key=lambda r: r["t"]), "left": sorted(left, key=lambda r: r["t"]), "camps": camps, "paid": paid,
             "deaths": deaths, "dry": dry, "idle": idle, "waiting": waiting,
-            "cs": {"me": _farm(ctx, me, t0, t1, m.get("count") or _COUNT), "rival": _farm(ctx, rival, t0, t1, m.get("count") or _COUNT)}}
+            "cs": {"me": _farm(ctx, me, t0, t1, m.get("count", _COUNT)), "rival": _farm(ctx, rival, t0, t1, m.get("count", _COUNT))}}
 
 
 def _slow_farm(cs: dict) -> bool:
@@ -316,7 +316,7 @@ def _team(ctx: Ctx, m: dict, j: dict, up: dict, moments: list[dict]) -> dict:
            "counts": {"all": 0, "creuse": 0, "garde": 0, "rendu": 0, "inconnu": 0}}
     if lead:
         ts, team = ctx.minutes["t"], ctx.team_of[me]
-        cs = ctx.minutes.get(m.get("count") or _COUNT) or {}
+        cs = ctx.minutes.get(m.get("count", _COUNT)) or {}
         out["series"] = {"t": [round(t) for t in ts], "gold": lead, "team": [round(ctx.team_gold_diff(team, t) or 0) for t in ts],
                          "cs": [int(a - b) for a, b in zip(cs[me], cs[rival])] if me in cs and rival in cs else None}
         out["phases"], out["peak"] = _phases(ts, lead), _peak(ctx, m, lead)
@@ -342,7 +342,7 @@ def build(ctx: Ctx, measures: dict, jungle_teams: dict, told: dict | None) -> di
         for team, m in measures["teams"].items()}}
 
 
-def build_lane(ctx: Ctx, teams: dict, told: dict | None, farm_label: str) -> dict:
-    """La même chose pour une lane. `teams` : les fiches de `lane.py`, par équipe."""
+def build_lane(ctx: Ctx, teams: dict, told: dict | None, farm_label: str, count: str | None = "cs") -> dict:
+    """La même chose pour une lane. `teams` : les fiches de `lane.py`, par équipe. `count` : ce qui se farme, None pour un support."""
     moments = (told or {}).get("moments") or []
-    return {"v": VERSION, "teams": {team: _team(ctx, dict(m, count="cs", farm_label=farm_label), {}, {}, moments) for team, m in teams.items()}}
+    return {"v": VERSION, "teams": {team: _team(ctx, dict(m, count=count or "", farm_label=farm_label), {}, {}, moments) for team, m in teams.items()}}

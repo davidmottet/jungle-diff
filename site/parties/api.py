@@ -250,7 +250,7 @@ def portrait(request, pk, champion):
 
 @require_GET
 def style_page(request):
-    """Le style de jeu, comme dans l'appli. Filtres : `?champion=X&role=jungle|middle|all` ; sans rôle, celui que tu joues le plus."""
+    """Le style de jeu, comme dans l'appli. Filtres : `?champion=X&role=jungle|top|middle|bottom|utility|all` ; sans rôle, celui que tu joues le plus."""
     champion = request.GET.get("champion", "")
     if champion and not _CHAMPION.fullmatch(champion):
         champion = ""

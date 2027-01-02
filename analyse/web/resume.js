@@ -95,7 +95,7 @@ JD.resume = (() => {
       fill("go", [id, ctx.story, ctx.detail], () => [
         ctx.detail ? h("a", {class: "button" + (ctx.story ? "" : " primary"), href: "#/d/" + id + "/avance", text: "Voir tout le détail"}) : null]);
       fill("more", [M.even, M.silent, B.note, M.jungle], () => [fold("À égalité", M.even), fold("Ce qu'on n'a pas pu mesurer", M.silent),
-        M.jungle || M.why ? null : h("p", {class: "small muted", text: "Les axes de travail n'existent que pour la jungle et le mid, pour l'instant."}),
+        M.jungle || M.why ? null : h("p", {class: "small muted", text: "Ton rôle n'est pas connu dans cette partie : il n'y a pas d'axe de travail."}),
         B.note ? h("p", {class: "small muted", text: B.note}) : null]);
       put(S.who, ctx.who);
       if (stage && stage !== told.stage) said.textContent = told.stage === "complet" ? "Le résumé complet est affiché." : "Le premier jet est affiché.";
@@ -187,7 +187,7 @@ JD.resume = (() => {
       });
       return [h("h2", {text: "Où tu en es"}), row.length ? h("ol", {class: "rs-ladder"}, ...row) : null,
         ...M.progress.map(t => h("p", {text: tidy(t)})),
-        row.length ? h("details", {class: "rs-all"}, h("summary", {text: "Voir les sept étapes"}), h("ol", {}, ...M.ladder.map(q => h("li", {},
+        row.length ? h("details", {class: "rs-all"}, h("summary", {text: "Voir toutes les étapes"}), h("ol", {}, ...M.ladder.map(q => h("li", {},
           h("strong", {text: q.name}), " : " + (STATES[q.state] || STATES.non_mesure)[0].toLowerCase() + (q.text ? ", " + q.text : "") + "."))), ruleLink("echelle", "Pourquoi cet ordre ?")) : null];
     }
     function fold(title, rows) {

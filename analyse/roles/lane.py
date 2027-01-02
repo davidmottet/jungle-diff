@@ -32,11 +32,14 @@ ROAM_LONG = 45               # secondes
 LEFT_REPEAT = 2
 _T = (0, 36000)
 LANES = ("top", "mid", "bot")
-FALL_BY = ("jungler", "autre", "duel", "sbires")
+FALL_BY = ("jungler", "autre", "duel", "duo", "sbires")
 LEFT_CASES = ("reste", "ailleurs", "base", "sur_place", "mort", "inconnu")
 
 
 class Lane(Role):
+    #: les objectifs à l'autre bout de la carte pendant la lane : avant 14:00, en être loin est normal
+    OPPOSITE: tuple = ()
+    DUEL = " %d fois, {foe} te bat en duel."
     #: « le mid d'en face » : tous les textes s'en servent quand le nom du champion manque
     FARM = "farm_all"
     THINGS = "sbires"
@@ -80,7 +83,8 @@ class Lane(Role):
     }
     MANY = {
         "falls": (12, [_T, FALL_BY, (0, 1), (0, 1e5)], 3),
-        "roams": (16, [_T, LANES, ("elimination", "assistance", "echange", "mort", "sans"), (-200, 200), _T], 1),
+        # … et au bot, l'autre moitié du duo est-elle tombée pendant ce temps ?
+        "roams": (16, [_T, LANES, ("elimination", "assistance", "echange", "mort", "sans"), (-200, 200), _T, (0, 1)], 1),
         "left": (12, [_T, LEFT_CASES, LANES, _T], 2),
         "deaths": (24, [_T, (0, 1e5)], 1),
         "obj": (14, [_T, saison.kinds(), (0, 2), ("place", "retard", "loin", "mort", "inconnu"), (0, 5), (0, 5), _T], 4),
@@ -129,7 +133,7 @@ class Lane(Role):
                      m["there"]["me"], m["there"]["rival"], len(early), m["rival_backs"] if m["rival"] else None],
             "foe_falls": [None if falls["rival"] is None else len(falls["rival"])],
             "falls": [[d["t"], d["by"], int(d["forward"]), d["gold"]] for d in falls["me"] or []][:12],
-            "roams": [[g["t0"], g["lane"], g["result"], g["cost"], round(g["t1"] - g["t0"])] for g in m["ganks"] or [] if not g["objective"]][:16],
+            "roams": [[g["t0"], g["lane"], g["result"], g["cost"], round(g["t1"] - g["t0"]), int(g["mate"])] for g in m["ganks"] or [] if not g["objective"]][:16],
             "left": [[r["t"], r["case"], r["lane"], r["gone"]] for r in m["left"] or []][:12],
             "deaths": [[d["t"], d["gold"]] for d in m["deaths"]][:24],
             "obj": [[o["t"], o["type"], 2 if o.get("shared") else int(o["ours"]), o["me"]["state"], o["alive"]["us"], o["alive"]["them"], o["me"]["died"]]
@@ -189,14 +193,15 @@ class Lane(Role):
 
     @staticmethod
     def _roam(r: list, why: tuple = ()) -> dict:
-        return {"t": r[0], "kind": "depart", "lane": r[1], "result": r[2], "cost": r[3], "dur": round(r[4] or 0), "weight": r[3] or 0, "why": why}
+        return {"t": r[0], "kind": "depart", "lane": r[1], "result": r[2], "cost": r[3], "dur": round(r[4] or 0), "mate": bool(_at(r, 5)),
+                "weight": r[3] or 0, "why": why}
 
     def _falls(self, mes: dict, d: dict, _done: dict) -> dict:
         foes = _at(mes.get("foe_falls"), 0)
         if self._stuck(mes) == "trop_court" or foes is None or not self._events_known(mes):
             return _mute("trop_court" if self._stuck(mes) == "trop_court" else "sans_evenements")
         rows = _rows(mes, "falls", 3)
-        label = lambda r: ("avance" if r[2] else "gank") if r[1] in ("jungler", "autre") else "duel"                     # noqa: E731
+        label = lambda r: ("avance" if r[2] else "gank") if r[1] in ("jungler", "autre") else "duel" if r[1] in ("duel", "duo") else "sbires"     # noqa: E731
         events = [self._fall(r, (label(r),)) for r in rows]
         facts = {"mine": len(rows), "theirs": foes}
         if len(rows) >= FALLS and len(rows) > foes:
@@ -216,13 +221,14 @@ class Lane(Role):
             return _mute("peu_de_departs")
         bad = [r for r in rows if r[2] in ("sans", "mort")]
         paid = sum(1 for r in rows if r[2] in ("elimination", "assistance"))
-        label = lambda r: tuple(c for c, ok in (("sbires", (r[3] or 0) >= ROAM_COST), ("mort", r[2] == "mort"),               # noqa: E731
-                                                ("long", r[2] == "sans" and (r[4] or 0) >= ROAM_LONG), ("inconnue", True)) if ok)
+        causes = self.CONSEILS["decale"]
+        label = lambda r: tuple(c for c, ok in (("adc", _at(r, 5)), ("sbires", (r[3] or 0) >= ROAM_COST), ("mort", r[2] == "mort"),          # noqa: E731
+                                                ("long", r[2] == "sans" and (r[4] or 0) >= ROAM_LONG), ("inconnue", True)) if ok and c in causes)
         events = [self._roam(r, label(r)) for r in bad]
         facts = {"all": len(rows), "bad": len(bad), "paid": paid, "cost": sum(max(0, r[3] or 0) for r in bad)}
         if len(bad) >= ROAMS_LEAST and len(bad) >= ROAMS_BAD * len(rows) - 1e-9:
-            counts = {c: n if n >= TIMES else 0 for c in self.CONSEILS["decale"] if c != "inconnue" for n in (sum(1 for r in bad if c in label(r)),)}
-            proven = _top(counts, self.CONSEILS["decale"])
+            counts = {c: n if n >= TIMES else 0 for c in causes if c != "inconnue" for n in (sum(1 for r in bad if c in label(r)),)}
+            proven = _top(counts, causes)
             return _row("rate", len(bad) / float(ROAMS_LEAST), proven[0] if proven else "inconnue", events, causes=proven or ["inconnue"],
                         **dict(facts, per=counts))
         return _row("tenu" if paid >= ROAMS_PAID * len(rows) - 1e-9 else "egal", events=events, **facts)
@@ -238,6 +244,12 @@ class Lane(Role):
         if len(stay) >= LEFT_REPEAT:
             return _row("rate", len(stay) / float(LEFT_REPEAT), "reste", events, **dict(facts, per={"reste": len(stay)}))
         return _row("egal" if stay else "tenu", events=events, **facts)
+
+    def _objective(self, mes: dict, d: dict, done: dict) -> dict:
+        """Comme pour tous, sauf les objectifs de l'autre côté de la carte pendant la lane : ils comptent pour l'équipe, pas contre toi."""
+        rows = [r[:3] + ["inconnu"] + r[4:] if r[1] in self.OPPOSITE and r[0] < EARLY_END and r[3] in ("loin", "retard") else r
+                for r in map(list, _rows(mes, "obj", 6))]
+        return super()._objective(dict(mes, obj=rows), d, done)
 
     def claimed(self, done: dict) -> list[float]:
         return [e["t"] for e in done["lane"]["events"]] if done["lane"]["state"] == "rate" else []
@@ -267,7 +279,7 @@ class Lane(Role):
         if row["state"] == "rate":
             more = {"gank": " %d fois, quelqu'un arrive d'ailleurs." % f["n"],
                     "avance": " %d fois, tu es de l'autre côté de la rivière quand quelqu'un arrive." % f["n"],
-                    "duel": " %d fois, %s te bat en duel." % (f["n"], foe)}.get(row["cause"] or "", "")
+                    "duel": self.DUEL.format(foe=foe) % f["n"]}.get(row["cause"] or "", "")
             return "Tu meurs %d fois dans ta lane avant 14:00, %s %s.%s" % (a, foe, _times(b), more)
         if not a and not b:
             return "Personne ne meurt dans ta lane avant 14:00."
@@ -278,7 +290,8 @@ class Lane(Role):
     def _say_decale(self, row: dict, f: dict, foe: str) -> str:
         if row["state"] == "rate":
             text = "%s finissent sans élimination." % ("Tes %d départs" % f["all"] if f["bad"] == f["all"] else "%d de tes %d départs" % (f["bad"], f["all"]))
-            more = {"sbires": " %d fois, tu y laisses au moins une vague d'écart." % f["n"], "mort": " %d fois, tu y meurs." % f["n"],
+            more = {"adc": " %d fois, ton ADC tombe dans la lane pendant ce temps." % f["n"],
+                    "sbires": " %d fois, tu y laisses au moins une vague d'écart." % f["n"], "mort": " %d fois, tu y meurs." % f["n"],
                     "long": " %d fois, tu restes au moins %d s hors de ta lane." % (f["n"], ROAM_LONG)}.get(row["cause"] or "", "")
             return text + more
         if row["state"] == "tenu":
@@ -301,13 +314,14 @@ class Lane(Role):
             return super().moment(e, foe)
         foe, at = self.foe_name(foe), fmt_time(e["t"])
         if kind == "chute":
-            who = {"jungler": "leur jungler est là", "autre": "quelqu'un arrive d'une autre lane", "duel": "en duel contre %s" % foe}.get(e["by"])
+            who = {"jungler": "leur jungler est là", "autre": "quelqu'un arrive d'une autre lane", "duel": "en duel contre %s" % foe,
+                   "duo": "contre le duo d'en face"}.get(e["by"])
             more = [x for x in (who, "tu es après la rivière" if e["forward"] else None,
                                 "environ %s po en poche" % _po(e["gold"]) if (e["gold"] or 0) >= avance.DEAD_GOLD else None) if x]
             return "%s, tu meurs dans ta lane%s." % (at, " : " + ", ".join(more[:2]) if more else "")
         where = LANE_AT.get(e.get("lane") or "", "hors de ta lane")
         if kind == "depart":
-            cost = ", %s de moins %s au retour" % (_pl(int(e["cost"]), "sbire", "sbires"), _que(foe)) if (e["cost"] or 0) >= ROAM_COST else \
+            cost = ", ton ADC tombe dans la lane" if e["mate"] else ", %s de moins %s au retour" % (_pl(int(e["cost"]), "sbire", "sbires"), _que(foe)) if (e["cost"] or 0) >= ROAM_COST else \
                 ", environ %d s hors de ta lane" % e["dur"] if e["dur"] >= ROAM_LONG else ""
             return "%s, départ %s : %s%s." % (at, where, RESULT.get(e["result"], ""), cost)
         you = {"reste": "tu es dans ta lane", "base": "tu es en base"}.get(e["case"], "tu es ailleurs")

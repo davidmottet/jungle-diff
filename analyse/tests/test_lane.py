@@ -113,7 +113,9 @@ def row(step: str, **more) -> dict:
 
 
 def test_the_role_picks_its_module():
-    assert roles.of(digest(mes())) is MID and roles.of({"role": "JUNGLE", "jungle": True}) is JUNGLE and roles.of({"role": "TOP"}) is None
+    assert roles.of(digest(mes())) is MID and roles.of({"role": "JUNGLE", "jungle": True}) is JUNGLE and roles.of({"role": "ARENA"}) is None
+    assert [r.role for r in roles.ALL] == ["JUNGLE", "TOP", "MIDDLE", "BOTTOM", "UTILITY"]
+    assert all(step in brief.OF_STEP for r in roles.ALL for step in r.STEPS)
 
 
 @pytest.mark.parametrize("farm,exact,state,cause", [

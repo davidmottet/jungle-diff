@@ -19,6 +19,8 @@ GENDERED = re.compile(r"\btu (?:es|étais|as été) (?:mort|morte|seul|seule|all
 BLAME = re.compile(r"la faute|à cause de ton|foir|nul\b|boulet|Garen|Ahri|Jinx|Thresh")
 
 
+UNKNOWN = ""                # une partie dont le fichier ne dit pas le rôle : aucun module ne la prend
+
 # ---------------------------------------------------------------- une partie analysée, écrite à la main
 def played(n: int = 100, win: bool | None = True, length: float = 1800.0, axes: dict | None = None, moments=None,
            gold=None, role: str = "JUNGLE", deaths=(), sector=None, exact: bool = True, **meta_more):
@@ -260,7 +262,7 @@ def test_in_the_jungle_the_work_comes_from_axes_alone(monkeypatch):
     report = style.report([{"id": d["id"], "digest": d} for d in history])["axes"]
     assert report["follow"]["id"] == axes.follow(WAITING)["id"] == "camps"
     assert axes.mains(WAITING)[-1]["id"] == "camps" and report["again"] == ["avant-5", "avant-4", "avant-3"]
-    top = payload(*played(role="TOP", status="done"), past(3, jungle=False, role="TOP"))["brief"]
+    top = payload(*played(role=UNKNOWN, status="done"), past(3, jungle=False, role=UNKNOWN))["brief"]
     assert top["goal"] and "step" not in top["goal"]
 
 
@@ -279,16 +281,16 @@ def test_the_goal_stays_until_there_is_a_reason():
 
 
 def test_the_previous_goal_is_followed():
-    top = {"jungle": False, "role": "TOP"}
+    top = {"jungle": False, "role": UNKNOWN}
     history = past(1, axes={"farm_all": [5.0, 8.0]}, **top)
     for farm, status, shown in (([8.5, 8.0], "tenu", "Tenu : 8,5 sbires par minute contre 8 en face."),
                                 ([4.5, 8.0], "rate", "Pas tenu."),      # le chiffre est déjà dans « Raté »
                                 (None, "inconnu", "Pas mesurable cette fois.")):
-        b = brief.build(*played(role="TOP", axes={"farm_all": farm}), history)
+        b = brief.build(*played(role=UNKNOWN, axes={"farm_all": farm}), history)
         check(b)
         assert (b["last"]["status"], b["last"]["text"]) == (status, shown) and b["goal"]["domain"] == "farm"
     held = past(1, axes={"farm_all": [5.0, 8.0]}, **top) + [dict(game(i, **top), id=str(i)) for i in (1, 2)]
-    b = brief.build(*played(role="TOP", axes={"kp": [0.2, 0.6]}), held)
+    b = brief.build(*played(role=UNKNOWN, axes={"kp": [0.2, 0.6]}), held)
     assert b["last"]["text"] == "Acquis : tenu 3 fois de suite."
     assert b["goal"]["domain"] == "presence" and b["goal"]["follow"] == "Nouvel objectif."
 
@@ -409,8 +411,8 @@ def test_the_only_measured_point_stays_the_goal_and_it_is_said():
 
 
 def test_a_goal_held_by_the_margin_is_said_so():
-    b = brief.build(*played(role="TOP", axes={"farm_all": [7.8, 8.0]}),
-                    past(1, axes={"farm_all": [5.0, 8.0]}, jungle=False, role="TOP"))
+    b = brief.build(*played(role=UNKNOWN, axes={"farm_all": [7.8, 8.0]}),
+                    past(1, axes={"farm_all": [5.0, 8.0]}, jungle=False, role=UNKNOWN))
     check(b)
     assert b["last"]["status"] == "tenu" and b["last"]["text"].startswith("Tenu, à peu de chose près")
 

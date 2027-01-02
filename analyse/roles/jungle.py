@@ -152,7 +152,7 @@ class Jungle(Role):
             "retard": ("Pars 60 secondes avant, même si un camp reste.",
                        "Fais tes derniers camps du côté où l'objectif va apparaître.",
                        "Sois à la rivière avant eux, et attends-les."),
-            "loin": ("Mets l'heure du prochain dragon dans ta tête : 5 minutes après le dernier.",
+            "loin": ("Après chaque objectif, mets l'heure du prochain dans ta tête.",
                      "Commence ta jungle loin de l'objectif, et finis-la juste à côté.",
                      "Trop loin pour arriver à temps ? Prends une tourelle ou des camps là où tu es."),
             "inferieur": ("À 4 contre 5, laisse l'objectif et prends des camps.",

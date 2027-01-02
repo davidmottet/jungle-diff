@@ -4,11 +4,14 @@ Ajouter un rôle : une classe qui part de `commun.Role`, dans son propre fichier
 """
 from __future__ import annotations
 
+from .adc import ADC
 from .commun import Role
 from .jungle import JUNGLE
 from .mid import MID
+from .support import SUPPORT
+from .top import TOP
 
-ALL: tuple[Role, ...] = (JUNGLE, MID)
+ALL: tuple[Role, ...] = (JUNGLE, TOP, MID, ADC, SUPPORT)          # sans partie, ou à égalité, le premier
 DEFAULT: Role = JUNGLE           # quand rien ne dit le rôle : le site est né pour la jungle
 
 

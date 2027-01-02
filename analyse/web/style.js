@@ -3,7 +3,8 @@
 // reprend les fonctions (h, s, put, api, fmt, face, ruleLink…). Toutes les phrases viennent du serveur : rien n'est recalculé ici.
 // Gardé quand on ouvre une partie puis qu'on revient. Rôle vide : celui que tu joues le plus.
 const styleFilter = {role: "", champion: ""};
-const STYLE_ROLES = [["jungle", "Parties en jungle", "en jungle"], ["middle", "Parties au mid", "au mid"]];
+const STYLE_ROLES = [["jungle", "Parties en jungle", "en jungle"], ["top", "Parties au top", "au top"], ["middle", "Parties au mid", "au mid"],
+  ["bottom", "Parties en ADC", "en ADC"], ["utility", "Parties en support", "en support"]];
 
 function renderStyle() {
   let alive = true, asked = 0;
@@ -151,7 +152,7 @@ function renderStyle() {
         A.streak ? h("p", {class: "st-look", text: A.streak.text}) : null,
         again.length ? h("div", {}, h("h3", {text: "Les dernières parties où ça se voit"}), h("ul", {class: "st-list"}, ...again.map(i => h("li", {}, kit.link(i))))) : null,
         ruleLink("style", asked)),
-      h("div", {class: "st-proofs"}, h("h3", {text: "Les sept étapes"}), steps));
+      h("div", {class: "st-proofs"}, h("h3", {text: "Toutes les étapes"}), steps));
   }
 
   // ---- face à l'autre

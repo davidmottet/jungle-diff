@@ -28,7 +28,7 @@ Tout se passe **après** la partie, sur le replay. Aucune consigne en jeu, aucun
 - **Le duo bot** : quand la lane est perdue, ce qui revient dans ses combats (support seul devant, ADC seul devant, infériorité,
   draft), avec les heures. Souvent, la réponse est que rien ne permet de trancher.
 - **Ta jungle** : premier clear, camps, passages en lane, trajets sur la carte.
-- **Ta lane**, si tu joues au mid : sbires, morts en lane, départs, et ceux de la personne d'en face.
+- **Ta lane**, si tu ne joues pas jungle : sbires, morts en lane, départs, et, selon ton rôle, tes dégâts, ta vision ou ton ADC.
 - **Le Résumé** : la page d'arrivée, à lire pendant la file et la draft. Ce qui a fait la partie, un seul point à travailler, un conseil
   pour la suivante, et la carte de ces moments. Tout le détail est dans « Avancé ». Avec « J'enchaîne », tu télécharges le replay, tu
   le lances, et l'appli fait le reste. [Comment ça marche](LISEZMOI.md#enchaîner-les-parties).
@@ -92,7 +92,7 @@ flowchart LR
 | petite appli | Relier l'ordinateur, attendre le replay, dire ce qui se passe | `guide.py`, `appairage.py`, `web/petite.js` |
 | interface complète, enchaînement des parties | Préparation, capture, « J'enchaîne », envoi | `web/accueil.js`, `session.py` |
 | **Analyse** | Jungle, moments clés, or, duels, duo bot, bilan, style de jeu | `analyse/run.py`, `jungle.py`, `story.py`, `economy.py`, `lineup.py`, `duo.py`, `scoreboard.py`, `style.py` |
-| un module par rôle | Étapes, seuils et conseils ; la jungle et le mid pour l'instant | `analyse/roles/` |
+| un module par rôle | Étapes, seuils et conseils des cinq rôles | `analyse/roles/` |
 | une fiche par saison | Camps, horaires, monstres de chaque version du jeu | `analyse/data/`, [docs/SAISONS.md](docs/SAISONS.md) |
 | résumé | Le texte, les habitudes, l'objectif | `brief.py` |
 | règles | Le texte du barème, tiré des seuils du code | `rules.py`, [docs/REGLES.md](docs/REGLES.md) |

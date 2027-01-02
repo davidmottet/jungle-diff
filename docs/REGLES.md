@@ -19,7 +19,7 @@ ne sait pas.
 - [Tes camps, tes retours, les objectifs : comment on compte](#mesures)
 - [Quoi travailler : les sept étapes](#echelle)
 - [Ton avance : la prendre, la garder, la creuser](#avance)
-- [Si tu joues au mid](#lane)
+- [Si tu joues en lane : top, mid, ADC ou support](#lane)
 - [D'où vient mon niveau ?](#niveau)
 - [D'où viennent les conseils ?](#conseils)
 - [Or et objets](#or)
@@ -47,9 +47,7 @@ Ton dernier choix devient le pseudo retenu pour les prochaines captures.
 
 ### Et si je n'ai pas joué jungle ?
 
-La conclusion, le bilan et les moments clés te suivent, toi. Au mid, tu as aussi tes propres étapes et un onglet « Ta lane ». L'onglet de la jungle suit le jungler de ton équipe.
-
-Pour le top, l'ADC et le support, les étapes n'existent pas encore.
+La conclusion, le bilan et les moments clés te suivent, toi. Au top, au mid, en ADC et en support, tu as aussi tes propres étapes et un onglet « Ta lane ». L'onglet de la jungle suit le jungler de ton équipe.
 
 <a id="sources"></a>
 
@@ -573,21 +571,66 @@ La page le dit, avec l'heure : c'est toi qui donnes le rythme. Ce n'est pas un r
 
 <a id="lane"></a>
 
-## Si tu joues au mid
+## Si tu joues en lane : top, mid, ADC ou support
 
-### Quelles sont les sept étapes du mid ?
+### Quelles sont les étapes du mid ?
 
 | Étape | À travailler | Tenue |
 | --- | --- | --- |
-| 1. Tes sbires | Au moins 15 % de sbires en moins que lui à 14:00, et au moins 10 | Autant en plus |
-| 2. Tenir ta lane | Au moins 2 morts dans ta lane avant 14:00, et plus que lui | Aucune, ou moins que lui |
+| 1. Tes sbires | Au moins 15 % de sbires en moins à 14:00, et au moins 10 | Autant en plus |
+| 2. Tenir ta lane | Au moins 2 morts dans ta lane avant 14:00, et plus qu'en face | Aucune, ou moins qu'en face |
 | 3. Décaler au bon moment | Au moins 2 départs sans élimination ou où tu meurs, et 60 % de tes départs | Au moins 2 départs, la moitié paye |
-| 4. Rester en vie | Au moins 2 morts de plus que lui, et plus de 3 | 2 de moins, et moins de 6 |
+| 4. Rester en vie | Au moins 2 morts de plus qu'en face, et plus de 3 | 2 de moins, et moins de 6 |
 | 5. Transformer ton avance | Comme en jungle, avec les sbires à la place des camps | Comme en jungle |
 | 6. Être là pour l'objectif | Comme en jungle | Comme en jungle |
-| 7. Répondre à ses départs | 2 fois, il quitte la lane, un de tes alliés tombe et tu n'y es pas | Ça n'arrive jamais |
+| 7. Répondre à ses départs | 2 fois, la lane se vide en face, un de tes alliés tombe et tu n'y es pas | Ça n'arrive jamais |
 
 Tu es comparé au mid d'en face, dans la même partie. Le choix de l'axe et son suivi sont les mêmes qu'en jungle.
+
+### Et celles du top ?
+
+| Étape | À travailler | Tenue |
+| --- | --- | --- |
+| 1. Tes sbires | Au moins 15 % de sbires en moins à 14:00, et au moins 10 | Autant en plus |
+| 2. Tenir ta lane | Au moins 2 morts dans ta lane avant 14:00, et plus qu'en face | Aucune, ou moins qu'en face |
+| 3. Décaler au bon moment | Au moins 2 départs sans élimination ou où tu meurs, et 60 % de tes départs | Au moins 2 départs, la moitié paye |
+| 4. Rester en vie | Au moins 2 morts de plus qu'en face, et plus de 3 | 2 de moins, et moins de 6 |
+| 5. Transformer ton avance | Comme en jungle, avec les sbires à la place des camps | Comme en jungle |
+| 6. Être là pour l'objectif | Comme en jungle | Comme en jungle |
+| 7. Répondre à ses départs | 2 fois, la lane se vide en face, un de tes alliés tombe et tu n'y es pas | Ça n'arrive jamais |
+
+Les mesures sont celles du mid, les conseils sont ceux du top. Un dragon joué loin de toi avant 14:00 ne t'est pas reproché : il est à l'autre bout de la carte.
+
+### Et celles de l'ADC ?
+
+| Étape | À travailler | Tenue |
+| --- | --- | --- |
+| 1. Tes sbires | Au moins 15 % de sbires en moins à 14:00, et au moins 10 | Autant en plus |
+| 2. Tenir ta lane | Au moins 2 morts dans ta lane avant 14:00, et plus qu'en face | Aucune, ou moins qu'en face |
+| 3. Rester en vie | Au moins 2 morts de plus qu'en face, et plus de 3 | 2 de moins, et moins de 6 |
+| 4. Peser dans les combats | Au moins 25 % de dégâts en moins pour 1 000 po gagnés | Au moins 25 % de plus |
+| 5. Transformer ton avance | Comme en jungle, avec les sbires à la place des camps | Comme en jungle |
+| 6. Être là pour l'objectif | Comme en jungle | Comme en jungle |
+
+Une lane à deux contre deux : quand une mort vient du duo d'en face, l'appli le dit, sans choisir entre les deux.
+
+Les larves et le héraut joués loin de toi avant 14:00 ne te sont pas reprochés.
+
+### Et celles du support ?
+
+| Étape | À travailler | Tenue |
+| --- | --- | --- |
+| 1. Tenir ta lane | Au moins 2 morts dans ta lane avant 14:00, et plus qu'en face | Aucune, ou moins qu'en face |
+| 2. Couvrir ton ADC | 2 fois, ton ADC tombe dans la lane avant 14:00 pendant que tu es loin, et plus souvent qu'en face | Ça n'arrive jamais |
+| 3. Voir avant les autres | Un score de vision plus bas d'au moins 25 %, et d'au moins 10 points | Autant en plus |
+| 4. Décaler au bon moment | Au moins 2 départs sans élimination ou où tu meurs, et 60 % de tes départs | Au moins 2 départs, la moitié paye |
+| 5. Rester en vie | Au moins 2 morts de plus qu'en face, et plus de 3 | 2 de moins, et moins de 6 |
+| 6. Transformer ton avance | Comme en jungle, avec les sbires à la place des camps | Comme en jungle |
+| 7. Être là pour l'objectif | Comme en jungle | Comme en jungle |
+
+Tu n'as pas de sbires à prendre : l'appli ne compare jamais ceux d'un support.
+
+Les larves et le héraut joués loin de toi avant 14:00 ne te sont pas reprochés.
 
 ### Comment tes sbires sont-ils comptés ?
 
@@ -611,11 +654,30 @@ Au moins 12 s hors de ta lane, près d'un adversaire d'une autre lane (2 000 u
 
 Un départ pour un dragon, des larves ou un héraut ne compte pas ici : il se juge avec les objectifs.
 
-« Une vague perdue » veut dire au moins 6 sbires d'écart de plus avec l'autre mid, autour du départ. C'est mesuré à la minute près, et seulement avec le relevé du client.
+« Une vague perdue » veut dire au moins 6 sbires d'écart de plus avec la personne d'en face, autour du départ. C'est mesuré à la minute près, et seulement avec le relevé du client.
 
-### D'où viennent les conseils du mid ?
+Pour un support, l'appli regarde à la place si son ADC tombe dans la lane pendant ce temps.
 
-Des mêmes idées que plusieurs guides connus (Mobalytics, Dignitas, Dodge.gg) : pousser sa vague avant de partir, choisir la vague avec le canon, signaler un départ plutôt que suivre à l'aveugle. Les seuils et l'ordre des étapes sont les nôtres.
+### ADC : comment tes dégâts sont-ils comparés ?
+
+Avec plus d'or, on fait plus de dégâts. L'appli compare donc les dégâts pour 1 000 po gagnés, sur toute la partie.
+
+Certains champions en font moins que d'autres par nature, surtout ceux qui aident leur équipe autrement. Regarde donc si ça revient d'une partie à l'autre, plutôt qu'une seule fois.
+
+### Support : quand ton ADC tombe « sans toi » ?
+
+Quand ton icône est vue à au moins 2 000 unités de lui, et que rien ne l'explique. Ne comptent pas :
+
+- tu attends de réapparaître, ou tu es en base
+- tu en reviens depuis moins de 45 s
+- tu aides à une élimination ou à un objectif dans les 30 s autour
+- ta position n'est pas lue sur la minimap
+
+Ce n'est pas la preuve d'une faute : l'ADC a pu rester trop loin devant. C'est un passage à revoir.
+
+### D'où viennent ces conseils ?
+
+Des mêmes idées que plusieurs guides connus (Mobalytics, Dignitas, Dodge.gg, WeCoach, games.gg) : pousser sa vague avant de partir ou de rentrer, signaler un départ plutôt que suivre à l'aveugle, pousser à l'opposé de l'objectif au top, taper la personne la plus proche en ADC, garder une balise de contrôle sur la carte en support. Les seuils et l'ordre des étapes sont les nôtres.
 
 <a id="niveau"></a>
 
@@ -798,7 +860,7 @@ Pendant la partie, l'appli se tait : ni notification, ni son, ni page qui s'ouvr
 - Celles où tu as dit quel joueur tu es, et qui durent au moins 10 minutes.
 - Une partie capturée deux fois ne compte qu'une fois, avec sa dernière capture.
 - Une partie analysée avec une ancienne version ne compte pas tant que tu n'as pas relancé son analyse.
-- Par défaut, seules comptent les parties du rôle que tu joues le plus, jungle ou mid. Avec « Tous les rôles », les constats propres à la jungle (clear, passages en lane, camps) ne regardent toujours que celles-là.
+- Par défaut, seules comptent les parties du rôle que tu joues le plus. Avec « Tous les rôles », les constats propres à la jungle (clear, passages en lane, camps) ne regardent toujours que celles-là.
 
 Attention : si tu te désignes comme quelqu'un d'autre dans un débrief, cette partie compte comme la tienne.
 

@@ -92,7 +92,7 @@ class Mid(Lane):
             "retard": ("Pousse ta vague 90 secondes avant, puis pars tout de suite.",
                        "Rentre acheter deux minutes avant l'objectif, pas une.",
                        "Arrive avant eux dans la rivière : ta lane est la plus proche."),
-            "loin": ("Mets l'heure du prochain dragon dans ta tête : 5 minutes après le dernier.",
+            "loin": ("Après chaque objectif, mets l'heure du prochain dans ta tête.",
                      "Une minute avant, prends la vague du milieu, pas celle d'un côté.",
                      "Trop loin pour arriver à temps ? Prends une tourelle là où tu es."),
             "inferieur": ("À 4 contre 5, laisse l'objectif et prends une vague.",

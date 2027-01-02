@@ -311,10 +311,10 @@ def _stayed(lane: Lane, victim: dict, mate: str) -> bool | None:
     return True if lane.seen(champ, k, 0) and lane.seen(mate, k, 0) else None       # position déduite : le doute, pas plus
 
 
-def _elsewhere(lane: Lane, champ: str, t: float) -> bool:
+def elsewhere(ctx: Ctx, champ: str, t: float) -> bool:
     """Ce joueur avait-il une raison d'être ailleurs : il revient de la base, ou il aide son équipe dans les 30 s autour ?
     Vrai aussi quand on ne peut pas le savoir."""
-    ctx, team = lane.ctx, lane.ctx.team_of[champ]
+    team = ctx.team_of[champ]
     if ctx.facts.get("kills") is None:
         return True
     for k in range(int(t - BACK_FROM_BASE), int(t) + 1):
@@ -376,7 +376,7 @@ def cause_of(lane: Lane, f: dict, team: str) -> str | None:
         if exposed and _stayed(lane, victim, mate["champion"]):
             return "covered"
         return "absent" if who == "adc" and not exposed and not f["river"] \
-            and not _elsewhere(lane, mate["champion"], victim["t"]) else "plain"
+            and not elsewhere(lane.ctx, mate["champion"], victim["t"]) else "plain"
     if mate["state"] in ("near", "mid"):
         behind = lane.level_gap(team, f["t0"] - 1)
         if tower or (behind is not None and behind <= -1):

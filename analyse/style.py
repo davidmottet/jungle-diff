@@ -825,7 +825,7 @@ def report(rows: list[dict], champion: str | None = None, role: str | None = Non
     """La réponse complète de /api/style, à partir de lignes {"id", "digest"} dans n'importe quel ordre.
 
     « games » est dans le même ordre que ce qu'a reçu build : les numéros du profil y renvoient.
-    `role` : « all », ou un rôle qui a son module (« jungle », « middle ») ; sans lui, celui que tu joues le plus.
+    `role` : « all », ou un rôle (« jungle », « top », « middle », « bottom », « utility ») ; sans lui, celui que tu joues le plus.
     `skipped` : parties qui ne peuvent pas compter ({"id", "reason", …}), reprises telles quelles.
     """
     known = played(rows)

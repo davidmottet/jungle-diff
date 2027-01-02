@@ -65,7 +65,8 @@ RECENT = 3                 # « les dernières », dans la ligne de progression
 
 #: le domaine d'avant qui montre le mieux une étape de `axes`, pour la ligne de progression
 OF_STEP = {"clear": "farm", "camps": "farm", "farm": "farm", "ganks": "presence", "decale": "presence", "lane": "deaths",
-           "vie": "deaths", "avance": "gold", "objectif": "objectives", "pister": "macro", "suivre": "macro"}
+           "vie": "deaths", "avance": "gold", "objectif": "objectives", "pister": "macro", "suivre": "macro",
+           "adc": "deaths", "vision": "vision", "poids": "presence"}
 DOMAINS = ("macro", "deaths", "farm", "objectives", "presence", "gold", "vision")     # et l'ordre en cas d'égalité
 LABEL = {"macro": "Macro", "deaths": "Rester en vie", "farm": "Farm", "objectives": "Objectifs",
          "presence": "Ganks et présence", "gold": "Or et objets", "vision": "Vision"}
