@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from analyse import axes, conseils, geo, invasion
+from analyse import axes, geo, invasion
+from analyse.roles import JUNGLE
 from scenarios import DRAGON, ME, RIVAL, Scene, camp, clear
 
 DIED = (7000.0, 7000.0)
@@ -96,7 +97,7 @@ def test_two_chances_left_become_the_way_ahead():
     block = axes.build({}, {}, d, [], "silver")
     main = block["main"]
     assert main["id"] == "avance" and main["cause"] == "chez_lui" and "2 fois sur 3" in main["why"]
-    assert main["do"]["text"] in conseils.CONSEILS["avance"]["chez_lui"] and [m["t"] for m in main["moments"]][:2] == [420, 800]
+    assert main["do"]["text"] in JUNGLE.CONSEILS["avance"]["chez_lui"] and [m["t"] for m in main["moments"]][:2] == [420, 800]
 
 
 @pytest.mark.parametrize("inv", [[], [LEFT], [LEFT, LEFT, TAKEN, TAKEN]])

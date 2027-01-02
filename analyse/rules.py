@@ -5,7 +5,8 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 """
 from __future__ import annotations
 
-from . import avance, axes, brief, conseils, duo, economy, invasion, jungle, lineup, mesures, recit, run, saison, scoreboard, story, style
+from . import avance, axes, brief, duo, economy, invasion, jungle, lineup, mesures, recit, run, saison, scoreboard, story, style
+from .roles import JUNGLE, commun as K, jungle as role_jungle
 from .geo import fmt_time, load_camps
 
 SP = "\u202f"
@@ -408,7 +409,7 @@ def _measures() -> dict:
 
 
 def _advantage() -> dict:
-    A, I, X = avance, invasion, axes
+    A, I = avance, invasion
     return {"id": "avance", "title": "Ton avance : la prendre, la garder, la creuser", "items": [
         {"q": "Qu'est-ce qu'un avantage ?", "a": [
             {"list": [
@@ -445,7 +446,7 @@ def _advantage() -> dict:
             "La minimap ne montre ni ta vie ni tes sorts, et un camp pris sans qu'on le voie passe pour debout. Une occasion laissée est "
             "donc un passage à revoir, pas une faute.",
             "À partir de %d occasions laissées, et plus que de camps pris, c'est le conseil donné quand tout le reste est à égalité : c'est une "
-            "façon concrète de passer devant." % X.TIMES]},
+            "façon concrète de passer devant." % K.TIMES]},
         {"q": "Quand es-tu « devant » ?", "a": [
             "À partir de %s po d'avance sur l'autre jungler, %s avant %s, sur deux relevés de suite. Pour l'équipe, la limite est de "
             "%s po." % (_n(A.AHEAD), _n(A.AHEAD_EARLY), fmt_time(A.EARLY), _n(A.TEAM_AHEAD))]},
@@ -453,43 +454,43 @@ def _advantage() -> dict:
             "On part de ton plus haut (au moins %s po) et on va jusqu'au moment où la moitié est partie. On compare alors tes monstres "
             "et les siens : sous %s des siens, avec au moins %d de moins, ce sont les camps qui manquent." % (
                 _n(A.AHEAD), _pct(A.CAMPS_LESS), A.CAMPS_GAP)]},
-        {"q": "Quand « %s » est-elle l'étape à travailler ?" % conseils.NAME["avance"], "a": [
+        {"q": "Quand « %s » est-elle l'étape à travailler ?" % JUNGLE.NAME["avance"], "a": [
             {"list": [
-                "Au moins %d avantages rendus avec un fait précis à côté, et au moins la moitié de tes avantages." % X.TIMES,
-                "Ou bien ton plus haut (au moins %s po) fond de moitié, avec un fait précis à côté." % _n(X.LEAD)]},
+                "Au moins %d avantages rendus avec un fait précis à côté, et au moins la moitié de tes avantages." % K.TIMES,
+                "Ou bien ton plus haut (au moins %s po) fond de moitié, avec un fait précis à côté." % _n(K.LEAD)]},
             "Un avantage pris quand tu es derrière d'au moins %s po, à %s et encore à la fin, ne compte pas : l'écart grandit "
             "tout seul, et ce n'est pas une avance à toi que tu rends. La page dit alors que le premier travail est de rester au "
-            "contact." % (_n(X.LEAD), fmt_time(jungle.EARLY_END)),
-            "Si l'autre jungler est passé derrière toi, c'est compté dans « %s », pas ici." % conseils.NAME["pister"]]},
+            "contact." % (_n(K.LEAD), fmt_time(jungle.EARLY_END)),
+            "Si l'autre jungler est passé derrière toi, c'est compté dans « %s », pas ici." % JUNGLE.NAME["pister"]]},
         {"q": "Et si tu es devant alors que ton équipe ne l'est pas ?", "a": [
             "La page le dit, avec l'heure : c'est toi qui donnes le rythme. Ce n'est pas un reproche fait à ton équipe, c'est le "
             "moment où ce que tu choisis pèse le plus."]}]}
 
 
 def _ladder() -> dict:
-    X, C = axes, conseils
+    X = axes
     until = fmt_time(jungle.EARLY_END)
     rules = {
         "clear": ("L'autre jungler finit au moins %d s avant toi, ou a fait six camps à %s et pas toi, sans que tu sois devant au "
-                  "même camp" % (X.CLEAR_BEHIND, fmt_time(mesures.CLEAR_LIMIT)),
-                  "Six camps, au moins %d s avant lui, ou %d s d'avance au cinquième camp" % (X.CLEAR_SAME, X.CLEAR_BEHIND)),
+                  "même camp" % (role_jungle.CLEAR_BEHIND, fmt_time(mesures.CLEAR_LIMIT)),
+                  "Six camps, au moins %d s avant lui, ou %d s d'avance au cinquième camp" % (role_jungle.CLEAR_SAME, role_jungle.CLEAR_BEHIND)),
         "camps": ("Au moins %s de monstres en moins, et tes camps attendent plus que les siens ou %d temps creux" % (
-            _pct(X.FARM_GAP), X.IDLE_TIMES),
-                  "%s de monstres en plus, ou des camps qui attendent nettement moins" % _pct(X.FARM_GAP)),
+            _pct(role_jungle.FARM_GAP), role_jungle.IDLE_TIMES),
+                  "%s de monstres en plus, ou des camps qui attendent nettement moins" % _pct(role_jungle.FARM_GAP)),
         "ganks": ("Au moins %d passages sans élimination ou où tu meurs avant %s, et %s de tes passages" % (
-            X.GANKS_LEAST, until, _pct(X.GANKS_BAD)), "Au moins %d passages, la moitié paye" % X.GANKS_LEAST),
-        "vie": ("Au moins %d morts de plus que l'autre jungler, et plus de %d" % (X.DEATHS_GAP, X.DEATHS_FEW),
-                "%d de moins, et moins de %d" % (X.DEATHS_GAP, X.DEATHS_MANY)),
-        "avance": ("Au moins %d avantages rendus avec un fait précis à côté, ou ton plus haut fond de moitié" % X.TIMES,
+            role_jungle.GANKS_LEAST, until, _pct(role_jungle.GANKS_BAD)), "Au moins %d passages, la moitié paye" % role_jungle.GANKS_LEAST),
+        "vie": ("Au moins %d morts de plus que l'autre jungler, et plus de %d" % (K.DEATHS_GAP, K.DEATHS_FEW),
+                "%d de moins, et moins de %d" % (K.DEATHS_GAP, K.DEATHS_MANY)),
+        "avance": ("Au moins %d avantages rendus avec un fait précis à côté, ou ton plus haut fond de moitié" % K.TIMES,
                    "La moitié creusés, un tiers rendus au plus"),
         "objectif": ("%d objectifs perdus alors que tu étais loin, en retard, ou que tu attendais de réapparaître" %
-                     X.OBJECTIVES_LOST, "En place pour deux objectifs sur trois, et autant de pris que de perdus ; un sur deux suffit si ton équipe en prend "
-                     "au moins %d de plus" % X.OBJECTIVES_AHEAD),
-        "pister": ("%d fois, il arrive après ton départ et un allié tombe, avant %s" % (X.BACK_REPEAT, until),
-                   "Au moins %d passages, et il ne passe jamais derrière" % X.GANKS_LEAST)}
+                     K.OBJECTIVES_LOST, "En place pour deux objectifs sur trois, et autant de pris que de perdus ; un sur deux suffit si ton équipe en prend "
+                     "au moins %d de plus" % K.OBJECTIVES_AHEAD),
+        "pister": ("%d fois, il arrive après ton départ et un allié tombe, avant %s" % (role_jungle.BACK_REPEAT, until),
+                   "Au moins %d passages, et il ne passe jamais derrière" % role_jungle.GANKS_LEAST)}
     return {"id": "echelle", "title": "Quoi travailler : les sept étapes", "items": [
         {"q": "Quelles sont ces sept étapes ?", "a": [
-            _table(["Étape", "À travailler", "Tenue"], [["%d. %s" % (C.NUMBER[s], C.NAME[s]), *rules[s]] for s in C.STEPS]),
+            _table(["Étape", "À travailler", "Tenue"], [["%d. %s" % (JUNGLE.NUMBER[s], JUNGLE.NAME[s]), *rules[s]] for s in JUNGLE.STEPS]),
             "Entre les deux, l'étape est à égalité. Si la mesure manque, la page dit pourquoi au lieu de deviner."]},
         {"q": "Pourquoi cet ordre ?", "a": [
             "C'est notre choix, pas une vérité mesurée. Une avance vient d'un tour propre et de ganks choisis : sans eux, il "
@@ -538,10 +539,10 @@ def _ladder() -> dict:
             "achetées, quand un objectif part alors que tu étais en place."]},
         {"q": "Pourquoi l'autre jungler est-il parfois absent ?", "a": [
             "Son icône doit être vue au moins %s du temps avant %s. En dessous, on ne dit rien de son trajet, et rien de son "
-            "premier tour." % (_pct(X.RIVAL_SEEN), until)]},
+            "premier tour." % (_pct(role_jungle.RIVAL_SEEN), until)]},
         {"q": "Que veut dire « environ » ?", "a": [
             "Le chiffre vient des positions filmées sur la minimap. Il est juste à quelques secondes près, pas à la seconde. "
-            "C'est pour ça que moins de %d s d'écart au premier tour compte comme la même vitesse." % X.CLEAR_SAME]},
+            "C'est pour ça que moins de %d s d'écart au premier tour compte comme la même vitesse." % role_jungle.CLEAR_SAME]},
         {"q": "Pourquoi jamais pendant une partie ?", "a": [
             "Parce que ce serait jouer à ta place. L'appli se tait pendant que tu joues : tout se lit après."]}]}
 
@@ -579,7 +580,7 @@ def _origins() -> dict:
                 ["Fogbreak", "Un ordre d'étapes selon le rang : le tour de jungle, puis les objectifs, puis l'autre jungler",
                  "L'ordre de nos sept étapes"],
                 ["PerryJG et Fogbreak", "Un objectif se prépare environ une minute avant", "Regarder où tu es avant la prise"],
-                ["Rift Kingdom", "Suivre l'autre jungler, savoir où il va", "L'étape « %s »" % conseils.NAME["pister"]],
+                ["Rift Kingdom", "Suivre l'autre jungler, savoir où il va", "L'étape « %s »" % JUNGLE.NAME["pister"]],
                 ["eXyu", "Régler d'abord son tour, puis arrêter de trop ganker", "Le premier tour et les camps avant les ganks"],
                 ["MrBridge", "Le farm et la vision d'abord, puis moins mourir et jouer les dragons",
                  "Les camps et les morts avant les objectifs"]])]},

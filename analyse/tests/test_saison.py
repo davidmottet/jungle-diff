@@ -39,6 +39,11 @@ def test_each_game_gets_the_sheet_of_its_time(two):
         assert geo.load_camps() is old.camps
 
 
+def test_the_page_gets_the_camps_of_the_game(two):
+    for version, want in (("16.24.1", two[0]), ("17.1.1", two[1])):
+        assert game(version)["camps"] == want.camps
+
+
 def test_what_left_the_game_keeps_its_name_in_old_games(two):
     with saison.playing("17.1"):
         assert "Atakhan" not in saison.current().objectives and saison.label("Atakhan") == "Atakhan"

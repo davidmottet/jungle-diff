@@ -6,9 +6,13 @@ illisible retire ses scènes, rien d'autre. Une scène ne juge pas : elle montre
 from __future__ import annotations
 
 from . import geo, saison
-from .conseils import LANE_AT, RESULT, STATE_AT, TAB, VERDICT, about, camps_wait, cap, carry, foe_name, ordinal
+from .conseils import LANE_AT, RESULT, STATE_AT, VERDICT, about, camps_wait, cap, ordinal
 from .geo import fmt_time
+from .roles import JUNGLE
+from .roles.commun import carry
 from .story import _join, _pl, _po
+
+TAB = JUNGLE.TAB              # les scènes racontent la partie des deux junglers
 
 VERSION = 1
 MOST = 120                   # scènes au plus : une vraie partie de 38 minutes en a 73, et chacune pèse environ 1 Ko
@@ -59,7 +63,7 @@ class _Scenes:
         own = told.get("champion") if told.get("team") == team else None
         self.me = own or _name(self.m.get("who")) or _name(junglers.get(team))
         self.rival = _name(self.m.get("rival")) or _name(junglers.get(foe))
-        self.foe = foe_name(names.get(self.rival) or self.rival)
+        self.foe = JUNGLE.foe_name(names.get(self.rival) or self.rival)
         if self.m.get("who") and self.me != self.m["who"]:
             self.m, self.adv, self.inv, self.j = {}, {}, {}, {}
 

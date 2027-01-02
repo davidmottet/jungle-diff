@@ -9,8 +9,9 @@ import resumes as R
 from scenarios import ME, RIVAL, Scene, clear as clear_route
 
 from analyse import axes, brief, conseils, style
+from analyse.roles import JUNGLE, commun, jungle as jungle_role
 
-STEPS = conseils.STEPS
+STEPS = JUNGLE.STEPS
 
 
 def rows(m: dict | None = None, **more) -> dict:
@@ -69,7 +70,7 @@ CASES = [
     ("objectif", "retard", {"obj": lost("retard", 5, 5, 500, 900)}, {}),
     ("objectif", "loin", {"obj": lost("loin", 5, 5, 500, 900)}, {}),
     ("pister", "reparti", {"behind": [[326, "reparti", 14], [445, "reparti", 13]]}, {}),
-] + [("avance", c, {"adv": sad(c, 310, 800)}, {}) for c in conseils.CONSEILS["avance"] if c not in ("inconnue", "chez_lui")]
+] + [("avance", c, {"adv": sad(c, 310, 800)}, {}) for c in JUNGLE.CONSEILS["avance"] if c not in ("inconnue", "chez_lui")]
 
 
 @pytest.mark.parametrize("step,cause,change,more", CASES, ids=lambda v: v if isinstance(v, str) else None)
@@ -86,7 +87,7 @@ def test_one_game_per_step_and_cause(step, cause, change, more):
         # Un côté qui attend n'a pas d'heure sans l'analyse : le constat reste seul.
         assert main["cause"] == cause or cause == "cote"
         if cause and cause not in ("inconnue", "cote"):
-            assert main["do"]["text"] == conseils.advice(step, cause, "debuter")
+            assert main["do"]["text"] == JUNGLE.advice(step, cause, "debuter")
             assert main["do"]["label"] == "La prochaine fois"
             assert main["moments"] and all(m["t"] > 0 for m in main["moments"])       # jamais une cause sans fait daté
         else:
@@ -143,8 +144,8 @@ def test_camps_thresholds(camps, idle, state):
 
 def test_an_unseen_rival_leaves_the_farm_alone_to_speak():
     row = rows(R.mes(camps=[0.4, None, 40, 80, 20, None, None], why={"rival": "rival_non_vu"}))["camps"]
-    assert (row["state"], row["severity"], row["cause"]) == ("rate", axes.ONE_SOURCE, None)
-    assert conseils.say("camps", row, "Vi") == "40 monstres à 14:00, contre 80 pour Vi."
+    assert (row["state"], row["severity"], row["cause"]) == ("rate", jungle_role.ONE_SOURCE, None)
+    assert JUNGLE.say("camps", row, "Vi") == "40 monstres à 14:00, contre 80 pour Vi."
 
 
 def test_unseen_rival_at_the_first_clear():
@@ -153,11 +154,11 @@ def test_unseen_rival_at_the_first_clear():
     unseen[3:6] = [None] * 3
     m = R.mes(clear=unseen, src=["minutes", 0.0, True], why={"rival": "rival_non_vu", "clear": "rival_non_vu"})
     row = rows(m)["clear"]
-    assert row["state"] == "tenu" and conseils.say("clear", row, "Vi") == "Tu fais six camps avant 4:00."
+    assert row["state"] == "tenu" and JUNGLE.say("clear", row, "Vi") == "Tu fais six camps avant 4:00."
     unseen[1:3] = [5, False]
     assert rows(m)["clear"]["why"] == "rival_non_vu"
     unseen[1:6] = [6, True, 200, 5, False]                        # à peine vu : son tour incomplet ne prouve rien
-    assert "Vi" not in conseils.say("clear", rows(m)["clear"], "Vi")
+    assert "Vi" not in JUNGLE.say("clear", rows(m)["clear"], "Vi")
 
 
 def test_gains_taken_far_behind_are_not_a_lead_given_back():
@@ -183,12 +184,12 @@ def test_given_back_without_a_cause_is_said_as_such():
 def test_the_made_up_summaries_have_the_real_form():
     rnd = random.Random(5)
     for m in [R.mes(), R.held()["mes"]] + [R.drawn(rnd, i)["mes"] for i in range(60)]:
-        assert m is None or style._clean_measures(json.loads(json.dumps(m))) == m
+        assert m is None or style._clean_measures(json.loads(json.dumps(m)), JUNGLE) == m
 
 
 def test_farm_alone_is_never_a_big_gap():
     row = rows(R.mes(camps=[None] * 7), axes={"farm": [50, 200]})["camps"]
-    assert (row["state"], row["severity"]) == ("rate", axes.ONE_SOURCE)
+    assert (row["state"], row["severity"]) == ("rate", jungle_role.ONE_SOURCE)
 
 
 @pytest.mark.parametrize("results,state", [
@@ -242,16 +243,16 @@ def test_a_team_well_ahead_on_objectives_is_never_told_it_is_even():
     d = R.digest(R.mes(obj=lost("place", 5, 5, 300) + taken("place", "retard", "place", "retard", "retard", "place", "place")))
     row = axes.states(d["mes"], d)["objectif"]
     assert row["state"] == "tenu" and row["facts"]["ahead"]
-    assert conseils.say("objectif", row, "Zed") == "7 objectifs pour ton équipe, 1 pour l'autre. Tu es en place à temps pour 5 sur 8."
+    assert JUNGLE.say("objectif", row, "Zed") == "7 objectifs pour ton équipe, 1 pour l'autre. Tu es en place à temps pour 5 sur 8."
     # Une larve chacun : ni pris ni perdu, mais dit.
     split = R.digest(R.mes(obj=[[300, "Horde", 2, "place", 5, 5, None]] + taken("place", "retard", "place", "retard", "retard", "place", "place")))
     row = axes.states(split["mes"], split)["objectif"]
     assert (row["state"], row["facts"]["taken"], row["facts"]["lost"]) == ("tenu", 7, 0)
-    assert conseils.say("objectif", row, "Zed").startswith("7 objectifs pour ton équipe, aucun pour l'autre, des larves partagées.")
+    assert JUNGLE.say("objectif", row, "Zed").startswith("7 objectifs pour ton équipe, aucun pour l'autre, des larves partagées.")
     # Trois à zéro, toujours en retard : le titre dit les deux, et rien ne parle d'égalité.
     late = R.held(obj=taken("retard", "retard", "retard"))
     block = axes.build({}, R.analysis(late), late, [], "")
-    assert block["main"]["id"] == "objectif" and block["main"]["title"] == conseils.AHEAD_OBJECTIVES
+    assert block["main"]["id"] == "objectif" and block["main"]["title"] == JUNGLE.AHEAD_OBJECTIVES
     assert conseils.HOLDS not in block["main"]["why"] and "jamais en place" in block["main"]["why"]
     # Deux d'écart au moins : à trois contre deux, l'égalité reste.
     close = R.digest(R.mes(obj=lost("place", 5, 5, 300, 350) + taken("retard", "retard", "place")))
@@ -302,7 +303,7 @@ def test_step_one_comes_before_a_huge_later_gap():
     d = R.digest(R.mes(clear=R.lap(215, 6, 200, 6, 15, 20), obj=lost("mort", 3, 5, 500, 800, 1100, 1400, 1700, 1750)))
     block = axes.build({}, R.analysis(d), d, [], "")
     assert (block["main"]["id"], block["second"]["id"]) == ("clear", "objectif")
-    assert block["second"]["severity"] == axes.SEVERITY_MAX
+    assert block["second"]["severity"] == commun.SEVERITY_MAX
 
 
 # --- la page d'une partie
@@ -311,7 +312,7 @@ def test_dominated_win_still_gets_an_axis():
     d = R.held()
     block = axes.build({}, R.analysis(d), d, [], "")
     assert block["verdict"]["case"] == "gagne_devant"
-    assert block["main"]["title"] in conseils.HELD_TITLES.values() and block["main"]["do"]["label"] == conseils.MORE and block["main"]["more"]
+    assert block["main"]["title"] in JUNGLE.HELD_TITLES.values() and block["main"]["do"]["label"] == conseils.MORE and block["main"]["more"]
     assert block["main"]["do"]["level"] == "pro" and block["main"]["do"]["text"]
     assert not block["bad"] and block["second"] is None and len(block["good"]) == 5
 
@@ -356,7 +357,7 @@ def test_level_from_the_rank(rank, level, source):
     d = R.digest(R.mes(**SLOW))
     block = axes.build({}, R.analysis(d), d, [], rank)
     assert block["level"] == {"id": level, "from": source}
-    assert block["main"]["do"]["text"] == conseils.advice("clear", "trou", level)
+    assert block["main"]["do"]["text"] == JUNGLE.advice("clear", "trou", level)
 
 
 @pytest.mark.parametrize("slow,level", [(0, "pro"), (1, "pro"), (2, "consolider"), (3, "debuter")])
@@ -594,7 +595,7 @@ def test_broken_summaries_never_raise():
         for key in rnd.sample(sorted(m), 3):
             m[key] = rnd.choice([None, [], {}, "x", [None], [[None, None]], 3, [[1]]])
         assert len(axes.states(m, d)) == 7                        # tel quel, puis relu comme le site le relit
-        d["mes"] = style._clean_measures(m)
+        d["mes"] = style._clean_measures(m, JUNGLE)
         block = axes.build({}, rnd.choice([None, {}, R.analysis(d), {"scenes": 3, "advantage": [], "me": 1}]), d, [d], "")
         json.dumps(block, ensure_ascii=False)
         assert axes.follow([d])
@@ -603,7 +604,8 @@ def test_broken_summaries_never_raise():
 def test_constants_match_the_ones_still_in_brief():
     """Le temps du passage : ce que `brief.py` tient encore à lui vaut la même chose."""
     for name in ("FARM_GAP", "DEATHS_GAP", "DEATHS_FEW", "DEATHS_MANY", "GOLD_GAP", "GOAL_STREAK", "GOAL_TRIES", "GOAL_BLIND"):
-        assert getattr(brief, name, getattr(axes, name)) == getattr(axes, name)
+        here = next(getattr(m, name) for m in (axes, commun, jungle_role) if hasattr(m, name))
+        assert getattr(brief, name, here) == here
 
 
 # --- depuis les mesures : des parties écrites à la main, dont on connaît la réponse
@@ -617,7 +619,7 @@ AWAY = [(500, 940, (2600, 11800))]
 def measured(scene: Scene) -> tuple[dict, dict]:
     """Le résumé tel que le site le garde, à partir des trajets : aucune mesure n'est écrite à la main."""
     run = scene.run()
-    m = style._clean_measures(style._measures(run, ME, "blue"))
+    m = style._clean_measures(JUNGLE.measures(run, ME, "blue"), JUNGLE)
     d = R.digest(m, length=scene.length, axes={"farm": None})
     return axes.states(m, d), axes.build({}, dict(R.analysis(d), **{k: run[k] for k in ("measures", "advantage")}), d, [], "")
 
@@ -640,7 +642,7 @@ def test_from_the_paths_to_the_advice(step, cause, scene):
     assert (found[step]["state"], found[step]["cause"]) == ("rate", cause), found[step]
     picked = [x for x in (block["main"], block["second"]) if x and x["id"] == step]
     if picked:
-        assert picked[0]["do"]["text"] == conseils.advice(step, cause, "debuter") and picked[0]["moments"]
+        assert picked[0]["do"]["text"] == JUNGLE.advice(step, cause, "debuter") and picked[0]["moments"]
 
 
 def test_a_rival_never_seen_from_the_paths():

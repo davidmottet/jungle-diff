@@ -14,6 +14,7 @@ COPY site/static static
 COPY site/scripts/start.sh site/scripts/migrate.sh site/scripts/healthcheck.py scripts/
 # L'analyse et ses pages : du Python pur. Rien du plugin n'entre ici.
 COPY analyse/*.py analyse/
+COPY analyse/roles analyse/roles
 COPY analyse/data analyse/data
 COPY analyse/web analyse/web
 RUN JD_ENV=local /venv/bin/python manage.py collectstatic --noinput --ignore index.html \

@@ -36,6 +36,9 @@ Moins d'une minute, sans le plugin ni le site.
 | L'ordre des étapes, les mises en garde | `run.py` |
 | Camps, ganks, trajets | `jungle.py`, `geo.py`, `track.py`, `buildings.py` |
 | Or, objets, moments clés, duels, bilan | `economy.py`, `story.py`, `lineup.py`, `scoreboard.py` |
+| Étapes, seuils et conseils d'un rôle | `roles/`, un fichier par rôle ; ce qui vaut pour tous est dans `roles/commun.py` |
+| Choisir l'étape à travailler, la suivre | `axes.py`, qui ne connaît aucun rôle |
+| Camps, horaires et monstres d'une version du jeu | `data/saison_*.json`, lus par `saison.py` ; voir `docs/SAISONS.md` |
 | Style de jeu, Résumé | `style.py`, `brief.py` |
 | Le texte du barème | `rules.py`, puis `python outils/regles_en_markdown.py` à la racine |
 | Les pages | `web/` |

@@ -4,7 +4,8 @@ from __future__ import annotations
 import json
 import re
 
-from analyse import avance, axes, conseils, economy, jungle, lineup, rules, scoreboard, story, style
+from analyse import avance, axes, economy, jungle, lineup, rules, scoreboard, story, style
+from analyse.roles import JUNGLE, commun, jungle as role_jungle
 from test_longgame import BAD_TEXT, strings
 
 
@@ -42,9 +43,9 @@ def test_changing_a_threshold_changes_the_page(monkeypatch):
             (lineup, "TOWER_RANGE", "morts", 777.0, "777 unités"), (scoreboard, "SAME", "bilan", 0.17, "17\u00a0%"),
             (lineup, "DEATHS_CAP", "duels", 6.5, "6,5 points"), (style, "OFTEN", "style", 0.83, "83\u00a0%"),
             (style, "SPLIT_SHARE", "style", 0.91, "91\u00a0%"), (style, "MIN_GAMES", "style", 23, "Sous 23 parties"),
-            (axes, "GANKS_BAD", "echelle", 0.77, "77\u00a0%"), (axes, "GOAL_STREAK", "echelle", 13, "Tenue 13 fois de suite"),
+            (role_jungle, "GANKS_BAD", "echelle", 0.77, "77\u00a0%"), (axes, "GOAL_STREAK", "echelle", 13, "Tenue 13 fois de suite"),
             (axes, "LEVEL_GAMES", "niveau", 17, "au moins 17"), (avance, "MOVE", "avance", 456, "456 po"),
-            (axes, "LEAD", "avance", 1234, "1\u202f234 po")):
+            (commun, "LEAD", "avance", 1234, "1\u202f234 po")):
         assert shown not in _section(sid)
         monkeypatch.setattr(module, name, value)
         assert shown in _section(sid), name
@@ -52,7 +53,7 @@ def test_changing_a_threshold_changes_the_page(monkeypatch):
 
 def test_the_seven_steps_are_all_explained_with_their_sources():
     text = _section("echelle")
-    assert all("%d. %s" % (conseils.NUMBER[s], conseils.NAME[s]) in text for s in conseils.STEPS)
+    assert all("%d. %s" % (JUNGLE.NUMBER[s], JUNGLE.NAME[s]) in text for s in JUNGLE.STEPS)
     told = _section("conseils")
     assert all(name in told for name in ("Fogbreak", "PerryJG", "Rift Kingdom", "eXyu", "MrBridge", "Wiki officiel"))
     assert "http" not in told and "%" not in told and "www" not in told      # leur nom seulement : ni adresse, ni chiffre

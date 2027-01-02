@@ -91,6 +91,8 @@ flowchart LR
 | petite appli | Relier l'ordinateur, attendre le replay, dire ce qui se passe | `guide.py`, `appairage.py`, `web/petite.js` |
 | interface complète, enchaînement des parties | Préparation, capture, « J'enchaîne », envoi | `web/accueil.js`, `session.py` |
 | **Analyse** | Jungle, moments clés, or, duels, duo bot, bilan, style de jeu | `analyse/run.py`, `jungle.py`, `story.py`, `economy.py`, `lineup.py`, `duo.py`, `scoreboard.py`, `style.py` |
+| un module par rôle | Étapes, seuils et conseils ; la jungle pour l'instant | `analyse/roles/` |
+| une fiche par saison | Camps, horaires, monstres de chaque version du jeu | `analyse/data/`, [docs/SAISONS.md](docs/SAISONS.md) |
 | résumé | Le texte, les habitudes, l'objectif | `brief.py` |
 | règles | Le texte du barème, tiré des seuils du code | `rules.py`, [docs/REGLES.md](docs/REGLES.md) |
 | pages du débrief | Les mêmes sur le site et sur le Mac, sans bibliothèque externe | `analyse/web/` |

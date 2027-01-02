@@ -9,7 +9,7 @@ from __future__ import annotations
 from . import geo
 from .jungle import _pl
 from .mesures import GOLD_AGE, standing, up_at
-from .story import Ctx, building_label, objective_label, other
+from .story import Ctx, building_label, other
 
 VERSION = 1
 MERGE = 45.0                 # deux actions à moins de 45 s : le même avantage

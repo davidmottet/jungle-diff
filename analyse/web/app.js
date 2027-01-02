@@ -599,7 +599,7 @@ async function renderDebrief(id, keep) {
   const cname = c => (byChamp[c] && byChamp[c].champion_name) || c || "?";
   const tracks = data.tracks.champions;
   const length = A.length;
-  const camps = Object.fromEntries((data.camps || []).map(c => [c.id, c]));
+  const camps = Object.fromEntries(((A && A.camps) || data.camps || []).map(c => [c.id, c]));
   const teamColor = t => cssVar(t === "blue" ? "--team-blue" : "--team-red");
   const other = t => (t === "blue" ? "red" : "blue");
   const view = {

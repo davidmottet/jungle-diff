@@ -92,6 +92,7 @@ def _analyse(releve: dict, log=None) -> dict:
         "seen": capture["seen"], "calibration": capture["calibration"], "frames": capture["frames"],
         "detection_warnings": doubts, "players": players, "warnings": doubts + facts["notes"] + problems,
         "length": length, "runes": releve["runes"],
+        "camps": geo.load_camps(),                 # ceux de la version de cette partie : la page les dessine
         "sources": {"deaths": "events" if kills is not None else "minimap",
                     "players": capture["players_source"] or "minimap",
                     "objectives": "events" if objectives is not None else None,

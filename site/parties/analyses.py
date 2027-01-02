@@ -56,7 +56,8 @@ def version() -> str:
     """
     digest = hashlib.sha256()
     here = Path(__file__).resolve().parent
-    for path in [*sorted(SOURCE.glob("*.py")), *sorted(SOURCE.glob("data/*")), here / "style.py", here / "tables.py"]:
+    for path in [*sorted(SOURCE.glob("*.py")), *sorted(SOURCE.glob("roles/*.py")), *sorted(SOURCE.glob("data/*")),
+                 here / "style.py", here / "tables.py"]:
         digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
     return f"{analyse.__version__}+{digest.hexdigest()[:8]}"
 

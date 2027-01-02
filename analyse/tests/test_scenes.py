@@ -10,6 +10,7 @@ from scenarios import ME, RIVAL, Scene, camp, clear
 from test_conseils import readable
 
 from analyse import axes, scenes, story, style
+from analyse.roles import JUNGLE, commun
 
 TOP = (2600, 11800)
 
@@ -80,8 +81,8 @@ def test_the_moments_of_the_axis_lead_to_a_scene():
         assert times, kind
         for t in times:
             name = {"ganks": "gank", "objectif": "objectif", "vie": "mort", "avance": "avantage"}[kind]
-            found = axes._scene(a, kind, {"t": t, "kind": name})
-            assert found and abs(ids[found]["t"] - t) <= axes.SCENE_NEAR
+            found = JUNGLE.scene(a, kind, {"t": t, "kind": name})
+            assert found and abs(ids[found]["t"] - t) <= commun.SCENE_NEAR
             assert kind in ids[found]["steps"]
 
 

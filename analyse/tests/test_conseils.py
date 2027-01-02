@@ -9,6 +9,7 @@ import resumes as R
 from test_longgame import BAD_TEXT, strings
 
 from analyse import axes, conseils
+from analyse.roles import JUNGLE
 
 #: ce qu'on n'écrit jamais à l'écran (l'outil d'entraînement et le premier « tour » ne sont pas visés)
 FORBIDDEN = re.compile(
@@ -35,37 +36,37 @@ def shown(block: dict) -> list[str]:
 
 
 def tables() -> list[str]:
-    rows = [t for step in conseils.CONSEILS.values() for lines in step.values() if lines for t in lines]
-    rows += [t for step in conseils.TITLES.values() for t in step.values()] + list(conseils.EVEN_TITLES.values())
-    rows += list(conseils.UNEVEN_TITLES.values()) + [t.format(foe="Vi") for t in conseils.SILENT.values()]
-    rows += [r[1] for r in conseils.LADDER] + [r[2] for r in conseils.LADDER]
-    return rows + [conseils.MORE, conseils.HOLDS, conseils.WARDS % 3, conseils.WARDS_UNKNOWN, conseils.REFERRAL]
+    rows = [t for step in JUNGLE.CONSEILS.values() for lines in step.values() if lines for t in lines]
+    rows += [t for step in JUNGLE.TITLES.values() for t in step.values()] + list(JUNGLE.EVEN_TITLES.values())
+    rows += list(JUNGLE.UNEVEN_TITLES.values()) + [t.format(foe="Vi") for t in JUNGLE.SILENT.values()]
+    rows += [r[1] for r in JUNGLE.LADDER] + [r[2] for r in JUNGLE.LADDER]
+    return rows + [conseils.MORE, conseils.HOLDS, JUNGLE.WARDS % 3, JUNGLE.WARDS_UNKNOWN, JUNGLE.REFERRAL]
 
 
 def test_tables_are_complete_and_readable():
-    assert len(conseils.STEPS) == 7
-    assert set(conseils.CONSEILS) == set(conseils.STEPS) == set(conseils.TITLES) == set(conseils.GENERAL)
-    for step, causes in conseils.CONSEILS.items():
-        assert set(causes) | {None} == set(conseils.TITLES[step])
-        assert conseils.GENERAL[step] in causes
+    assert len(JUNGLE.STEPS) == 7
+    assert set(JUNGLE.CONSEILS) == set(JUNGLE.STEPS) == set(JUNGLE.TITLES) == set(JUNGLE.GENERAL)
+    for step, causes in JUNGLE.CONSEILS.items():
+        assert set(causes) | {None} == set(JUNGLE.TITLES[step])
+        assert JUNGLE.GENERAL[step] in causes
         for cause, lines in causes.items():
             assert (step, cause) == ("ganks", "suivi") or len(lines) == len(conseils.LEVELS)
             for level in conseils.LEVELS:
-                assert conseils.advice(step, cause, level)
+                assert JUNGLE.advice(step, cause, level)
     for text in tables():
         readable(text)
 
 
 def test_advice_falls_back_without_inventing():
-    assert conseils.advice("clear", None, "debuter") == conseils.CONSEILS["clear"]["trou"][0]
-    assert conseils.advice("clear", "jamais vu", "autre") == conseils.CONSEILS["clear"]["trou"][0]
+    assert JUNGLE.advice("clear", None, "debuter") == JUNGLE.CONSEILS["clear"]["trou"][0]
+    assert JUNGLE.advice("clear", "jamais vu", "autre") == JUNGLE.CONSEILS["clear"]["trou"][0]
     # L'autre jungler suit tes ganks : c'est le conseil de l'étape qui en parle.
-    assert conseils.advice("ganks", "suivi", "pro") == conseils.CONSEILS["pister"]["reparti"][2]
+    assert JUNGLE.advice("ganks", "suivi", "pro") == JUNGLE.CONSEILS["pister"]["reparti"][2]
 
 
 def test_a_cause_changes_the_advice():
     """Deux causes d'une même étape ne disent jamais la même chose, au même niveau."""
-    for step, causes in conseils.CONSEILS.items():
+    for step, causes in JUNGLE.CONSEILS.items():
         for i in range(3):
             said = [lines[i] for cause, lines in causes.items() if lines]
             twins = 1 if step == "avance" and i == 2 else 0        # « camps » et « creux » : la même chose à faire, au plus haut
@@ -75,7 +76,7 @@ def test_a_cause_changes_the_advice():
 @pytest.mark.parametrize("champion", ["Evelynn", "Vi", "Kha'Zix", None])
 def test_names_are_joined_correctly(champion):
     row = axes.states(R.mes(), R.digest())["clear"]
-    text = conseils.say("clear", row, champion)
+    text = JUNGLE.say("clear", row, champion)
     who = {"Evelynn": "qu'Evelynn", None: "que l'autre jungler"}.get(champion, "que %s" % champion)
     assert text == "Même vitesse %s sur le premier tour." % who
 
