@@ -19,7 +19,7 @@ import os
 import re
 import statistics
 
-from . import avance, invasion
+from . import avance, invasion, saison
 from .economy import UNSPENT, UNSPENT_AT_DEATH
 from .geo import fmt_time
 from .jungle import EARLY_END
@@ -371,7 +371,7 @@ _MES_MANY = {
     "deaths": (24, [_T, (0, 1e5)], 1),
     "ganks": (16, [_T, LANES, ("elimination", "assistance", "echange", "mort", "sans"), (0, 6), _T], 4),
     "behind": (8, [_T, ("reparti", "sur_place", "pas_venu", "mort", "inconnu"), _T], 2),
-    "obj": (14, [_T, ("Dragon", "Horde", "Herald", "Baron", "Atakhan"), (0, 2), ("place", "retard", "loin", "mort", "inconnu"),
+    "obj": (14, [_T, saison.kinds(), (0, 2), ("place", "retard", "loin", "mort", "inconnu"),
                  (0, 5), (0, 5), _T], 4),
     "inv": (16, [_T, invasion.CASES, (0, 6), (0, 6)], 4),
     "adv": (16, [_T, avance.KINDS, ("creuse", "garde", "rendu", "inconnu"), avance.CAUSES, (-1e5, 1e5), (0, 1), (-1e5, 1e5)], 3),

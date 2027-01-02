@@ -7,6 +7,7 @@ Les phrases disent ce qui est mesuré, avec l'heure. Quand une position filmée 
 """
 from __future__ import annotations
 
+from . import saison
 from .geo import fmt_time
 from .story import _join, _pl, _po, _que
 
@@ -191,7 +192,6 @@ REFERRAL = "Un avantage repart aussi quand l'autre jungler passe derrière toi :
 LANE_AT = {"top": "en haut", "mid": "au milieu", "bot": "en bas"}
 RESULT = {"elimination": "avec une élimination", "assistance": "avec une assistance",
           "echange": "un échange, une mort de chaque côté", "mort": "tu y meurs", "sans": "sans élimination"}
-OBJECTIVE = {"Dragon": "dragon", "Horde": "larves", "Herald": "héraut", "Baron": "baron", "Atakhan": "Atakhan"}
 STATE_AT = {"mort": "tu attendais de réapparaître", "retard": "tu arrives trop tard", "loin": "tu étais loin",
             "place": "tu étais en place", "inconnu": "ta position n'est pas connue"}
 ADVANTAGE = {"clear": "premier tour plus rapide", "kill": "élimination", "double": "doublé", "objectif": "objectif pris",
@@ -467,7 +467,7 @@ def _say_objectif(row: dict, f: dict, foe: str) -> str:
                "place_perdu": "tu étais en place, et c'est perdu quand même"}
         what = now.get(row["cause"] or "") or STATE_AT[state]
         return "%s de %s : %s. C'est le cas pour %s objectifs perdus." % (
-            cap(OBJECTIVE.get(kind, "objectif")), fmt_time(t), what,
+            cap(saison.objective(kind)["court"]), fmt_time(t), what,
             "les %d" % f["n"] if f["n"] == f["lost"] else "%d des %d" % (f["n"], f["lost"]))
     if f.get("ahead"):
         score = "%s pour ton équipe, %s pour l'autre." % (_pl(f["taken"], "objectif", "objectifs"), f["lost"] or "aucun")
@@ -549,7 +549,7 @@ def moment(e: dict, foe: str | None = None) -> str:
         return text + (", %s à %s." % ("il en reste %s" % _po(e["left"]) if e["left"] > 0 else "plus rien", fmt_time(e["until"]))
                        if e.get("until") else ".")
     if kind == "objectif":
-        what = cap(OBJECTIVE.get(e["type"], "objectif")) if e["type"] == "Atakhan" else OBJECTIVE.get(e["type"], "objectif")
+        what = saison.objective(e["type"])["court"]
         say = "tu étais là, à %d contre %d" % (e["us"], e["them"]) if e["state"] == "place" and e["us"] is not None \
             and e["them"] is not None and e["us"] < e["them"] else STATE_AT[e["state"]]
         return "%s, %s %s : %s." % (at, what, "pour ton équipe" if e["ours"] else "pour l'autre équipe", say)

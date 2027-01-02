@@ -61,7 +61,7 @@ TOWER_INDEX = {("outer", "top"): 0, ("outer", "mid"): 1, ("outer", "bot"): 2, ("
 
 
 def _camp_xy(team: str, k: int) -> tuple[float, float]:
-    """Le k-ième camp de la jungle de cette équipe (identifiants lus dans data/camps.json)."""
+    """Le k-ième camp de la jungle de cette équipe (identifiants lus dans la fiche de la saison)."""
     own = [c for c in geo.load_camps() if c.get("team") == team and c.get("kind") in ("camp", "buff")]
     c = own[k % len(own)]
     return float(c["x"]), float(c["y"])

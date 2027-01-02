@@ -5,9 +5,9 @@ droite, y vers le haut, la base bleue en bas à gauche.
 """
 from __future__ import annotations
 
-import json
 import math
-import os
+
+from . import saison
 
 # Étendue de la carte (carte 11) en unités de jeu.
 MAP_MIN = (-120.0, -120.0)
@@ -131,19 +131,13 @@ def team_half(p: tuple[float, float]) -> str:
     return "blue" if p[0] + p[1] < RIVER_CENTER else "red"
 
 
-with open(os.path.join(os.path.dirname(__file__), "data", "camps.json"), encoding="utf-8") as _f:
-    _CAMPS = json.load(_f)["camps"]             # lu au chargement : le calcul, lui, n'ouvre aucun fichier
-
-
 def load_camps() -> list[dict]:
-    return _CAMPS
+    """Les camps de la saison de cette partie."""
+    return saison.current().camps
 
 
 def camp_by_id(camp_id: str) -> dict | None:
-    for c in load_camps():
-        if c["id"] == camp_id:
-            return c
-    return None
+    return saison.camp(camp_id)
 
 
 def nearest_camp(p: tuple[float, float]) -> tuple[dict | None, float]:

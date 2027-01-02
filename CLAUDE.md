@@ -23,6 +23,7 @@ Le serveur est un réglage du PC (`~/.config/jungle-diff/serveur`) : ne l'écris
 - Deux parties, qui doivent pouvoir devenir deux dépôts : `plugin/` d'un côté, `site/` et `analyse/` de l'autre. Le plugin n'importe
   `analyse` que dans `pont.py` ; l'analyse n'importe ni le plugin, ni OpenCV, ni NumPy, ni rien du réseau. Un test le vérifie.
 - Elles ne se parlent que par le relevé : `docs/RELEVE.md`, écrit par `plugin/jungledebrief/releve.py`, lu par `analyse/releve.py`.
+- Ce qui change avec la version du jeu (camps, horaires, monstres) : une fiche dans `analyse/data/`, voir `docs/SAISONS.md`. Jamais dans le code.
 - Un même relevé donne un autre résultat ? Change `analyse/__init__.py` (`__version__`).
 - L'appli et l'analyse doivent marcher avec Python 3.9. Tests : `pytest` (une vingtaine de minutes), ou `pytest analyse/tests`,
   `plugin/tests`, `tests` ; ceux du site sont dans `site/README.md`.

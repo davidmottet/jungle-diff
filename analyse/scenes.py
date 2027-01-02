@@ -5,7 +5,7 @@ illisible retire ses scènes, rien d'autre. Une scène ne juge pas : elle montre
 """
 from __future__ import annotations
 
-from . import geo
+from . import geo, saison
 from .conseils import LANE_AT, RESULT, STATE_AT, TAB, VERDICT, about, camps_wait, cap, carry, foe_name, ordinal
 from .geo import fmt_time
 from .story import _join, _pl, _po
@@ -170,7 +170,7 @@ class _Scenes:
                 "Une demi-minute avant : %d en vie dans ton équipe, %d en face." % (us, them)
                 if us is not None and them is not None else None],
                 "bad" if missed else "good" if o["ours"] and state in ("place", "retard") else "even",
-                {"Baron": 2.5, "Dragon": 1.5}.get(o["type"], 1.0) + (0.5 if missed else 0.0), ("objectif",), TAB["objectif"],
+                saison.objective(o["type"])["scene"] + (0.5 if missed else 0.0), ("objectif",), TAB["objectif"],
                 place=(o["x"], o["y"]) if o.get("x") is not None and o.get("y") is not None else None)
 
     def deaths(self) -> None:

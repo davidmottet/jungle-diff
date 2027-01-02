@@ -23,9 +23,9 @@ import re
 from functools import lru_cache
 
 from . import buildings as bld
-from . import geo
+from . import geo, saison
 from .geo import fmt_time
-from .story import PITS, Ctx, _eta, _group_fights, _death_rows, _join, _secs, building_label, objective_label, other
+from .story import Ctx, _eta, _group_fights, _death_rows, _join, _secs, building_label, objective_label, other
 from .structures import STRUCTURES
 
 # Combats
@@ -329,7 +329,7 @@ def _elsewhere(lane: Lane, champ: str, t: float) -> bool:
         # Pas cité par le jeu, mais juste à côté de ce que son équipe prend.
         ours = ctx.team_of.get(r["victim"]) == other(team) if "victim" in r else \
             r.get("team") == (other(team) if r.get("kind") else team)
-        pit = geo.camp_by_id(PITS.get(r.get("type")) or "") or {}
+        pit = saison.pit(r.get("type") or "") or {}
         x, y = (r["x"], r["y"]) if r.get("x") is not None else (pit.get("x"), pit.get("y"))
         p = ctx.pos(champ, r["t"])
         if ours and x is not None and p is not None and geo.dist(p, (x, y)) <= HELPING:

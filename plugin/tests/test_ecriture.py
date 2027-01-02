@@ -14,7 +14,7 @@ from jungledebrief import releve, settings
 
 SID = "20260101-100000"
 TOP = {"format", "plugin", "uid", "created", "order", "simulated", "capture", "players", "me", "end", "tracks", "buildings",
-       "live", "client", "items", "map", "portraits"}
+       "live", "client", "items", "runes", "map", "portraits"}
 
 
 def nothing(_meta):
@@ -174,3 +174,38 @@ def test_the_file_is_the_same_every_time():
     names = releve.names_of(d, None)
     assert releve.pack(releve.write(SID, d, nothing), names) == releve.pack(releve.write(SID, d, nothing), names)
     json.loads(gzip.decompress(releve.pack(releve.write(SID, d, nothing), names)))
+
+
+# --------------------------------------------------------------------- runes
+NAMES = {9923: {"name": "Déluge de lames", "key": "HailOfBlades"}, 8100: {"name": "Domination", "key": "Domination"},
+         8000: {"name": "Précision", "key": "Precision"}, 8021: {"name": "Jeu de jambes", "key": "FleetFootwork"}}
+RUNES = {"picks": [9923, 8143, 8140, 8106, 9104, 9111], "trees": [8100, 8000], "shards": [5005, 5008, 5001]}
+
+
+def named(_meta):
+    return {}, {}, NAMES
+
+
+def test_runes_come_with_their_names():
+    d = add_game(SID)
+    edit(d, "analysis.json", lambda m: m["players"][0].update(runes=RUNES))
+    doc, _text = write(d, named)
+    assert doc["players"][0]["runes"] == RUNES and "runes" not in doc["players"][1]
+    assert set(doc["runes"]) == {"9923", "8100", "8000"} and doc["runes"]["9923"]["key"] == "HailOfBlades"
+
+
+def test_a_capture_made_before_runes_still_gets_the_keystone():
+    """Le fichier du replay n'est plus là : il reste ce que le jeu en a dit, sans les pseudos."""
+    d = add_game(SID)
+    tree = lambda i: {"id": i, "displayName": "?"}                                            # noqa: E731
+    settings.write_json(os.path.join(d, "live_final.json"), {"allPlayers": [
+        {"championName": "Evelynn", "riotId": "MonPseudoSecret#EUW", "team": "ORDER",
+         "runes": {"keystone": tree(9923), "primaryRuneTree": tree(8100), "secondaryRuneTree": tree(8000)}}]})
+    doc, text = write(d, named)
+    assert doc["players"][0]["runes"] == {"picks": [9923], "trees": [8100, 8000], "shards": []} and "MonPseudo" not in text
+
+
+def test_a_player_named_like_a_rune_does_not_block_the_game():
+    d = add_game(SID)
+    edit(d, "analysis.json", lambda m: m["players"][0].update(runes=RUNES, name="Domination#EUW"))
+    assert write(d, named)[0]["runes"]["8100"]["name"] == "Domination"

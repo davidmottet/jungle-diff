@@ -6,7 +6,7 @@ Ce qu'on ne sait pas vaut None, et `why` dit pourquoi.
 """
 from __future__ import annotations
 
-from . import duo, geo
+from . import duo, geo, saison
 from .jungle import CLEAR_GAP, EARLY_END
 from .story import Ctx, objective_label, other
 
@@ -24,11 +24,9 @@ RESULT = 20.0                # ce qui arrive dans les 20 s après un passage en 
 BEHIND_NEAR, BEHIND_WINDOW, BEHIND_LEFT = 2500.0, 45, 5
 PLACE = 2500.0               # à cette distance de la fosse, tu es en place
 BEFORE = 30.0                # l'état de chacun est regardé 30 s avant la prise
-HORDE_GAP = 60.0             # deux prises de larves à moins d'une minute : le même groupe
 ME_SEEN, RIVAL_SEEN = 0.6, 0.5       # part du temps où il faut voir l'icône pour parler des camps, puis de l'autre jungler
 SHORT = 600.0                # partie trop courte pour ces mesures
 GOLD_AGE = 75.0              # l'or en poche est relevé une fois par minute
-FAST_BARON, FAST_HORDE = 1170.0, 930.0       # plus tôt, ou plus tard que ça : un mode de jeu plus rapide
 
 _ROLE_LANE = {"TOP": "top", "MIDDLE": "mid", "BOTTOM": "bot", "UTILITY": "bot"}
 
@@ -54,8 +52,10 @@ def _seen(ctx: Ctx, champ: str | None, t0: float, t1: float) -> float | None:
 
 
 def rhythm(ctx: Ctx) -> str:
+    """Un monstre pris à une heure impossible dans une partie normale : c'est un mode de jeu plus rapide."""
     for o in ctx.facts.get("objectives") or []:
-        if (o["type"] == "Baron" and o["t"] < FAST_BARON) or (o["type"] == "Horde" and o["t"] > FAST_HORDE):
+        known = saison.objective(o["type"])
+        if (known["jamais_avant"] and o["t"] < known["jamais_avant"]) or (known["jamais_apres"] and o["t"] > known["jamais_apres"]):
             return "rapide"
     return "normal"
 
@@ -260,7 +260,7 @@ def passages(ctx: Ctx, lanes: list[dict], champ: str, roles: dict | None = None)
         if geo.dist_to_lane(p, lane) > duo.RIVER_AREA or (laners and not there & laners):
             continue
         near = [v for v in out if v["lane"] == lane and v["t0"] - VISIT_GAP <= d["t"] <= v["t1"] + VISIT_GAP]
-        foes = [c for c in there if c in ctx.team_of and ctx.team_of[c] != ctx.team_of[champ]]
+        foes = sorted(c for c in there if c in ctx.team_of and ctx.team_of[c] != ctx.team_of[champ])
         if near:
             if near[-1]["seen"] is None:
                 near[-1]["t1"] = max(near[-1]["t1"], float(d["t"]))
@@ -346,7 +346,7 @@ def _ganks(ctx: Ctx, j: dict, rival: str | None, up: dict, roles: dict, behind: 
 def _pit(o: dict) -> tuple[float, float] | None:
     if o.get("x") is not None and o.get("y") is not None:
         return float(o["x"]), float(o["y"])
-    camp = geo.camp_by_id({"Dragon": "dragon", "Baron": "baron", "Herald": "baron", "Horde": "baron"}.get(o["type"], ""))
+    camp = saison.pit(o["type"])
     return (float(camp["x"]), float(camp["y"])) if camp else None
 
 
@@ -382,7 +382,7 @@ def _objectives(ctx: Ctx, champ: str, rival: str | None) -> list[dict]:
         if o.get("team") not in ("blue", "red") or _pit(o) is None:
             continue
         last = groups[-1] if groups else None
-        if last and o["type"] == last["type"] == "Horde" and o["t"] - last["rows"][-1]["t"] < HORDE_GAP:
+        if last and o["type"] == last["type"] and o["t"] - last["rows"][-1]["t"] < saison.objective(o["type"])["groupe_s"]:
             last["rows"].append(o)
         else:
             groups.append({"type": o["type"], "rows": [o]})

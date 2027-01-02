@@ -52,6 +52,16 @@ ITEMS = {
 }
 
 
+#: runes du simulateur : clé de voûte, puis les autres ; les noms sont ceux du jeu, les choix sont inventés
+RUNES = {8000: {"name": "Précision", "key": "Precision"}, 8100: {"name": "Domination", "key": "Domination"},
+         8008: {"name": "Tempo mortel", "key": "LethalTempo"}, 8112: {"name": "Électrocution", "key": "Electrocute"}}
+
+
+def _runes(index: int) -> dict:
+    picks, trees = ([8008, 9111, 9104, 8014], [8000, 8100]) if index % 2 else ([8112, 8143, 8140, 8106], [8100, 8000])
+    return {"picks": picks + [0, 0], "trees": trees, "shards": [5005, 5008, 5001]}
+
+
 def _camp(cid: str) -> tuple[float, float]:
     c = carte.camp_by_id(cid)
     return float(c["x"]), float(c["y"])
@@ -325,8 +335,8 @@ class SimGame:
             "game_id": self.GAME_ID,
             "players": [
                 dict({"name": p["name"], "champion": p["champion"], "team": p["team"],
-                      "position": p["position"], "me": p["me"]}, **self.final_stats(p["champion"]))
-                for p in self.players
+                      "position": p["position"], "me": p["me"], "runes": _runes(i)}, **self.final_stats(p["champion"]))
+                for i, p in enumerate(self.players)
             ],
         }
 
