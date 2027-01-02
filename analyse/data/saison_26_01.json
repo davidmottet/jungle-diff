@@ -1,5 +1,19 @@
 {
-  "note": "Positions approximatives en unités de jeu. Horaires d'apparition pour la saison 2026 (patch 26.x), donnés à titre indicatif.",
+  "depuis": "26.1",
+  "nom": "2026",
+  "note": "Positions approximatives en unités de jeu. Horaires d'apparition de la saison 2026, donnés à titre indicatif. Ce que veut dire chaque champ : docs/SAISONS.md.",
+  "objectifs": {
+    "Dragon":  {"client": "DRAGON",       "nom": "Dragon",          "article": "Un dragon",         "court": "dragon",  "fosse": "dragon", "stat": "dragons", "bilan": "Dragons",         "poids": 1.3, "scene": 1.5, "recit": 2,
+                "sortes": {"Fire": "Dragon infernal", "Earth": "Dragon des montagnes", "Water": "Dragon de l'océan", "Air": "Dragon des nuages",
+                           "Hextech": "Dragon Hextech", "Chemtech": "Dragon techno-chimique", "Elder": "Dragon ancestral"},
+                "poids_sortes": {"Elder": 3.5}},
+    "Horde":   {"client": "HORDE",        "nom": "Larves du Néant", "article": "Une larve du Néant", "court": "larves",  "fosse": "baron",  "stat": "horde",   "bilan": "Larves du Néant", "poids": 0.4, "scene": 1.0, "recit": 1,
+                "groupe_s": 60, "jamais_apres": 930},
+    "Herald":  {"client": "RIFTHERALD",   "nom": "Héraut",          "article": "Le héraut",         "court": "héraut",  "fosse": "baron",  "stat": "heralds", "bilan": "Héraut",          "poids": 1.0, "scene": 1.0, "recit": 1},
+    "Atakhan": {"client": "ATAKHAN",      "nom": "Atakhan",         "article": "Atakhan",           "court": "Atakhan", "fosse": null,     "stat": "atakhan", "bilan": "Atakhan",         "poids": 2.0, "scene": 1.0, "recit": 2},
+    "Baron":   {"client": "BARON_NASHOR", "nom": "Baron",           "article": "Le baron",          "court": "baron",   "fosse": "baron",  "stat": "barons",  "bilan": "Baron",           "poids": 3.0, "scene": 2.5, "recit": 3,
+                "jamais_avant": 1170}
+  },
   "camps": [
     {"id": "blue_blue",    "team": "blue", "side": "top", "kind": "buff",    "nom": "Bleu",    "x": 3821,  "y": 7901,  "r": 700, "spawn": 55,  "respawn": 300},
     {"id": "blue_gromp",   "team": "blue", "side": "top", "kind": "camp",    "nom": "Gromp",   "x": 2110,  "y": 8450,  "r": 650, "spawn": 67,  "respawn": 135},

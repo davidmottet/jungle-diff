@@ -148,6 +148,24 @@ def items(version: str) -> dict[int, dict]:
     return out
 
 
+def runes(version: str) -> dict[int, dict]:
+    """Nom des runes et des arbres de cette version : {numéro: {name, key}}. `key` ne dépend pas de la langue."""
+    path = os.path.join(_cache_dir(version), "runes.json")
+    if not os.path.exists(path):
+        data = _fetch(f"{BASE}/cdn/{version}/data/fr_FR/runesReforged.json")
+        json.loads(data)
+        _store(path, data)
+    with open(path, encoding="utf-8") as f:
+        trees = json.load(f)
+    out = {}
+    for row in [r for tree in trees for r in (tree, *(r for slot in tree.get("slots") or [] for r in slot.get("runes") or []))]:
+        try:
+            out[int(row["id"])] = {"name": str(row["name"]), "key": str(row["key"])}
+        except (TypeError, ValueError, KeyError):
+            continue
+    return out
+
+
 def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower())
 

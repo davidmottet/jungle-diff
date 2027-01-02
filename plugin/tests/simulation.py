@@ -186,7 +186,7 @@ def no_download(monkeypatch):
 
 
 def fake_ddragon(version: str = "16.24.1", names: dict | None = None, portraits: bool = False) -> str:
-    """Un cache Data Dragon de test (champions, objets, portraits) : aucun téléchargement n'est tenté ensuite."""
+    """Un cache Data Dragon de test (champions, objets, runes, portraits) : aucun téléchargement n'est tenté ensuite."""
     from jungledebrief import settings, sim
     cache = settings.sub_dir("ddragon")
     with open(os.path.join(cache, "versions.json"), "w", encoding="utf-8") as f:
@@ -215,6 +215,8 @@ def fake_ddragon(version: str = "16.24.1", names: dict | None = None, portraits:
         items[str(item_id)] = row
     with open(os.path.join(cache, version, "item.json"), "w", encoding="utf-8") as f:
         json.dump({"data": items}, f)
+    with open(os.path.join(cache, version, "runes.json"), "w", encoding="utf-8") as f:      # une forme simple : tout à la racine
+        json.dump([{"id": i, "name": r["name"], "key": r["key"]} for i, r in sim.RUNES.items()], f)
     if portraits:
         import cv2
         for cid in names:

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 
-from . import geo
+from . import geo, saison
 from .geo import fmt_time
 
 EARLY_END = 14 * 60.0        # fin de la phase de lane
@@ -423,10 +423,6 @@ def _side_at(track: dict, t: float) -> str | None:
     return None
 
 
-OBJECTIVE_NAMES = {"Dragon": "Dragon", "Herald": "Héraut", "Baron": "Baron", "Horde": "Larves du Néant",
-                   "Atakhan": "Atakhan"}
-
-
 def findings(j: dict, e: dict | None, team: str, tracks: dict, length: float, exact: bool = False,
              objectives: list[dict] | None = None) -> list[dict]:
     """Les constats factuels, du point de vue d'un jungler (j) face à l'autre (e)."""
@@ -517,7 +513,7 @@ def findings(j: dict, e: dict | None, team: str, tracks: dict, length: float, ex
     for o in objectives or []:
         if o.get("team") and o["team"] != team and o.get("dist", {}).get(team) is not None \
                 and o["dist"][team] > 4000:
-            name = OBJECTIVE_NAMES.get(o["type"], o["type"])
+            name = saison.label(o["type"])
             out.append({"type": "objective", "t": o["t"],
                         "texte": (f"{name} pris par l'équipe adverse à {fmt_time(o['t'])} : tu étais "
                                   f"{_where(o['zone'].get(team), team)}, loin de l'objectif.")})
@@ -555,10 +551,9 @@ def analyse(players: list[dict], tracks: dict, length: float, kills: list[dict] 
             all_recalls[champion] += [{"t": d["respawn"], "x": d["x"], "y": d["y"], "zone": d["zone"]} for d in rows
                                       if not any(d["t"] - RECALL_DEATH <= t <= d["respawn"] for t in known)]
             all_recalls[champion].sort(key=lambda r: r["t"])
-    pits = {"Dragon": "dragon", "Baron": "baron", "Herald": "baron", "Horde": "baron", "Atakhan": None}
     objective_rows = []
     for o in sorted(objectives or [], key=lambda o: o["t"]):
-        pit = geo.camp_by_id(pits.get(o["type"]) or "")
+        pit = saison.pit(o["type"])
         row = dict(o)
         row["dist"], row["zone"] = {}, {}
         for team, champ in junglers.items():

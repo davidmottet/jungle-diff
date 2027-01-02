@@ -13,7 +13,7 @@ from __future__ import annotations
 import traceback
 
 from . import (__version__, avance, buildings, economy, gamedata, geo, invasion, jungle, lineup, mesures, releve as reader,
-               scenes, scoreboard, story, style, track)
+               saison, scenes, scoreboard, story, style, track)
 
 LOW_QUALITY = 0.6          # en dessous, les icônes ont été mal reconnues
 LOW_SEEN = 0.35            # un champion vu moins longtemps que ça a un trajet peu sûr
@@ -25,7 +25,14 @@ META_KEYS = ("length", "captured_until", "game_version", "sample_dt", "speed", "
 
 
 def analyse(releve: dict, log=None) -> dict:
-    """`releve` : ce que rendent `releve.read` ou `releve.check`. Lève une erreur si même l'analyse jungle échoue."""
+    """`releve` : ce que rendent `releve.read` ou `releve.check`. Lève une erreur si même l'analyse jungle échoue.
+
+    Toute l'analyse lit la fiche de la saison où la partie s'est jouée (`saison`)."""
+    with saison.playing(releve["capture"]["game_version"]):
+        return _analyse(releve, log)
+
+
+def _analyse(releve: dict, log=None) -> dict:
     log = log or (lambda m: None)
     capture, me = releve["capture"], releve["me"]
     length = capture["length"]
@@ -84,7 +91,7 @@ def analyse(releve: dict, log=None) -> dict:
     out.update({
         "seen": capture["seen"], "calibration": capture["calibration"], "frames": capture["frames"],
         "detection_warnings": doubts, "players": players, "warnings": doubts + facts["notes"] + problems,
-        "length": length,
+        "length": length, "runes": releve["runes"],
         "sources": {"deaths": "events" if kills is not None else "minimap",
                     "players": capture["players_source"] or "minimap",
                     "objectives": "events" if objectives is not None else None,
@@ -170,6 +177,8 @@ def capture_warnings(releve: dict) -> list[str]:
     if weak:
         out.append("Champions vus moins de %d %% du temps : " % round(100 * LOW_SEEN) + ", ".join(weak) + ".")
     out += [note for note in (minimap_doubt(capture["minimap"]), still_warning(capture["still_spans"], length)) if note]
+    if not releve["simulated"] and saison.undescribed(capture["game_version"]):
+        out.append(saison.undescribed(capture["game_version"]))
     whole = capture["replay_length"] or capture["game_length"]
     if whole and length < float(whole) - PARTIAL_S:
         out.append(f"Seul le début de la partie a été enregistré (jusqu'à {geo.fmt_time(length)}).")

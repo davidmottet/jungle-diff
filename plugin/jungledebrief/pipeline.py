@@ -152,24 +152,28 @@ def identify_on_minimap(all_portraits: dict, dets: list[np.ndarray], names: dict
 
 
 # ---------------------------------------------------------------------------
-# Tables du jeu (objets, numéros de champion)
+# Tables du jeu (objets, numéros de champion, runes)
 # ---------------------------------------------------------------------------
 
-def game_tables(meta: dict, log=lambda m: None, version: str | None = None) -> tuple[dict, dict]:
-    """(table des objets, numéro de champion → identifiant). Vides si on ne peut pas les obtenir."""
+def game_tables(meta: dict, log=lambda m: None, version: str | None = None) -> tuple[dict, dict, dict]:
+    """(table des objets, numéro de champion → identifiant, nom des runes). Vides si on ne peut pas les obtenir."""
     if meta.get("simulated"):
         from . import sim
-        return sim.ITEMS, {v: k for k, v in sim.CHAMPION_KEYS.items()}
+        return sim.ITEMS, {v: k for k, v in sim.CHAMPION_KEYS.items()}, sim.RUNES
     version = version or meta.get("ddragon_version")
     if not version:
-        return {}, {}
-    keys, items = {}, {}
+        return {}, {}, {}
+    keys, items, runes = {}, {}, {}
     try:
         keys = ddragon.champion_keys(ddragon.champions(version))
         items = ddragon.items(version)
     except Exception as e:
         log(f"Table des objets indisponible ({type(e).__name__}) : les objets seront donnés sans leur nom.")
-    return items, keys
+    try:
+        runes = ddragon.runes(version)
+    except Exception as e:
+        log(f"Nom des runes indisponible ({type(e).__name__}).")
+    return items, keys, runes
 
 
 # ---------------------------------------------------------------------------

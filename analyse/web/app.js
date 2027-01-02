@@ -1436,6 +1436,9 @@ async function renderDebrief(id, keep) {
   // ---- duels par rôle
   const GROUPS = [["Or et farm", ["gold", "cs"]], ["Combats", ["kp", "damage", "cc", "protect", "damage_objectives"]],
     ["Morts", ["deaths", "deaths_tower", "deaths_alone", "deaths_first"]], ["Présence et vision", ["near", "away", "vision"]]];
+  /** Les runes d'un joueur, en mots : la clé de voûte d'abord. Une rune sans nom connu n'est pas montrée. */
+  const runesOf = c => { const r = (byChamp[c] || {}).runes, name = i => ((A.runes || {})[i] || {}).name;
+    return r ? {key: name(r.picks[0]), second: name(r.trees[1]), others: r.picks.slice(1).map(name).filter(Boolean)} : {others: []}; };
   function drawDuels() {
     const T = LT();
     if (!T || !T.duels.length) {
@@ -1462,6 +1465,7 @@ async function renderDebrief(id, keep) {
       h("div", {}, h("div", {class: "small muted", text: isMe(c) ? "Toi" : cls === "ours" ? "Ton équipe" : "En face"}),
         h("strong", {class: "side-name", text: cname(c)}),
         h("div", {class: "kda", text: known(p.kills) ? p.kills + " / " + p.deaths + " / " + p.assists : known(p.deaths) ? plural(p.deaths, "mort repérée", "morts repérées") : ""}),
+        runesOf(c).key ? h("div", {class: "small muted", text: runesOf(c).key + (runesOf(c).second ? " + " + runesOf(c).second : "")}) : null,
         byChamp[c] && byChamp[c].name ? h("div", {class: "small muted pseudo", text: byChamp[c].name}) : null));
     const mine = teamColor((byChamp[D.us] || {}).team || view.team), theirs = teamColor((byChamp[D.them] || {}).team || other(view.team));
     let starred = false;
@@ -1630,6 +1634,7 @@ async function renderDebrief(id, keep) {
         ...cols.map(c => { const v = c[3](p), top = known(v) && v === best.get(c[0]); return h("td", {class: "num" + (view.sort === c[0] ? " sorted" : "") + (top ? " win" : ""), title: top ? "Meilleur chiffre de la partie" : null}, known(v) ? c[4](p) : h("span", {class: "muted", title: "non connu", text: "–"})); }));
       return open ? [tr, h("tr", {class: "p-detail"}, h("td", {colspan: cols.length + 1}, h("div", {class: "p-in"},
         p.items && p.items.length ? h("div", {class: "chips"}, ...p.items.map(o => h("span", {class: "chip" + (o.completed ? " done" : ""), text: o.name}))) : null,
+        runesOf(p.champion).key ? h("div", {class: "chips", "aria-label": "Runes"}, ...[runesOf(p.champion).key, ...runesOf(p.champion).others].map((n, i) => h("span", {class: "chip" + (i ? "" : " done"), text: n}))) : null,
         facts(p).length ? h("dl", {class: "mini"}, ...facts(p).map(([k, v, u]) => h("div", {}, h("dt", {text: k}), h("dd", {text: show(v, u)})))) : null,
         h("h3", {text: (p.me ? "Tes morts" : "Les morts de " + cname(p.champion)) + (p.deaths_exact === false ? " (repérées sur la minimap)" : "")}), deathList(p))))] : [tr];
     };

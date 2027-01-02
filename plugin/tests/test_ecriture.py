@@ -14,7 +14,7 @@ from jungledebrief import releve, settings
 
 SID = "20260101-100000"
 TOP = {"format", "plugin", "uid", "created", "order", "simulated", "capture", "players", "me", "end", "tracks", "buildings",
-       "live", "client", "items", "map", "portraits"}
+       "live", "client", "items", "runes", "map", "portraits"}
 
 
 def nothing(_meta):
@@ -174,3 +174,69 @@ def test_the_file_is_the_same_every_time():
     names = releve.names_of(d, None)
     assert releve.pack(releve.write(SID, d, nothing), names) == releve.pack(releve.write(SID, d, nothing), names)
     json.loads(gzip.decompress(releve.pack(releve.write(SID, d, nothing), names)))
+
+
+# --------------------------------------------------------------------- runes
+NAMES = {9923: {"name": "Déluge de lames", "key": "HailOfBlades"}, 8100: {"name": "Domination", "key": "Domination"},
+         8000: {"name": "Précision", "key": "Precision"}, 8021: {"name": "Jeu de jambes", "key": "FleetFootwork"}}
+RUNES = {"picks": [9923, 8143, 8140, 8106, 9104, 9111], "trees": [8100, 8000], "shards": [5005, 5008, 5001]}
+
+
+def named(_meta):
+    return {}, {}, NAMES
+
+
+def test_runes_come_with_their_names():
+    d = add_game(SID)
+    edit(d, "analysis.json", lambda m: m["players"][0].update(runes=RUNES))
+    doc, _text = write(d, named)
+    assert doc["players"][0]["runes"] == RUNES and "runes" not in doc["players"][1]
+    assert set(doc["runes"]) == {"9923", "8100", "8000"} and doc["runes"]["9923"]["key"] == "HailOfBlades"
+
+
+def test_a_capture_made_before_runes_still_gets_the_keystone():
+    """Le fichier du replay n'est plus là : il reste ce que le jeu en a dit, sans les pseudos."""
+    d = add_game(SID)
+    tree = lambda i: {"id": i, "displayName": "?"}                                            # noqa: E731
+    settings.write_json(os.path.join(d, "live_final.json"), {"allPlayers": [
+        {"championName": "Evelynn", "riotId": "MonPseudoSecret#EUW", "team": "ORDER",
+         "runes": {"keystone": tree(9923), "primaryRuneTree": tree(8100), "secondaryRuneTree": tree(8000)}}]})
+    doc, text = write(d, named)
+    assert doc["players"][0]["runes"] == {"picks": [9923], "trees": [8100, 8000], "shards": []} and "MonPseudo" not in text
+
+
+def test_a_player_named_like_a_rune_does_not_block_the_game():
+    d = add_game(SID)
+    edit(d, "analysis.json", lambda m: m["players"][0].update(runes=RUNES, name="Domination#EUW"))
+    assert write(d, named)[0]["runes"]["8100"]["name"] == "Domination"
+
+
+def test_a_disguised_champion_does_not_take_the_numbers_of_another():
+    """Le jeu affiche Neeko déguisée, ou Viego dans un corps, sous le champion copié : le pseudo dit qui est qui."""
+    names = {"Evelynn": "Une Ombre#EUW", "LeeSin": "Le Moine#1", "Neeko": "Cam Éléon#FR", "Tristana": "Petit Canon#EUW"}
+    players = [{"champion": c, "name": n, "team": "blue" if i < 2 else "red", "me": not i} for i, (c, n) in enumerate(names.items())]
+
+    def row(champ, cs, shown=None, **more):
+        return dict({"rawChampionName": "game_character_displayname_%s" % (shown or champ), "riotIdGameName": names[champ].split("#")[0],
+                     "level": 9, "scores": {"creepScore": cs, "kills": cs // 10}, "items": []}, **more)
+
+    def live(t, shown, order=1):
+        rows = [row("Evelynn", 20), row("LeeSin", 30), row("Neeko", 40, shown), row("Tristana", 90)]
+        return {"t": t, "players": [{"champion": (r["rawChampionName"]).rsplit("_", 1)[-1], "name": r["riotIdGameName"], "level": r["level"],
+                                     "scores": r["scores"], "items": []} for r in rows[::order]]}
+
+    d = add_game(SID)
+    edit(d, "meta.json", lambda m: m.update({"players": players, "me": names["Evelynn"]}))
+    settings.write_json(os.path.join(d, "positions.json"), {"length": 60.0, "frames": 1, "seen": {}, "calibration": {},
+                                                          "champions": {c: {"x": [1.0], "y": [1.0], "inf": [0]} for c in names}})
+    with open(os.path.join(d, "live.jsonl"), "w", encoding="utf-8") as f:
+        f.write("\n".join(json.dumps(x) for x in (live(5, None), live(10, "Tristana"), live(15, "Tristana", -1), live(20, None))))
+    settings.write_json(os.path.join(d, "live_final.json"), {
+        "allPlayers": [row("Evelynn", 20), row("LeeSin", 30), row("Tristana", 90), row("Neeko", 40, "Tristana")],
+        "events": {"Events": [{"EventName": "ChampionKill", "EventTime": 12.0, "KillerName": "Cam Éléon", "VictimName": "Petit Canon",
+                               "Assisters": []}]}})
+    told = releve.write(SID, d, nothing)["live"]
+    assert {c: told["samples"]["champions"][c]["cs"] for c in names} == {
+        "Evelynn": [20] * 4, "LeeSin": [30] * 4, "Neeko": [40] * 4, "Tristana": [90] * 4}
+    assert (told["final"]["Neeko"]["cs"], told["final"]["Tristana"]["cs"]) == (40, 90)
+    assert (told["events"][0]["killer"], told["events"][0]["victim"]) == ("Neeko", "Tristana")

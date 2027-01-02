@@ -6,6 +6,7 @@ Ce module choisit et rédige, il ne mesure rien : tout vient de `measures`, `adv
 """
 from __future__ import annotations
 
+from . import saison
 from .geo import fmt_time
 from .story import _join, _pl, _po
 
@@ -26,7 +27,6 @@ _STATE = {"place": "Tu es en place une demi-minute avant.", "retard": "Tu arrive
           "mort": "Tu attendais de réapparaître.", "inconnu": None}
 _TAKEN = {"place": "Tu es en place une demi-minute avant.", "retard": "Tu arrives pour la fin.", "loin": "Ton équipe le prend sans toi.",
           "mort": "Ton équipe le prend pendant que tu attends de réapparaître.", "inconnu": None}
-_WEIGHT = {"Baron": 3, "Atakhan": 2, "Dragon": 2, "Herald": 1, "Horde": 1}
 
 
 def _cap(text: str) -> str:
@@ -202,7 +202,7 @@ class _Story:
         if not rows or ((self.axes.get("main") or {}).get("id") == "objectif" and any(s["id"] == "travail" for s in self.slides)):
             return
         missed = lambda o: not o["ours"] and o["me"]["state"] in ("mort", "loin", "retard")                    # noqa: E731
-        for i, o in sorted((r for r in rows if not r[1].get("shared")), key=lambda r: (-_WEIGHT.get(r[1]["type"], 1) - missed(r[1]), r[1]["t"])):
+        for i, o in sorted((r for r in rows if not r[1].get("shared")), key=lambda r: (-saison.objective(r[1]["type"])["recit"] - missed(r[1]), r[1]["t"])):
             tone = "bad" if missed(o) else "good" if o["ours"] and o["me"]["state"] in ("place", "retard") else "even"
             if self.add("objectif", tone, fmt_time(o["t"]), "%s pour %s." % (o["label"], "ton équipe" if o["ours"] else "l'autre équipe"),
                         (_TAKEN if o["ours"] else _STATE).get(o["me"]["state"]), "carte", "o%d" % i, at=o["t"]):

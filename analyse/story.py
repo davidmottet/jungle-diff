@@ -15,9 +15,9 @@ from __future__ import annotations
 import bisect
 
 from . import buildings as bld
-from . import geo
+from . import geo, saison
 from .geo import fmt_time
-from .jungle import OBJECTIVE_NAMES, _pl, _where
+from .jungle import _pl, _where
 
 R_FIGHT = 2800.0        # rayon d'un combat
 GAP_FIGHT = 22.0        # deux morts à moins de 22 s (et proches) font partie du même combat
@@ -31,15 +31,9 @@ ETA_CLOSE = 18.0
 KEY = 0.9               # écart à partir duquel un moment est gagné ou perdu
 
 W_KILL = 1.0
-W_OBJECTIVE = {"Dragon": 1.3, "Baron": 3.0, "Herald": 1.0, "Horde": 0.4, "Atakhan": 2.0}
-W_ELDER = 3.5
 W_BUILDING = {("tower", "outer"): 1.2, ("tower", "inner"): 1.5, ("tower", "base"): 1.8,
               ("tower", "nexus"): 1.5, ("inhibitor", None): 2.2}
-DRAGONS = {"Fire": "Dragon infernal", "Earth": "Dragon des montagnes", "Water": "Dragon de l'océan",
-           "Air": "Dragon des nuages", "Hextech": "Dragon Hextech", "Chemtech": "Dragon techno-chimique",
-           "Elder": "Dragon ancestral"}
 TIER_FR = {"outer": "extérieure", "inner": "intérieure", "base": "d'inhibiteur", "nexus": "du nexus"}
-PITS = {"Dragon": "dragon", "Baron": "baron", "Herald": "baron", "Horde": "baron"}
 PHASES = [(0.0, 840.0, "Début de partie (jusqu'à 14:00)"), (840.0, 1500.0, "Milieu de partie (14:00 à 25:00)"),
           (1500.0, 1e9, "Fin de partie (après 25:00)")]
 
@@ -73,9 +67,7 @@ def _secs(v: float) -> str:
 
 
 def objective_label(o: dict) -> str:
-    if o["type"] == "Dragon":
-        return DRAGONS.get(o.get("subtype") or "", "Dragon")
-    return OBJECTIVE_NAMES.get(o["type"], o["type"])
+    return saison.label(o["type"], o.get("subtype"))
 
 
 def building_label(b: dict) -> str:
@@ -84,12 +76,6 @@ def building_label(b: dict) -> str:
     tier = TIER_FR.get(b.get("tier") or "", "")
     lane = "" if b.get("tier") == "nexus" or not b.get("lane") else " " + b["lane"]
     return ("tourelle %s%s" % (tier, lane)).replace("  ", " ").strip()
-
-
-def _weight_objective(o: dict) -> float:
-    if o["type"] == "Dragon" and o.get("subtype") == "Elder":
-        return W_ELDER
-    return W_OBJECTIVE.get(o["type"], 1.0)
 
 
 def _weight_building(b: dict) -> float:
@@ -333,7 +319,7 @@ def _objective_rows(ctx: Ctx) -> list[dict]:
     for o in ctx.facts.get("objectives") or []:
         loc = (o["x"], o["y"]) if o.get("x") is not None else None
         if loc is None:
-            pit = geo.camp_by_id(PITS.get(o["type"]) or "")
+            pit = saison.pit(o["type"])
             loc = (float(pit["x"]), float(pit["y"])) if pit else None
         team = o.get("team")
         if team not in ("blue", "red") and loc is not None:
@@ -344,7 +330,7 @@ def _objective_rows(ctx: Ctx) -> list[dict]:
             continue
         out.append({"t": float(o["t"]), "type": o["type"], "subtype": o.get("subtype"), "team": team,
                     "killer": o.get("killer"), "stolen": bool(o.get("stolen")), "loc": loc,
-                    "label": objective_label(o), "w": _weight_objective(o)})
+                    "label": objective_label(o), "w": saison.weight(o["type"], o.get("subtype"))})
     return sorted(out, key=lambda o: o["t"])
 
 

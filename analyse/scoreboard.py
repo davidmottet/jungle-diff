@@ -6,6 +6,7 @@ aucune moyenne par rang, donc elle n'en invente pas.
 """
 from __future__ import annotations
 
+from . import saison
 from .lineup import ROLE_LABEL
 from .story import Ctx, _join, other
 
@@ -78,8 +79,6 @@ KEYS_JUNGLE = ["jungle_cs", "gpm", "kp", "damage_objectives", "vpm", "time_dead"
 KEYS_OTHER = ["csm", "gpm", "kp", "damage_objectives", "vpm", "time_dead"]
 SHORT = {"jungle_cs": "farm de jungle", "csm": "farm", "gpm": "or", "kp": "participation", "damage_objectives": "objectifs",
          "vpm": "vision", "time_dead": "temps en vie"}
-EPICS = [("dragons", "Dragon", "Dragons"), ("horde", "Horde", "Larves du Néant"), ("heralds", "Herald", "Héraut"),
-         ("atakhan", "Atakhan", "Atakhan"), ("barons", "Baron", "Baron")]
 SUMMED = ("kills", "deaths", "assists", "gold", "gold_spent", "cs", "minions", "jungle_cs", "jungle_cs_own",
           "jungle_cs_enemy", "damage_champions", "damage_total", "damage_physical", "damage_magic", "damage_true",
           "damage_taken", "mitigated", "damage_objectives", "damage_turrets", "cc_time", "heal_team", "shield_team",
@@ -151,7 +150,8 @@ def _objectives(ctx: Ctx, team: str, stats: dict) -> list[dict]:
     """Monstres épiques par équipe : d'après les événements si on les a, sinon d'après qui les a achevés."""
     events = ctx.facts.get("objectives")
     out = []
-    for key, kind, label in EPICS:
+    for kind, o in saison.current().objectives.items():
+        key, label = o["stat"] or kind.lower(), o["bilan"] or o["nom"]
         if events is not None:
             us = sum(1 for o in events if o.get("type") == kind and o.get("team") == team)
             them = sum(1 for o in events if o.get("type") == kind and o.get("team") == other(team))

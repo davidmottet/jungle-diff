@@ -25,6 +25,7 @@ MAX_FRAMES = 60_000                # images lues
 MAX_EVENTS = 20_000                # événements du jeu ou du client
 MAX_SAMPLES = 10_000               # relevés pris pendant la lecture (un toutes les 5 secondes)
 MAX_ITEMS = 1000                   # objets décrits
+MAX_RUNES = 300                    # runes nommées
 MAX_HELD = 40                      # objets portés par un joueur
 MAX_MAP = 400 * 1024               # octets de l'image, une fois décodée
 MAX_PORTRAIT = 100 * 1024
@@ -205,7 +206,7 @@ def check(doc) -> dict:
         "capture": capture, "players": players, "me": _me(doc.get("me"), known), "end": _end(doc.get("end"), known),
         "tracks": _tracks(doc.get("tracks"), known), "buildings": _buildings(doc.get("buildings")),
         "live": _live(doc.get("live"), known), "client": _client(doc.get("client"), known),
-        "items": _items(doc.get("items")), "map": _image(doc.get("map"), MAX_MAP, b"\xff\xd8\xff", "carte"),
+        "items": _items(doc.get("items")), "runes": _rune_names(doc.get("runes")), "map": _image(doc.get("map"), MAX_MAP, b"\xff\xd8\xff", "carte"),
         "portraits": _portraits(doc.get("portraits"), known)}
 
 
@@ -234,6 +235,10 @@ def _players(rows) -> list[dict]:
         if p.get("identified_score") is not None:
             row["identified_score"] = _num(p["identified_score"], "un joueur", 0, 10)
         row.update(_stats(p, "chiffres de fin d'un joueur"))
+        if p.get("runes") is not None:
+            runes = _dict(p["runes"], "les runes")
+            row["runes"] = {k: [_int(i, "les runes", 0, 10 ** 6) for i in _list(runes.get(k) or [], "les runes", most)]
+                            for k, most in (("picks", 6), ("trees", 2), ("shards", 3))}
         out.append(row)
     if not out:
         raise _wrong("la liste des joueurs")
@@ -457,6 +462,15 @@ def _items(rows) -> dict | None:
             "name": _label(v.get("name"), what, 80), "total": _int(v.get("total"), what, 0, 10 ** 6),
             **{f: bool(v.get(f)) for f in ITEM_FLAGS}}
     return out
+
+
+def _rune_names(rows) -> dict | None:
+    if rows is None:
+        return None
+    what = "le nom des runes"
+    return {int(_match(str(k), re.compile(r"[0-9]{1,6}"), what)): {
+        "name": _label(_dict(v, what).get("name"), what, 60), "key": _match(v.get("key"), WORD, what)}
+        for k, v in _dict(rows, what, MAX_RUNES).items()}
 
 
 def _image(value, most: int, magic: bytes, what: str) -> bytes | None:

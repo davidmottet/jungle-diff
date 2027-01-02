@@ -139,7 +139,7 @@ def recognised(session_dir: str) -> dict | None:
 def write(sid: str, session_dir: str, tables, portrait=None, images: bool = True) -> dict:
     """Le relevé d'une capture. ReleveError si ses champions n'ont pas encore été reconnus.
 
-    `tables(meta)` rend (table des objets, numéro de champion → identifiant), vides si elles manquent ;
+    `tables(meta)` rend (table des objets, numéro de champion → identifiant, nom des runes), vides si elles manquent ;
     `portrait(champion)` rend une image PNG ou None ; `images=False` laisse la carte et les portraits de côté.
     """
     meta = settings.read_json(os.path.join(session_dir, "meta.json"))
@@ -152,7 +152,10 @@ def write(sid: str, session_dir: str, tables, portrait=None, images: bool = True
     known = [p["champion"] for p in players]
     if not players or len(set(known)) != len(known) or any(c not in base["champions"] for c in known):
         raise ReleveError("Les champions de cette capture n'ont pas été reconnus : relance l'analyse complète.")
-    item_table, champion_keys = tables(meta)
+    item_table, champion_keys, *more = tables(meta)
+    for p, runes in zip(players, _runes(session_dir, meta, listed)):
+        if runes:
+            p["runes"] = runes
     me = next((p for p in listed if p.get("me")), None)
     replay = meta.get("replay") if isinstance(meta.get("replay"), dict) else {}
     located = meta.get("minimap") if isinstance(meta.get("minimap"), dict) else {}
@@ -185,6 +188,9 @@ def write(sid: str, session_dir: str, tables, portrait=None, images: bool = True
         "client": _client(session_dir, listed, champion_keys)}
     doc["items"] = {str(i): {k: item_table[i].get(k) for k in ITEM_KEYS} for i in sorted(_used_items(doc)) if i in item_table} \
         if item_table else None
+    chosen = {i for p in players for i in (p["runes"]["picks"] + p["runes"]["trees"] if p.get("runes") else [])}
+    names_of_runes = {i: r for i, r in (more[0] if more else {}).items() if i in chosen and _word(r.get("key")) and "#" not in str(r["name"])}
+    doc["runes"] = {str(i): {"name": str(r["name"])[:60], "key": r["key"]} for i, r in sorted(names_of_runes.items())} or None
     doc["map"] = doc["portraits"] = None
     if images:
         background = _file(os.path.join(session_dir, "map.jpg"), MAX_MAP, b"\xff\xd8\xff")
@@ -260,28 +266,53 @@ def _buildings(structs) -> dict | None:
 
 
 # ------------------------------------------------------- fin de partie, relue
+def _reread(meta: dict, players: list[dict]) -> dict[str, dict]:
+    """Champion → sa ligne dans le fichier du replay, relu après coup. Vide si le fichier n'est plus là."""
+    path = (meta.get("replay") or {}).get("path") if isinstance(meta.get("replay"), dict) else None
+    if not path or not os.path.exists(path):
+        return {}
+    try:
+        raw = rofl.read(path)
+    except Exception:
+        return {}
+    by_norm = {_norm(p["champion"]): p["champion"] for p in players}
+    by_norm.update({_norm(p.get("champion_name")): p["champion"] for p in players if p.get("champion_name")})
+    by_name = {_norm(p.get("name")): p["champion"] for p in players if p.get("name")}
+    rows = ((by_norm.get(_norm(rp.get("champion"))) or by_name.get(_norm(rp.get("name"))), rp) for rp in raw.get("players") or [])
+    return {champ: rp for champ, rp in rows if champ}
+
+
+def _runes(session_dir: str, meta: dict, players: list[dict]) -> list[dict | None]:
+    """Les runes de chaque joueur : celles du fichier du replay, sinon ce que le jeu en a dit (la clé de voûte et les arbres)."""
+    found = {p["champion"]: _picks(p.get("runes")) for p in players}
+    if not any(found.values()):
+        found = {c: _picks(row.get("runes")) for c, row in _reread(meta, players).items()}
+    if not any(found.values()):
+        final = settings.read_json(os.path.join(session_dir, "live_final.json"))
+        for champ, row in _by_player(_dicts(final.get("allPlayers")), players).items() if isinstance(final, dict) else ():
+            runes = row.get("runes")
+            if isinstance(runes, dict):
+                number = lambda k: (runes.get(k) or {}).get("id") if isinstance(runes.get(k), dict) else None     # noqa: E731
+                found[champ] = _picks({"picks": [number("keystone")], "trees": [number("primaryRuneTree"), number("secondaryRuneTree")],
+                                       "shards": []})
+    return [found.get(p["champion"]) for p in players]
+
+
+def _picks(runes) -> dict | None:
+    if not isinstance(runes, dict):
+        return None
+    out = {k: [n for n in map(_integer, runes.get(k) or []) if n and 0 < n < 10 ** 6][:most]
+           for k, most in (("picks", 6), ("trees", 2), ("shards", 3))}
+    return out if out["picks"] else None
+
+
 def _end(meta: dict, players: list[dict]) -> dict | None:
     """Les chiffres du fichier du replay, quand la capture a été faite par une version qui ne les lisait pas tous."""
     ours = [_stats(p) for p in players]
     if any(p.get("items") is not None or p.get("gold_spent") is not None for p in ours) and \
             any("damage_total" in p for p in players):
         return None
-    path = (meta.get("replay") or {}).get("path") if isinstance(meta.get("replay"), dict) else None
-    if not path or not os.path.exists(path):
-        return None
-    try:
-        raw = rofl.read(path)
-    except Exception:
-        return None
-    by_norm = {_norm(p["champion"]): p["champion"] for p in players}
-    by_norm.update({_norm(p.get("champion_name")): p["champion"] for p in players if p.get("champion_name")})
-    by_name = {_norm(p.get("name")): p["champion"] for p in players if p.get("name")}
-    out = {}
-    for rp in raw.get("players") or []:
-        champ = by_norm.get(_norm(rp.get("champion"))) or by_name.get(_norm(rp.get("name")))
-        if champ:
-            out[champ] = {k: v for k, v in _stats(rp).items() if v is not None}
-    return out or None
+    return {c: {k: v for k, v in _stats(row).items() if v is not None} for c, row in _reread(meta, players).items()} or None
 
 
 def score_of(session_dir: str, champion: str, players: list[dict], champion_keys: dict[int, str]) -> dict:
@@ -296,17 +327,39 @@ def score_of(session_dir: str, champion: str, players: list[dict], champion_keys
 
 # --------------------------------------------- ce que le jeu a dit au replay
 def _champion_of(row: dict, known: dict[str, str]) -> str | None:
-    return known.get(_norm(str(row.get("rawChampionName") or row.get("championName") or "").rsplit("_", 1)[-1]))
+    return known.get(_norm(str(row.get("rawChampionName") or row.get("championName") or row.get("champion") or "").rsplit("_", 1)[-1]))
+
+
+def _name_of(name) -> str:
+    """Un pseudo sans son « #tag », ses espaces ni ses majuscules."""
+    return "".join(str(name or "").split("#")[0].split()).casefold()
+
+
+def _by_player(rows: list[dict], players: list[dict]) -> dict[str, dict]:
+    """Champion → sa ligne. Le pseudo passe avant le champion affiché : le jeu donne à Neeko déguisée et à Viego dans un
+    corps le nom de l'autre champion, qui figure alors deux fois. Un pseudo porté par deux joueurs ne désigne personne."""
+    known = {_norm(p["champion"]): p["champion"] for p in players}
+    names = [_name_of(p.get("name")) for p in players]
+    owner = {n: p["champion"] for n, p in zip(names, players) if n and names.count(n) == 1}
+    out: dict[str, dict] = {}
+    rest = []
+    for row in rows:
+        champ = owner.get(_name_of(row.get("riotIdGameName") or row.get("name") or row.get("summonerName")))
+        if champ:
+            out[champ] = row
+        else:
+            rest.append(row)
+    for row in rest:
+        champ = _champion_of(row, known)
+        if champ:
+            out.setdefault(champ, row)
+    return out
 
 
 def _live_names(live: dict, players: list[dict]) -> dict[str, str]:
     """Pseudo (en minuscules) → champion."""
-    known = {_norm(p["champion"]): p["champion"] for p in players}
     by_name: dict[str, str] = {}
-    for p in _dicts(live.get("allPlayers")):
-        champ = _champion_of(p, known)
-        if not champ:
-            continue
+    for champ, p in _by_player(_dicts(live.get("allPlayers")), players).items():
         riot = str(p.get("riotId") or "")
         for n in (p.get("riotIdGameName"), p.get("summonerName"), riot, riot.split("#")[0]):
             if n:
@@ -327,16 +380,13 @@ def _live(session_dir: str, players: list[dict]) -> dict | None:
         who = lambda name: by_name.get(str(name or "").lower())                                  # noqa: E731
         out["events"] = [_live_event(e, who) for e in _dicts(events)
                          if _number(e.get("EventTime")) is not None and _word(e.get("EventName"))]
-        known = {_norm(p["champion"]): p["champion"] for p in players}
         out["final"] = {}
-        for p in _dicts(told.get("allPlayers")):
-            champ = _champion_of(p, known)
-            if champ:
-                scores = p.get("scores") if isinstance(p.get("scores"), dict) else {}
-                row = {k: _number(scores.get(k)) for k in ("kills", "deaths", "assists")}
-                row.update(cs=_number(scores.get("creepScore")), level=_number(p.get("level")))
-                out["final"][champ] = {k: v for k, v in row.items() if v is not None}
-                out["final"][champ]["items"] = [int(i["itemID"]) for i in _dicts(p.get("items")) if _integer(i.get("itemID"))]
+        for champ, p in _by_player(_dicts(told.get("allPlayers")), players).items():
+            scores = p.get("scores") if isinstance(p.get("scores"), dict) else {}
+            row = {k: _number(scores.get(k)) for k in ("kills", "deaths", "assists")}
+            row.update(cs=_number(scores.get("creepScore")), level=_number(p.get("level")))
+            out["final"][champ] = {k: v for k, v in row.items() if v is not None}
+            out["final"][champ]["items"] = [int(i["itemID"]) for i in _dicts(p.get("items")) if _integer(i.get("itemID"))]
     return out if any(v is not None for v in out.values()) else None
 
 
@@ -359,12 +409,6 @@ def _samples(path: str, players: list[dict]) -> dict | None:
     """Niveau, score, sbires et objets de chaque joueur, relevés toutes les 5 secondes, rangés par joueur."""
     if not os.path.exists(path):
         return None
-    known = {_norm(p["champion"]): p["champion"] for p in players}
-    by_name: dict[str, str] = {}
-    for p in players:
-        if p.get("name"):                      # « Pseudo#TAG » dans le fichier du replay, « Pseudo » dans le jeu
-            by_name[str(p["name"]).lower()] = p["champion"]
-            by_name.setdefault(str(p["name"]).split("#")[0].lower(), p["champion"])
     champs = [p["champion"] for p in players]
     columns = ("level", "cs", "kills", "deaths", "assists", "dead")
     times: list[float] = []
@@ -378,11 +422,7 @@ def _samples(path: str, players: list[dict]) -> dict | None:
                 continue
             if not isinstance(row, dict):
                 continue
-            seen = {}
-            for p in _dicts(row.get("players")):
-                champ = known.get(_norm(p.get("champion"))) or by_name.get(str(p.get("name") or "").lower())
-                if champ:
-                    seen[champ] = p
+            seen = _by_player(_dicts(row.get("players")), players)
             # Un champion non reconnu (nom inattendu) ne doit pas faire perdre le relevé des neuf autres.
             if len(seen) < max(2, (len(champs) + 1) // 2) or _number(row.get("t")) is None:
                 continue
@@ -563,6 +603,7 @@ def leaks(doc: dict, names) -> bool:
     for p in doc["players"]:
         ordinary.update((p["champion"].casefold(), p["champion_name"].casefold()))
     ordinary.update(str(i["name"]).casefold() for i in (doc["items"] or {}).values())
+    ordinary.update(str(r[k]).casefold() for r in (doc.get("runes") or {}).values() for k in ("name", "key"))
     exact, free = set(), set()
     for full in names:
         full = _nfc(str(full)).strip()
@@ -589,7 +630,7 @@ format plugin uid created order simulated capture players me end tracks building
 game_version game_length replay_length captured_until sample_dt speed mode frames players_source still_spans minimap
 calibration seen verified ambiguous candidates quality diameter zoom ring_radius ring_seen typical tried champion
 champion_name team position identified_score win source step champions x y inf times pixels events final samples name t
-killer victim assisters target dragon stolen dead participants participantFrames stats
+killer victim assisters target dragon stolen dead participants participantFrames stats runes picks trees shards key
 """.split())
 
 

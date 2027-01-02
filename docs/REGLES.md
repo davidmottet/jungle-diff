@@ -312,10 +312,10 @@ Chaque équipe additionne ce qu'elle a pris. À partir de 0,9 point d'écart, le
 | Une élimination | 1 |
 | Un dragon | 1,3 |
 | Le dragon ancestral | 3,5 |
-| Le baron | 3 |
-| Le héraut | 1 |
 | Une larve du Néant | 0,4 |
+| Le héraut | 1 |
 | Atakhan | 2 |
+| Le baron | 3 |
 | Une tourelle extérieure | 1,2 |
 | Une tourelle intérieure | 1,5 |
 | Une tourelle d'inhibiteur | 1,8 |

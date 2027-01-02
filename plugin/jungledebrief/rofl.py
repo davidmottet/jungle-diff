@@ -116,6 +116,14 @@ def _items(raw: dict) -> list[int]:
     return out
 
 
+def _runes(raw: dict) -> dict | None:
+    """Les runes choisies : six runes (la clé de voûte d'abord), les deux arbres, les trois fragments."""
+    take = lambda *keys: [_num(_ci(raw, k), 0) or 0 for k in keys]                              # noqa: E731
+    out = {"picks": take(*("PERK%d" % i for i in range(6))), "trees": take("PERK_PRIMARY_STYLE", "PERK_SUB_STYLE"),
+           "shards": take(*("STAT_PERK_%d" % i for i in range(3)))}
+    return out if out["picks"][0] > 0 else None
+
+
 def _player(raw: dict, index: int) -> dict:
     raw = {str(k).lower(): v for k, v in raw.items()}
     team_raw = str(_ci(raw, "TEAM", "teamId") or "")
@@ -147,6 +155,7 @@ def _player(raw: dict, index: int) -> dict:
         "level": _num(_ci(raw, "LEVEL", "champLevel")),
         "vision": _num(_ci(raw, "VISION_SCORE", "visionScore")),
         "items": _items(raw),
+        "runes": _runes(raw),
         **{name: _num(_ci(raw, *keys)) for name, keys in EXTRA_STATS.items()},
     }
 

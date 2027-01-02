@@ -5,7 +5,7 @@ cette page : elle ne peut pas décrire autre chose que ce qui est appliqué.
 """
 from __future__ import annotations
 
-from . import avance, axes, brief, conseils, duo, economy, invasion, jungle, lineup, mesures, recit, run, scoreboard, story, style
+from . import avance, axes, brief, conseils, duo, economy, invasion, jungle, lineup, mesures, recit, run, saison, scoreboard, story, style
 from .geo import fmt_time, load_camps
 
 SP = "\u202f"
@@ -288,6 +288,14 @@ def _board() -> dict:
             "Les six repères non : ils servent à lire ta partie. La conclusion utilise le barème des duels."]}]}
 
 
+def _epics() -> list[list[str]]:
+    out = []
+    for o in saison.current().objectives.values():
+        out.append([o["article"] or o["nom"], _n(o["poids"])])
+        out += [["Le " + o["sortes"][k].lower(), _n(w)] for k, w in o["poids_sortes"].items()]
+    return out
+
+
 def _moments() -> dict:
     T = story
     b = T.W_BUILDING
@@ -302,10 +310,7 @@ def _moments() -> dict:
             "Chaque équipe additionne ce qu'elle a pris. À partir de %s d'écart, le moment est gagné ou perdu ; en dessous, "
             "il est partagé." % _pts(T.KEY),
             _table(["Ce qui est pris", "Points"], [
-                ["Une élimination", _n(T.W_KILL)], ["Un dragon", _n(T.W_OBJECTIVE["Dragon"])],
-                ["Le dragon ancestral", _n(T.W_ELDER)], ["Le baron", _n(T.W_OBJECTIVE["Baron"])],
-                ["Le héraut", _n(T.W_OBJECTIVE["Herald"])], ["Une larve du Néant", _n(T.W_OBJECTIVE["Horde"])],
-                ["Atakhan", _n(T.W_OBJECTIVE["Atakhan"])], ["Une tourelle extérieure", _n(b[("tower", "outer")])],
+                ["Une élimination", _n(T.W_KILL)], *_epics(), ["Une tourelle extérieure", _n(b[("tower", "outer")])],
                 ["Une tourelle intérieure", _n(b[("tower", "inner")])],
                 ["Une tourelle d'inhibiteur", _n(b[("tower", "base")])],
                 ["Une tourelle du nexus", _n(b[("tower", "nexus")])],

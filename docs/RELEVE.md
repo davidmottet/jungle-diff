@@ -47,6 +47,7 @@ Un joueur est désigné partout par l'identifiant de son champion, comme `LeeSin
 | `live` | non | ce que le jeu a dit pendant la lecture du replay |
 | `client` | non | la chronologie lue dans le client, si tu l'as permis |
 | `items` | non | les objets cités dans ce relevé |
+| `runes` | non | le nom des runes citées dans ce relevé |
 | `map` | non | le fond de carte : une image JPEG en base64 |
 | `portraits` | non | champion → image PNG en base64 |
 
@@ -75,6 +76,10 @@ Dans l'ordre de la partie. `champion`, `champion_name` (le nom affiché), `team`
 S'y ajoutent les chiffres de fin du fichier du replay quand ils sont connus : `win`, `items` et les nombres de la liste
 `STATS` de `analyse/releve.py` (éliminations, or, dégâts, vision…). `end` a la même forme, rangé par champion.
 
+`runes`, facultatif, donne les runes du joueur par leurs numéros : `picks` (six au plus, la clé de voûte d'abord, puis le reste
+de l'arbre principal, puis l'arbre secondaire, dont l'ordre ne veut rien dire), `trees` (arbre principal, arbre secondaire)
+et `shards` (les trois fragments). Une capture dont le fichier de replay n'existe plus n'a que la clé de voûte et les arbres.
+
 ### `tracks`
 
 `{"step": 1, "champions": {"LeeSin": {"x": […], "y": […], "inf": […]}}}`
@@ -96,7 +101,8 @@ d'abord, dans l'ordre de `STRUCTURES` (`analyse/structures.py`). L'analyse en d�
 - `final` : champion → derniers chiffres vus.
 - `samples` : `{"t": […], "champions": {…}}`, un relevé toutes les 5 secondes. Pour chaque champion : `level`, `cs`,
   `kills`, `deaths`, `assists`, `dead`, une valeur par relevé. `items` ne garde que les changements :
-  `[[rang du relevé, [[numéro de l'objet, nombre, prix], …]], …]`.
+  `[[rang du relevé, [[numéro de l'objet, nombre, prix], …]], …]`. `cs` va de 10 en 10 : c'est ainsi que le jeu le donne.
+  Neeko déguisée et Viego dans un corps gardent leurs propres chiffres : l'appli suit le joueur, pas le champion affiché.
 
 ### `client`
 
@@ -113,6 +119,11 @@ ou un oui/non, sauf `position` : une autre valeur est laissée de côté, comme 
 Numéro → `{"name", "total", "completed", "boots_done", "trinket", "consumable"}`. Le site n'a donc rien à télécharger
 pour nommer un objet, et une vieille partie garde les prix de son époque.
 
+### `runes`
+
+Numéro → `{"name", "key"}`. `name` est le nom affiché, `key` celui du jeu, le même dans toutes les langues. Les fragments n'ont
+pas de nom ici. Une rune ajoutée par une nouvelle version passe donc toute seule.
+
 ## Les limites
 
 Au-delà, le relevé est refusé avec une phrase claire. Une partie d'une heure en est loin.
@@ -127,6 +138,7 @@ Au-delà, le relevé est refusé avec une phrase claire. Une partie d'une heure 
 | Relevés de `live.samples` | 10 000 | | |
 | Objets décrits | 1 000 | | |
 | Objets portés par un joueur | 40 | | |
+| Runes nommées | 300 | | |
 | Fond de carte | 400 Kio | environ 37 Ko | |
 | Portrait | 100 Kio | environ 12 Ko | |
 

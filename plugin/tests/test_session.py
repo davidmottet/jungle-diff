@@ -434,7 +434,7 @@ def test_preparing_during_the_capture_does_not_change_the_result(sim_run, tmp_pa
         def fetch(url, timeout=20.0):
             calls.append((warm, url))
             rel = {"versions.json": "versions.json", "champion.json": "16.24.1/champion.json",
-                   "item.json": "16.24.1/item.json"}.get(url.rsplit("/", 1)[-1],
+                   "item.json": "16.24.1/item.json", "runesReforged.json": "16.24.1/runes.json"}.get(url.rsplit("/", 1)[-1],
                                                          "16.24.1/champion/" + url.rsplit("/", 1)[-1])
             with open(os.path.join(files, rel), "rb") as f:
                 return f.read()

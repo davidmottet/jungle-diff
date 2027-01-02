@@ -17,10 +17,8 @@ from __future__ import annotations
 import re
 import statistics
 
-from . import geo
+from . import geo, saison
 
-MONSTERS = {"DRAGON": "Dragon", "BARON_NASHOR": "Baron", "RIFTHERALD": "Herald", "HORDE": "Horde",
-            "ATAKHAN": "Atakhan"}
 LANES = {"TOP_LANE": "top", "MID_LANE": "mid", "BOT_LANE": "bot"}
 TIERS = {"OUTER_TURRET": "outer", "INNER_TURRET": "inner", "BASE_TURRET": "base", "NEXUS_TURRET": "nexus"}
 # Nom d'une tourelle dans les événements du jeu : « Turret_T1_C_05_A » (T1 : équipe bleue ; L, C, R : top, mid, bot).
@@ -91,7 +89,7 @@ def from_client(client: dict, players: list[dict]) -> dict | None:
                     kills.append({"t": t, "victim": victim, "killer": killer, "assisters": assisters,
                                   "x": x, "y": y, "source": "client"})
             elif kind == "ELITE_MONSTER_KILL":
-                monster = MONSTERS.get(str(e.get("monsterType") or "").upper())
+                monster = saison.from_client(e.get("monsterType"))
                 if monster:
                     sub = str(e.get("monsterSubType") or "").upper().replace("_DRAGON", "").capitalize() or None
                     team = team_of.get(killer) or _team_id(e.get("killerTeamId"))
